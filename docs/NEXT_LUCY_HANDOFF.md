@@ -1637,3 +1637,7 @@ User confirmed physical CountEntries verification for first web save: Case 10 an
 
 ## Development environment change — user directive 2026-12-02
 User requests retiring the separate staging interface because the new actual Inventory Web App is not yet in use. Consolidate development into the actual app and database, port accepted entry workflow and explicit A/B writer integration, retain authentication and journal safeguards. Do not delete staging data/project or enable employee access until migration is verified. Do not transfer synthetic staging records to actual database. Stop expanding staging UI. Migration implementation pending.
+
+
+## Single application development — 2026-12-02
+Actual app entry adapter and UI migrated into src/InventoryEntryApi.gs and src/InventoryEntry.html; actual doGet and administrator navigation integrated. Deployment filename collision corrected in 540481e7. User deployed and readiness returned databaseWrites:0, sessions:0, locations:138, products:0, journalRows:1. Screenshot confirms actual entry interface opens. Staging project/database/local folder cleared for deletion; source remains in GitHub history. Actual live count not yet tested because no open session or barcode catalog. Next real product catalog integration and actual session; no separate staging environment. Disable obsolete staging workflow and remove staging-only dependencies from CI before repository cleanup.

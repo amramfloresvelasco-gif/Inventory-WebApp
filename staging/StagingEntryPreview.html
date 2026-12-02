@@ -35,7 +35,7 @@ small{color:#4a5870}a{color:#1755a5}
 <small><span id="saveStatus" role="status">Checking staging writers…</span></small></section>
 </main><script>
 let productIndex=new Map(),resolvedProduct=null,productsReady=false;
-let readiness=null,pending=null,busy=false;
+let readiness=null,pending=null,busy=false,storageBlocked=false;
 const ids=['team','product','category','empty','pallets','casesPerPallet','multiple','bottles'];
 function update(){
  const get=id=>document.getElementById(id).value.trim();
@@ -107,12 +107,12 @@ el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefaul
 function setSaveButtons(){
  const mode=el('empty').value,fg=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good';
  const available=readiness&&(mode==='EMPTY'?readiness.empty:mode==='COUNT'&&resolvedProduct&&(fg?readiness.pallet:readiness.material));
- const enabled=!busy&&(pending||available&&resolvedLocation&&['A','B'].includes(el('team').value));
+ const enabled=!busy&&!storageBlocked&&!!readiness&&(pending||available&&resolvedLocation&&['A','B'].includes(el('team').value));
  el('stay').disabled=el('change').disabled=!enabled;
 }
 function lockInputs(locked){for(const e of document.querySelectorAll('input,select,textarea')){if(locked){e.dataset.wasDisabled=String(e.disabled);e.disabled=true;}else if(e.dataset.wasDisabled!==undefined){e.disabled=e.dataset.wasDisabled==='true';delete e.dataset.wasDisabled;}}}
 function submit(change){
- if(busy)return;
+ if(busy||storageBlocked||!readiness)return;
  if(!pending){
   const mode=el('empty').value,q=Number(el('casesPerPallet').value),n=el('multiple').checked?Number(el('pallets').value):1,b=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good'?Number(el('bottles').value):0;
   if(mode==='COUNT'&&(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||q*n+b<=0)){el('saveStatus').textContent='Enter a positive valid quantity';return;}
@@ -126,14 +126,15 @@ function submit(change){
  google.script.run.withSuccessHandler(r=>{
   busy=false;
   if(!r||r.ok!==true){el('saveStatus').textContent='Unconfirmed — retry same submission';setSaveButtons();return;}
-  const move=pending.change;pending=null;try{sessionStorage.removeItem('inventoryStagingPending154');}catch(e){el('saveStatus').textContent='Saved; retry storage could not be cleared';return;}lockInputs(false);el('location').disabled=false;el('product').disabled=!productsReady;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
-  el('product').value='';el('notes').value='';el('empty').value='COUNT';update();
+  const move=pending.change,saved=pending.request;pending=null;try{sessionStorage.removeItem('inventoryStagingPending154');}catch(e){el('saveStatus').textContent='Saved; retry storage could not be cleared';return;}lockInputs(false);el('location').disabled=!locations.length;el('product').disabled=!productsReady;el('team').value=saved.team;el('location').value=saved.locationId;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
+  el('product').value='';el('casesPerPallet').value='0';el('pallets').value='1';el('multiple').checked=false;el('bottles').value='0';el('notes').value='';el('empty').value='COUNT';update();
   if(move){clearLocation();resolveLocation();el('location').focus();}else el('product').focus();
   el('saveStatus').textContent='Saved'+(r.duplicate?' (confirmed retry)':'')+' — '+r.elapsedMs+' ms server';setSaveButtons();
  }).withFailureHandler(e=>{busy=false;el('saveStatus').textContent='Not confirmed: '+(e.message||String(e))+' — retry same submission';setSaveButtons();}).apiStagingSubmit154(pending.request);
 }
+el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!el('stay').disabled)submit(false);}});
 el('stay').addEventListener('click',()=>submit(false));el('change').addEventListener('click',()=>submit(true));
 document.addEventListener('input',setSaveButtons);document.addEventListener('change',setSaveButtons);
-google.script.run.withSuccessHandler(r=>{if(!r||r.stagingOnly!==true)return;readiness=r;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryStagingPending154')||'null');}catch(e){el('saveStatus').textContent='Retry storage unreadable; reload blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiStagingSubmissionReadiness154();
+google.script.run.withSuccessHandler(r=>{if(!r||r.stagingOnly!==true)return;readiness=r;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryStagingPending154')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiStagingSubmissionReadiness154();
 update();
 </script></body></html>

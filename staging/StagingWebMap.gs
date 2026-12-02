@@ -207,9 +207,9 @@ function apiStagingSubmit154(request){
   const products=apiStagingEntryProducts152().products.filter(x=>x.id===request.productId);
   if(products.length!==1)throw Error('Invalid product');
   const p=products[0],q=request.quantity,n=request.pallets,b=request.looseBottles;
-  if(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||!Number.isSafeInteger(q*n)||q*n+b<=0)throw Error('Invalid quantity');
+  if(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||!Number.isSafeInteger(q*n+b)||q*n+b<=0)throw Error('Invalid quantity');
   if(p.category.trim().toLowerCase()==='finished good'){
-   if(typeof invStagingSavePallet155_!=='function')throw Error('Staging pallet writer unavailable');
+   if(!apiStagingSubmissionReadiness154().pallet)throw Error('Staging pallet writer unavailable');
    result=invStagingSavePallet155_({...base,productId:p.id,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:0,looseBottles:b});
   }else{
    if(b!==0)throw Error('Loose bottles require finished goods');
@@ -222,7 +222,7 @@ function apiStagingSubmit154(request){
 }
 function apiStagingSubmissionReadiness154(){
  invAssertStagingOnly_();invRequireAdmin_();
- return {stagingOnly:true,pallet:typeof invStagingSavePallet155_==='function',material:typeof invStagingSaveCount155_==='function',empty:typeof invStagingMarkEmpty155_==='function'};
+ return {stagingOnly:true,pallet:typeof invPlanPalletChildren_==='function'&&typeof invPalletIntent_==='function'&&typeof invPalletJournalDecision_==='function'&&typeof invPalletJournalRows_==='function'&&typeof invPalletJournalPrepare_==='function'&&typeof invPalletJournalStatus_==='function'&&typeof invClassifyPalletFamily_==='function',material:typeof invStagingSaveCount155_==='function',empty:typeof invStagingMarkEmpty155_==='function'};
 }
 
 /** Isolated copies of current repository writers; preserve remote legacy modules. */
@@ -438,4 +438,17 @@ function invStagingSavePallet155_(request) {
       childCount:family.childCount,totalCases:family.totalCases,
       totalLooseBottles:family.totalLooseBottles};
   }finally{lock.releaseLock();}
+}
+
+function testStagingSubmissionReadiness155(){
+ invAssertStagingOnly_();invRequireAdmin_();
+ const r=apiStagingSubmissionReadiness154();
+ const locations=apiStagingEntryLocations153().locations;
+ const products=apiStagingEntryProducts152().products;
+ invSession_('STAGING-SESSION-001');
+ if(invStagingSelectedTeam155_({team:'A'})!=='A'||invStagingSelectedTeam155_({team:'B'})!=='B')throw Error('Team selection failed');
+ let rejected=false;try{invStagingSelectedTeam155_({team:'C'});}catch(e){rejected=true;}
+ if(!rejected)throw Error('Invalid team accepted');
+ const result={phase:'STAGING_SUBMISSION_READINESS',...r,locations:locations.length,products:products.length,databaseWrites:0};
+ console.log(JSON.stringify(result));return result;
 }

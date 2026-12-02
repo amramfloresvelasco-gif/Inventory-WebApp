@@ -1199,3 +1199,7 @@ User reported readiness PASS: pallet/material/empty true, one location and one p
 
 
 User confirmed physical CountEntries verification for first web save: Case 10 and Bottle 2 share ParentEntryID. FG staging submission acceptance PASS, expected 122 bottles, server 3490 ms. Next priority real product/barcode catalog integration; packaging and EMPTY live tests remain pending.
+
+
+## Single application development — 2026-12-02
+Actual app entry adapter and UI migrated into src/InventoryEntryApi.gs and src/InventoryEntry.html; actual doGet and administrator navigation integrated. Deployment filename collision corrected in 540481e7. User deployed and readiness returned databaseWrites:0, sessions:0, locations:138, products:0, journalRows:1. Screenshot confirms actual entry interface opens. Staging project/database/local folder cleared for deletion; source remains in GitHub history. Actual live count not yet tested because no open session or barcode catalog. Next real product catalog integration and actual session; no separate staging environment. Disable obsolete staging workflow and remove staging-only dependencies from CI before repository cleanup.

@@ -302,7 +302,9 @@ function apiInventoryAdminCreateSession(input) {
     return {ok:true,id};
   } finally {lock.releaseLock();}
 }
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
+function doGet(e) {
+  const entry=!!(e&&e.parameter&&e.parameter.view==='entry');
+  if(entry)invRequireAdmin_();
+  return HtmlService.createHtmlOutputFromFile(entry?'InventoryEntry':'Index')
     .setTitle('BMD Inventory');
 }

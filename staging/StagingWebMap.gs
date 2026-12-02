@@ -152,7 +152,7 @@ function apiStagingEntryProducts152(){
 function invStagingLocationIndex153_(rows){
  const ids=new Set(),codes=new Set();
  const locations=rows.filter(x=>String(x.Active).toLowerCase()==='true').map(x=>{
-  const locationId=String(x.LocationID||'').trim(),warehouse=String(x.Warehouse||'').trim(),bay=String(x.Bay||'').trim(),barcode=String(x.Barcode||'').trim();
+  const locationId=String(x.LocationID||'').trim(),warehouse=String(x.Warehouse||'').trim(),bay=String(x.Bay||'').trim(),barcode=locationId;
   if(!locationId||!warehouse||!bay||!barcode||ids.has(locationId)||codes.has(barcode))throw Error('Invalid or duplicate active staging location reference');
   ids.add(locationId);codes.add(barcode);return {locationId,warehouse,bay,barcode};
  });
@@ -164,8 +164,8 @@ function apiStagingEntryLocations153(){
 }
 function testStagingLocationIndex153(){
  invAssertStagingOnly_();invRequireAdmin_();
- const row={LocationID:'L1',Warehouse:'W',Bay:'B',Barcode:'001',Active:true};
- const cases=[[ [row],true],[[row,{...row,LocationID:'L2'}],false],[[row,{...row,Barcode:'002'}],false],[[{...row,Barcode:''}],false],[[row,{...row,Active:false}],true]];
+ const row={LocationID:'L1',Warehouse:'W',Bay:'B',Active:true};
+ const cases=[[[row],true],[[row,{...row,LocationID:'L2'}],true],[[row,{...row}],false],[[{...row,LocationID:''}],false],[[row,{...row,Active:false}],true],[[{...row,Bay:''}],false]];
  for(const [rows,expected] of cases){let ok=true;try{invStagingLocationIndex153_(rows);}catch(e){ok=false;}if(ok!==expected)throw Error('Location index scenario failed');}
  const result={phase:'STAGING_LOCATION_INDEX_153',stagingOnly:true,readOnly:true,databaseWrites:0,pureScenariosPassed:cases.length};console.log(JSON.stringify(result));return result;
 }
@@ -176,7 +176,7 @@ function diagnoseStagingLocationIndex153(){
  const rows=invRows_('Locations'),active=rows.filter(x=>String(x.Active).toLowerCase()==='true');
  const ids=new Set(),codes=new Set(),issues=[];
  active.forEach((x,i)=>{
-  const id=String(x.LocationID||'').trim(),barcode=String(x.Barcode||'').trim(),reasons=[];
+  const id=String(x.LocationID||'').trim(),barcode=id,reasons=[];
   if(!id)reasons.push('Missing LocationID');else if(ids.has(id))reasons.push('Duplicate LocationID');
   if(!barcode)reasons.push('Missing Barcode');else if(codes.has(barcode))reasons.push('Duplicate Barcode');
   if(!String(x.Warehouse||'').trim())reasons.push('Missing Warehouse');

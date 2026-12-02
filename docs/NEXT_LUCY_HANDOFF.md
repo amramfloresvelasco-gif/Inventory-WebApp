@@ -1585,3 +1585,8 @@ User questioned `Additional cases` in the deployed employee entry preview. Commi
 ## Stage 150 — guarded staging location selectors (2026-11-25)
 
 Commits `e2df99d` and `c5bf3dd` add admin-only read-only `apiStagingEntryLocations150` and dependent Warehouse → Bay → Location selectors in `StagingEntryPreview.html`. Source is active staging Locations rows, not production SPIRITS warehouse master. Blank hierarchy or duplicate active ID blocks response. Selecting a location populates preview ID; changing parent clears dependent selections; manual barcode/ID typing clears dropdown selections. Barcode resolution remains pending, as does product lookup. Both Submit buttons disabled; no database writes or production deployment. Stage 149 corrected quantity acceptance still pending. Next sync/deploy staging and open `/exec?view=entry`; select TEST-WAREHOUSE → TEST-BAY → STAGING-LOC-001 and confirm review location; enter 5 pallets × 100 + 50 partial cases and 4 bottles, verify 550 cases/4 bottles and NOT SAVED. Do not enable Save.
+
+
+## Stage 150 — deployed location selection acceptance (2026-12-02)
+
+After refreshing clasp credentials and staging deployment, user screenshot confirms Stage 150 UI loads one active staging location and selected TEST-WAREHOUSE → TEST-BAY → STAGING-LOC-001 populates the location ID input correctly. Location selection visual acceptance PASS. Corrected Stage 149 quantity calculation and review location display are not visible in this screenshot and remain pending confirmation. Barcode and product lookup remain disconnected. No new database writes or production changes; Submit remains gated.

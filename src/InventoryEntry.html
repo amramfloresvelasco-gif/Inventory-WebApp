@@ -91,18 +91,7 @@ function resolveLocation(){
 el('location').addEventListener('input',resolveLocation);
 el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();resolveLocation();if(resolvedLocation&&!el('product').disabled)el('product').focus();}});
 el('location').disabled=true;
-google.script.run.withSuccessHandler(r=>{
- if(!r||!Array.isArray(r.locations)){el('locationStatus').textContent='Blocked: invalid inventory location response';return;}
- locationIndex=new Map(r.locations.map(x=>[x.barcode,x]));if(locationIndex.size!==r.locations.length||r.locations.some(x=>!x.barcode)){locationIndex.clear();el('locationStatus').textContent='Blocked: invalid location barcodes';return;}locations=r.locations;el('location').disabled=!!pending;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');
- el('locationStatus').textContent=locations.length+' active inventory location(s). Scan or select location.';setSaveButtons();
-}).withFailureHandler(e=>{el('locationStatus').textContent='Location load failed: '+(e.message||String(e));}).apiInventoryEntryBootstrap();
 el('product').disabled=true;
-google.script.run.withSuccessHandler(r=>{
- if(!r||!Array.isArray(r.products)){el('productStatus').textContent='Blocked: invalid product reference';return;}
- productIndex=new Map(r.products.map(p=>[p.barcode,p]));
- if(productIndex.size!==r.products.length){productIndex.clear();el('productStatus').textContent='Blocked: duplicate barcode';return;}
- productsReady=true;el('product').disabled=!!pending;update();setSaveButtons();
-}).withFailureHandler(e=>{el('productStatus').textContent='Product load failed: '+(e.message||String(e));}).apiInventoryEntryBootstrap();
 el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(resolvedProduct)el('casesPerPallet').focus();}});
 function setSaveButtons(){
  const mode=el('empty').value,fg=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good';
@@ -116,7 +105,7 @@ function submit(change){
  if(!pending){
   const mode=el('empty').value,q=Number(el('casesPerPallet').value),n=el('multiple').checked?Number(el('pallets').value):1,b=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good'?Number(el('bottles').value):0;
   if(mode==='COUNT'&&(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||q*n+b<=0)){el('saveStatus').textContent='Enter a positive valid quantity';return;}
-  if(!resolvedLocation||!['A','B'].includes(el('team').value)||mode==='COUNT'&&!resolvedProduct)return;
+  if(!el('session').value||!resolvedLocation||!['A','B'].includes(el('team').value)||mode==='COUNT'&&!resolvedProduct)return;
   if(!globalThis.crypto||!crypto.randomUUID){el('saveStatus').textContent='Secure submission ID unavailable';return;}
   pending={request:{entryId:crypto.randomUUID(),sessionId:el('session').value,team:el('team').value,locationId:resolvedLocation.locationId,mode,productId:resolvedProduct?resolvedProduct.id:'',quantity:q,pallets:n,looseBottles:b,notes:el('notes').value},change};
   try{sessionStorage.setItem('inventoryActualPending1',JSON.stringify(pending));}catch(e){pending=null;el('saveStatus').textContent='Cannot persist retry ID; save blocked';return;}
@@ -135,6 +124,6 @@ function submit(change){
 el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!el('stay').disabled)submit(false);}});
 el('stay').addEventListener('click',()=>submit(false));el('change').addEventListener('click',()=>submit(true));
 document.addEventListener('input',setSaveButtons);document.addEventListener('change',setSaveButtons);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions))return;options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1)el('session').value=r.sessions[0].id;readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=new Map(locations.map(x=>[x.barcode,x]));productIndex=new Map(r.products.map(x=>[x.barcode,x]));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1)el('session').value=r.sessions[0].id;readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();
 </script></body></html>

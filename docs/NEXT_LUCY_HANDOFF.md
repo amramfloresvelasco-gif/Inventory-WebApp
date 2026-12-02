@@ -1622,3 +1622,7 @@ User confirmed actual location barcode populated all three dropdowns after schem
 
 ## Stage 154 — integrated admin staging submission (2026-12-02)
 Commits 6eee5b9, c5e4189, 2bcb930 wire staging-only admin adapter to existing private FG pallet writer, material count and EMPTY writers, with availability detection, positive quantities, server reference validation, same-ID retry persisted in sessionStorage, input locking, Save & Stay/Change and elapsed time. No production or employee access enabled. Remote staging writer signatures/availability not independently verified; browser and actual write tests pending. Packaging multiple pallets aggregate quantity in configured UOM; OUT_OF_SCOPE not saved. Test in isolated staging only; use actual fixture, check readiness and retry behavior. No writes executed by assistant. User requests larger functional batches and minimal interruptions.
+
+
+## Stage 155 — consolidated staging writer integration
+Commits cb9eb3d, 296a0d3, f01346f: isolated copies of current count, EMPTY and FG persistence writers use explicit selected team, existing journal primitives and staging/admin guard. UI restores scope after retry, resets quantities and supports Enter to Save & Stay. Readiness checks journal dependencies. Run testStagingSubmissionReadiness155 once after sync, then deploy staging and test actual saves. No runtime tests or writes verified; production unchanged. Do not repeat previous isolated map tests.

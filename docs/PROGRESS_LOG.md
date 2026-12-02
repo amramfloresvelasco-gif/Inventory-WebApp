@@ -1156,3 +1156,8 @@ Commits `e2df99d` and `c5bf3dd` add admin-only read-only `apiStagingEntryLocatio
 ## Stage 150 — deployed location selection acceptance (2026-12-02)
 
 After refreshing clasp credentials and staging deployment, user screenshot confirms Stage 150 UI loads one active staging location and selected TEST-WAREHOUSE → TEST-BAY → STAGING-LOC-001 populates the location ID input correctly. Location selection visual acceptance PASS. Corrected Stage 149 quantity calculation and review location display are not visible in this screenshot and remain pending confirmation. Barcode and product lookup remain disconnected. No new database writes or production changes; Submit remains gated.
+
+
+## Stages 149–150 COMPLETE; Stage 151 simplified pallet preview (2026-12-02)
+
+User screenshot confirms corrected calculation 550 cases + 4 loose bottles and review location STAGING-LOC-001, NOT SAVED. Close 149/150. User requests default one quantity field, optional checkbox for more pallets of same product, loose bottles only for FG. Commit `984668b` implements single pallet quantity, optional multiplier for identical quantities, conditional FG loose bottles; packaging quantity is generic until UOM lookup. Removed partial-pallet separate field: count actual quantity per pallet; differing pallet quantities must be entered separately in future workflow. This identical-pallet interpretation is a design assumption pending user acceptance. No save RPC or DB writes, barcode/product lookup pending. Sync and deploy staging; verify default quantity, checkbox multiplier, FG-only loose bottles, packaging ignores hidden bottles. Save stays disabled.

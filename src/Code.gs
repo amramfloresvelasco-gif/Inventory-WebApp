@@ -74,7 +74,7 @@ function apiInventoryBootstrap() {
   const ref=invReference_();
   const sessions=invRows_('InventorySessions')
     .filter(r=>String(r.Status).toUpperCase()==='OPEN')
-    .map(r=>({id:String(r.SessionID),date:String(r.InventoryDate)}));
+    .map(r=>({id:String(r.SessionID),name:String(r.Notes||r.SessionID),date:String(r.InventoryDate)}));
   return {user:{role:u.role},locations:ref.locations,
     products:ref.products.map(p=>({id:String(p.WSItemID),name:String(p.ItemName),
       barcode:String(p.Barcode||''),uom:String(p.DefaultUOM||''),
@@ -251,7 +251,7 @@ function apiInventoryAdminOverview() {
       team:String(r.AssignedTeam||''),teamLocked:String(r.TeamLocked).toLowerCase()==='true'
     })),
     sessions:invRows_('InventorySessions').map(r=>({
-      id:String(r.SessionID),date:r.InventoryDate instanceof Date ?
+      id:String(r.SessionID),name:String(r.Notes||r.SessionID),date:r.InventoryDate instanceof Date ?
         Utilities.formatDate(r.InventoryDate,Session.getScriptTimeZone(),'yyyy-MM-dd') : String(r.InventoryDate),
       status:String(r.Status)
     }))
@@ -285,11 +285,9 @@ function apiInventoryAdminUpsertUser(input) {
 }
 function apiInventoryAdminCreateSession(input) {
   const admin=invRequireAdmin_();
-  const date=String(input&&input.date||'');
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-     isNaN(new Date(date+'T12:00:00Z').getTime()) ||
-     new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date)
-    throw new Error('Invalid inventory date.');
+  const name=String(input&&input.name||'').trim();
+  if(!name||name.length>120||/^[=+@-]/.test(name))throw new Error('Enter a valid session name (1–120 characters).');
+  const now=new Date(),date=Utilities.formatDate(now,Session.getScriptTimeZone(),'yyyy-MM-dd');
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(15000)) throw new Error('Busy; retry.');
   try {
@@ -297,9 +295,9 @@ function apiInventoryAdminCreateSession(input) {
       throw new Error('Close or freeze the existing open session before starting another.');
     const id='INV-'+date+'-'+Utilities.getUuid().slice(0,8).toUpperCase();
     const s=invSheet_('InventorySessions');
-    s.getRange(s.getLastRow()+1,1,1,10).setValues([[id,date,'OPEN',new Date(),admin.email,
-      '','','','','']]);
-    return {ok:true,id};
+    s.getRange(s.getLastRow()+1,1,1,10).setValues([[id,date,'OPEN',now,admin.email,
+      '','','','',name]]);
+    return {ok:true,id,name};
   } finally {lock.releaseLock();}
 }
 function doGet(e) {

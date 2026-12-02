@@ -39,7 +39,9 @@ const ids=['team','location','product','category','empty','pallets','casesPerPal
 function update(){
  const get=id=>document.getElementById(id).value.trim();
  const n=id=>{const v=Number(get(id));return Number.isSafeInteger(v)&&v>=0?v:null;};
- resolvedProduct=productIndex.get(get('product'))||null;
+ const nextProduct=productIndex.get(get('product'))||null;
+ if(nextProduct!==resolvedProduct){document.getElementById('casesPerPallet').value='0';document.getElementById('pallets').value='1';document.getElementById('multiple').checked=false;document.getElementById('bottles').value='0';}
+ resolvedProduct=nextProduct;
  document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
  if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:(get('product')?'Unknown barcode':'Scan product barcode');
  const fg=get('category')==='Finished Good',multi=document.getElementById('multiple').checked;

@@ -11,7 +11,7 @@ button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padd
 small{color:#4a5870}a{color:#1755a5}
 </style></head><body><main>
 <h1>BMD Inventory — Employee Entry Preview</h1>
-<section class="notice"><strong>ISOLATED STAGING — PREVIEW ONLY</strong><p>Nothing on this page can save inventory. Manual location selection uses staging reference data. Barcode lookup and product lookup are not connected yet.</p></section>
+<section class="notice"><strong>ISOLATED STAGING — PREVIEW ONLY</strong><p>Nothing on this page can save inventory. Manual location selection uses staging reference data. Product barcodes resolve locally after staging catalog load. Location barcode lookup remains pending.</p></section>
 <section><h2>1. Team and location</h2>
 <label for="team">Counting team</label><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select>
 <label for="location">Location barcode / location ID</label><input id="location" autocomplete="off" placeholder="Scan or enter location ID">
@@ -19,7 +19,7 @@ small{color:#4a5870}a{color:#1755a5}
 </section>
 <section><h2>2. Product</h2>
 <label for="product">Product barcode / ID</label><input id="product" autocomplete="off" placeholder="Scan or enter product barcode">
-<label for="category">Inventory category</label><select id="category"><option value="">Choose category</option><option value="FG">Finished Goods</option><option value="PACKAGING">Packaging</option></select>
+<p id="productStatus" role="status">Loading staging products…</p><input id="category" type="hidden" value="">
 <div class="row"><div><label for="empty">Location condition</label><select id="empty"><option value="COUNT">Count items</option><option value="EMPTY">Location empty</option><option value="OUT_OF_SCOPE">Item not counted (outside scope)</option></select></div></div>
 </section>
 <section><h2>3. Quantities</h2>
@@ -34,21 +34,25 @@ small{color:#4a5870}a{color:#1755a5}
 <p><button type="button" disabled>Submit &amp; Change Location — disabled</button></p>
 <small>No backend write method is called from this page.</small></section>
 </main><script>
+let productIndex=new Map(),resolvedProduct=null,productsReady=false;
 const ids=['team','location','product','category','empty','pallets','casesPerPallet','multiple','bottles'];
 function update(){
  const get=id=>document.getElementById(id).value.trim();
  const n=id=>{const v=Number(get(id));return Number.isSafeInteger(v)&&v>=0?v:null;};
- const fg=get('category')==='FG',multi=document.getElementById('multiple').checked;
+ resolvedProduct=productIndex.get(get('product'))||null;
+ document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
+ if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:(get('product')?'Unknown barcode':'Scan product barcode');
+ const fg=get('category')==='Finished Good',multi=document.getElementById('multiple').checked;
  document.getElementById('multipleFields').hidden=!multi;
  document.getElementById('looseFields').hidden=!fg;
- document.getElementById('quantityLabel').textContent=fg?'Cases on pallet':'Quantity on pallet';
+ document.getElementById('quantityLabel').textContent=fg?'Cases on pallet':resolvedProduct?'Quantity on pallet ('+resolvedProduct.uom+')':'Quantity on pallet';
  const pallets=multi?n('pallets'):1,quantity=n('casesPerPallet'),loose=fg?n('bottles'):0;
  const invalid=pallets===null||pallets<1||quantity===null||loose===null||!Number.isSafeInteger(pallets*quantity);
  const cases=invalid?'Invalid quantity':pallets*quantity;
  const mode=get('empty');
  document.getElementById('preview').textContent=
  'Team: '+(get('team')||'Not selected')+'\nLocation: '+(get('location')||'Not selected')+
- '\nProduct: '+(get('product')||'Not selected')+'\nCategory: '+(get('category')||'Not selected')+
+ '\nProduct: '+(resolvedProduct?resolvedProduct.name:'Not resolved')+'\nCategory: '+(get('category')||'Not selected')+
  '\nCondition: '+mode+'\nPallets: '+pallets+'\n'+(fg?'Cases: ':'Quantity: ')+(mode==='COUNT'?cases:'Not applicable')+
  (fg?'\nLoose bottles: '+(mode==='COUNT'?(invalid?'Invalid quantity':loose):'Not applicable'):'')+
  '\nStatus: PREVIEW ONLY — NOT SAVED';
@@ -78,5 +82,13 @@ google.script.run.withSuccessHandler(r=>{
  locations=r.locations;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');
  el('locationStatus').textContent=locations.length+' active staging location(s). Manual selection only; barcode lookup pending.';
 }).withFailureHandler(e=>{el('locationStatus').textContent='Location load failed: '+(e.message||String(e));}).apiStagingEntryLocations150();
+el('product').disabled=true;
+google.script.run.withSuccessHandler(r=>{
+ if(!r||r.stagingOnly!==true||r.readOnly!==true||r.databaseWrites!==0||!Array.isArray(r.products)){el('productStatus').textContent='Blocked: invalid product reference';return;}
+ productIndex=new Map(r.products.map(p=>[p.barcode,p]));
+ if(productIndex.size!==r.products.length){productIndex.clear();el('productStatus').textContent='Blocked: duplicate barcode';return;}
+ productsReady=true;el('product').disabled=false;update();
+}).withFailureHandler(e=>{el('productStatus').textContent='Product load failed: '+(e.message||String(e));}).apiStagingEntryProducts152();
+el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(resolvedProduct)el('casesPerPallet').focus();}});
 update();
 </script></body></html>

@@ -45,7 +45,7 @@ function update(){
  resolvedProduct=nextProduct;
  document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
  if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:(get('product')?'Unknown barcode':'Scan product barcode');
- const fg=get('category')==='Finished Good',multi=document.getElementById('multiple').checked;
+ const fg=get('category').toLowerCase()==='finished good',multi=document.getElementById('multiple').checked;
  document.getElementById('multipleFields').hidden=!multi;
  document.getElementById('looseFields').hidden=!fg;
  document.getElementById('quantityLabel').textContent=fg?'Cases on pallet':resolvedProduct?'Quantity on pallet ('+resolvedProduct.uom+')':'Quantity on pallet';
@@ -66,7 +66,7 @@ const el=id=>document.getElementById(id);
 function options(id,values,placeholder){
  const s=el(id);s.replaceChildren(new Option(placeholder,''));
  for(const v of [...new Set(values)].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})))s.add(new Option(v,v));
- s.disabled=!values.length;
+ s.disabled=!!pending||!values.length;
 }
 function clearLocation(){resolvedLocation=null;el('location').value='';el('locationStatus').textContent='Scan or select location';update();}
 function warehouseChanged(){
@@ -93,15 +93,15 @@ el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefau
 el('location').disabled=true;
 google.script.run.withSuccessHandler(r=>{
  if(!r||r.stagingOnly!==true||r.readOnly!==true||r.databaseWrites!==0||!Array.isArray(r.locations)){el('locationStatus').textContent='Blocked: invalid staging location response';return;}
- locationIndex=new Map(r.locations.map(x=>[x.barcode,x]));if(locationIndex.size!==r.locations.length||r.locations.some(x=>!x.barcode)){locationIndex.clear();el('locationStatus').textContent='Blocked: invalid location barcodes';return;}locations=r.locations;el('location').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');
- el('locationStatus').textContent=locations.length+' active staging location(s). Scan or select location.';
+ locationIndex=new Map(r.locations.map(x=>[x.barcode,x]));if(locationIndex.size!==r.locations.length||r.locations.some(x=>!x.barcode)){locationIndex.clear();el('locationStatus').textContent='Blocked: invalid location barcodes';return;}locations=r.locations;el('location').disabled=!!pending;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');
+ el('locationStatus').textContent=locations.length+' active staging location(s). Scan or select location.';setSaveButtons();
 }).withFailureHandler(e=>{el('locationStatus').textContent='Location load failed: '+(e.message||String(e));}).apiStagingEntryLocations153();
 el('product').disabled=true;
 google.script.run.withSuccessHandler(r=>{
  if(!r||r.stagingOnly!==true||r.readOnly!==true||r.databaseWrites!==0||!Array.isArray(r.products)){el('productStatus').textContent='Blocked: invalid product reference';return;}
  productIndex=new Map(r.products.map(p=>[p.barcode,p]));
  if(productIndex.size!==r.products.length){productIndex.clear();el('productStatus').textContent='Blocked: duplicate barcode';return;}
- productsReady=true;el('product').disabled=false;update();
+ productsReady=true;el('product').disabled=!!pending;update();setSaveButtons();
 }).withFailureHandler(e=>{el('productStatus').textContent='Product load failed: '+(e.message||String(e));}).apiStagingEntryProducts152();
 el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(resolvedProduct)el('casesPerPallet').focus();}});
 function setSaveButtons(){
@@ -126,7 +126,7 @@ function submit(change){
  google.script.run.withSuccessHandler(r=>{
   busy=false;
   if(!r||r.ok!==true){el('saveStatus').textContent='Unconfirmed — retry same submission';setSaveButtons();return;}
-  const move=pending.change;pending=null;sessionStorage.removeItem('inventoryStagingPending154');lockInputs(false);
+  const move=pending.change;pending=null;try{sessionStorage.removeItem('inventoryStagingPending154');}catch(e){el('saveStatus').textContent='Saved; retry storage could not be cleared';return;}lockInputs(false);el('location').disabled=false;el('product').disabled=!productsReady;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
   el('product').value='';el('notes').value='';el('empty').value='COUNT';update();
   if(move){clearLocation();resolveLocation();el('location').focus();}else el('product').focus();
   el('saveStatus').textContent='Saved'+(r.duplicate?' (confirmed retry)':'')+' — '+r.elapsedMs+' ms server';setSaveButtons();

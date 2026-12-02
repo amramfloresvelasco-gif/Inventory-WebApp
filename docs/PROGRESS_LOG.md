@@ -1196,3 +1196,6 @@ Commits cb9eb3d, 296a0d3, f01346f: isolated copies of current count, EMPTY and F
 
 ### Stage 155 live acceptance (2026-12-02)
 User reported readiness PASS: pallet/material/empty true, one location and one product, zero writes. ProductIndex screenshot confirms STAGING-FG-001, Synthetic Finished Good, barcode STAGING-QR-001, 12 units/case, DefaultUOM CASE. User reported first web submission Saved — 3490 ms server, following instructions Team A, STAGING-LOC-001, 10 cases and 2 loose bottles. Expected 122 bottles; exact persisted rows and entered quantities not independently inspected. Server latency meets interim 4-second target on this single sample; end-to-end latency, other writers and retry still unverified. Next verify physical rows, then integrated workflow and real catalog.
+
+
+User confirmed physical CountEntries verification for first web save: Case 10 and Bottle 2 share ParentEntryID. FG staging submission acceptance PASS, expected 122 bottles, server 3490 ms. Next priority real product/barcode catalog integration; packaging and EMPTY live tests remain pending.

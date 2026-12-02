@@ -11,7 +11,7 @@ button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padd
 small{color:#4a5870}a{color:#1755a5}
 </style></head><body><main>
 <h1>BMD Inventory — Employee Entry Preview</h1>
-<section class="notice"><strong>ISOLATED STAGING — PREVIEW ONLY</strong><p>Nothing on this page can save inventory. Manual location selection uses staging reference data. Product barcodes resolve locally after staging catalog load. Location barcodes resolve locally after staging location load.</p></section>
+<section class="notice"><strong>ISOLATED STAGING — TEST COUNTS</strong><p>Admin-only staging counts; Save is enabled only for available staging writers. Manual location selection uses staging reference data. Product barcodes resolve locally after staging catalog load. Location barcodes resolve locally after staging location load.</p></section>
 <section><h2>1. Team and location</h2>
 <label for="team">Counting team</label><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select>
 <label for="location">Location barcode / location ID</label><input id="location" autocomplete="off" placeholder="Scan or enter location ID">
@@ -30,11 +30,12 @@ small{color:#4a5870}a{color:#1755a5}
 <label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 </section>
 <section><h2>4. Review (not saved)</h2><div id="preview" role="status"></div>
-<p><button type="button" disabled>Submit &amp; Stay in Location — disabled</button></p>
-<p><button type="button" disabled>Submit &amp; Change Location — disabled</button></p>
-<small>No backend write method is called from this page.</small></section>
+<p><button id="stay" type="button" disabled>Submit &amp; Stay in Location</button></p>
+<p><button id="change" type="button" disabled>Submit &amp; Change Location</button></p>
+<small><span id="saveStatus" role="status">Checking staging writers…</span></small></section>
 </main><script>
 let productIndex=new Map(),resolvedProduct=null,productsReady=false;
+let readiness=null,pending=null,busy=false;
 const ids=['team','product','category','empty','pallets','casesPerPallet','multiple','bottles'];
 function update(){
  const get=id=>document.getElementById(id).value.trim();
@@ -57,7 +58,7 @@ function update(){
  '\nProduct: '+(resolvedProduct?resolvedProduct.name:'Not resolved')+'\nCategory: '+(get('category')||'Not selected')+
  '\nCondition: '+mode+'\nPallets: '+pallets+'\n'+(fg?'Cases: ':'Quantity: ')+(mode==='COUNT'?cases:'Not applicable')+
  (fg?'\nLoose bottles: '+(mode==='COUNT'?(invalid?'Invalid quantity':loose):'Not applicable'):'')+
- '\nStatus: PREVIEW ONLY — NOT SAVED';
+ '\nStatus: NOT SAVED';
 }
 for(const id of ids)document.getElementById(id).addEventListener('input',update);
 let locations=[],locationIndex=new Map(),resolvedLocation=null;
@@ -103,5 +104,36 @@ google.script.run.withSuccessHandler(r=>{
  productsReady=true;el('product').disabled=false;update();
 }).withFailureHandler(e=>{el('productStatus').textContent='Product load failed: '+(e.message||String(e));}).apiStagingEntryProducts152();
 el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(resolvedProduct)el('casesPerPallet').focus();}});
+function setSaveButtons(){
+ const mode=el('empty').value,fg=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good';
+ const available=readiness&&(mode==='EMPTY'?readiness.empty:mode==='COUNT'&&resolvedProduct&&(fg?readiness.pallet:readiness.material));
+ const enabled=!busy&&(pending||available&&resolvedLocation&&['A','B'].includes(el('team').value));
+ el('stay').disabled=el('change').disabled=!enabled;
+}
+function lockInputs(locked){for(const e of document.querySelectorAll('input,select,textarea')){if(locked){e.dataset.wasDisabled=String(e.disabled);e.disabled=true;}else if(e.dataset.wasDisabled!==undefined){e.disabled=e.dataset.wasDisabled==='true';delete e.dataset.wasDisabled;}}}
+function submit(change){
+ if(busy)return;
+ if(!pending){
+  const mode=el('empty').value,q=Number(el('casesPerPallet').value),n=el('multiple').checked?Number(el('pallets').value):1,b=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good'?Number(el('bottles').value):0;
+  if(mode==='COUNT'&&(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||q*n+b<=0)){el('saveStatus').textContent='Enter a positive valid quantity';return;}
+  if(!resolvedLocation||!['A','B'].includes(el('team').value)||mode==='COUNT'&&!resolvedProduct)return;
+  if(!globalThis.crypto||!crypto.randomUUID){el('saveStatus').textContent='Secure submission ID unavailable';return;}
+  pending={request:{entryId:crypto.randomUUID(),team:el('team').value,locationId:resolvedLocation.locationId,mode,productId:resolvedProduct?resolvedProduct.id:'',quantity:q,pallets:n,looseBottles:b,notes:el('notes').value},change};
+  try{sessionStorage.setItem('inventoryStagingPending154',JSON.stringify(pending));}catch(e){pending=null;el('saveStatus').textContent='Cannot persist retry ID; save blocked';return;}
+  lockInputs(true);
+ }
+ busy=true;setSaveButtons();el('saveStatus').textContent='Saving…';
+ google.script.run.withSuccessHandler(r=>{
+  busy=false;
+  if(!r||r.ok!==true){el('saveStatus').textContent='Unconfirmed — retry same submission';setSaveButtons();return;}
+  const move=pending.change;pending=null;sessionStorage.removeItem('inventoryStagingPending154');lockInputs(false);
+  el('product').value='';el('notes').value='';el('empty').value='COUNT';update();
+  if(move){clearLocation();resolveLocation();el('location').focus();}else el('product').focus();
+  el('saveStatus').textContent='Saved'+(r.duplicate?' (confirmed retry)':'')+' — '+r.elapsedMs+' ms server';setSaveButtons();
+ }).withFailureHandler(e=>{busy=false;el('saveStatus').textContent='Not confirmed: '+(e.message||String(e))+' — retry same submission';setSaveButtons();}).apiStagingSubmit154(pending.request);
+}
+el('stay').addEventListener('click',()=>submit(false));el('change').addEventListener('click',()=>submit(true));
+document.addEventListener('input',setSaveButtons);document.addEventListener('change',setSaveButtons);
+google.script.run.withSuccessHandler(r=>{if(!r||r.stagingOnly!==true)return;readiness=r;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryStagingPending154')||'null');}catch(e){el('saveStatus').textContent='Retry storage unreadable; reload blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiStagingSubmissionReadiness154();
 update();
 </script></body></html>

@@ -187,3 +187,40 @@ function diagnoseStagingLocationIndex153(){
  const result={phase:'STAGING_LOCATION_DIAGNOSTIC_153',stagingOnly:true,readOnly:true,databaseWrites:0,activeCount:active.length,fields:rows.length?Object.keys(rows[0]):[],issues};
  console.log(JSON.stringify(result));return result;
 }
+
+/** Stage 154: staging-only submission adapter. Admin tester only. */
+function apiStagingSubmit154(request){
+ invAssertStagingOnly_();invRequireAdmin_();
+ const started=Date.now();
+ if(!request||!['A','B'].includes(request.team)||!['COUNT','EMPTY'].includes(request.mode))throw Error('Invalid count selection');
+ if(!/^[a-zA-Z0-9_-]{12,80}$/.test(request.entryId||''))throw Error('Invalid submission ID');
+ const sessionId='STAGING-SESSION-001',locationId=String(request.locationId||'');
+ invSession_(sessionId);
+ if(invStagingLocationIndex153_(invRows_('Locations')).filter(x=>x.locationId===locationId).length!==1)throw Error('Invalid location');
+ const base={sessionId,locationId,team:request.team,entryId:request.entryId,entryMethod:'Barcode',notes:String(request.notes||'')};
+ if(base.notes.length>500)throw Error('Notes exceed 500 characters');
+ let result;
+ if(request.mode==='EMPTY'){
+  if(typeof apiInventoryMarkEmpty!=='function')throw Error('Staging EMPTY writer unavailable');
+  result=apiInventoryMarkEmpty(base);
+ }else{
+  const products=apiStagingEntryProducts152().products.filter(x=>x.id===request.productId);
+  if(products.length!==1)throw Error('Invalid product');
+  const p=products[0],q=request.quantity,n=request.pallets,b=request.looseBottles;
+  if(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||!Number.isSafeInteger(q*n)||q*n+b<=0)throw Error('Invalid quantity');
+  if(p.category.trim().toLowerCase()==='finished good'){
+   if(typeof invSavePalletFamilyPrivate_!=='function')throw Error('Staging pallet writer unavailable');
+   result=invSavePalletFamilyPrivate_({...base,productId:p.id,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:0,looseBottles:b});
+  }else{
+   if(b!==0)throw Error('Loose bottles require finished goods');
+   if(typeof apiInventorySaveCount!=='function')throw Error('Staging material writer unavailable');
+   result=apiInventorySaveCount({...base,productId:p.id,uom:p.uom,quantity:q*n});
+  }
+ }
+ if(!result||result.ok!==true)throw Error('Submission not acknowledged; retry same ID');
+ return {ok:true,duplicate:!!result.duplicate,elapsedMs:Date.now()-started};
+}
+function apiStagingSubmissionReadiness154(){
+ invAssertStagingOnly_();invRequireAdmin_();
+ return {stagingOnly:true,pallet:typeof invSavePalletFamilyPrivate_==='function',material:typeof apiInventorySaveCount==='function',empty:typeof apiInventoryMarkEmpty==='function'};
+}

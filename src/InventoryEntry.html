@@ -9,8 +9,10 @@ input,select,textarea{box-sizing:border-box;width:100%;padding:10px;border:1px s
 button{padding:11px 16px;border:0;border-radius:7px;background:#1755a5;color:white;font:inherit}
 button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padding:12px;border-radius:8px}
 small{color:#4a5870}a{color:#1755a5}
-</style></head><body><main>
-<h1>BMD Inventory — Count Entry</h1><button id="backAdmin" type="button">Back to Administration</button>
+
+.inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;justify-content:space-between;padding:20px 10px 70px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}.inv-perf-button{left:124px}.inv-perf-panel{left:124px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px 70px}body{padding-left:76px}main{padding:12px}.inv-perf-button,.inv-perf-panel{left:82px}}
+</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin" >Admin</button></nav><main>
+<h1>BMD Inventory — Count Entry</h1>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
 <section><h2>1. Team and location</h2>
 <label for="session">Inventory session</label><select id="session"></select><label for="team">Counting team</label><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select>
@@ -34,6 +36,7 @@ small{color:#4a5870}a{color:#1755a5}
 <p><button id="change" type="button" disabled>Submit &amp; Change Location</button></p>
 <small><span id="saveStatus" role="status">Checking inventory writers…</span></small></section>
 </main><script>
+document.getElementById('navCounts').addEventListener('click',()=>window.scrollTo(0,0));
 document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
 let productIndex=new Map(),resolvedProduct=null,productsReady=false;
 let readiness=null,pending=null,busy=false,storageBlocked=false;

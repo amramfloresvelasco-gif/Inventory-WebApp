@@ -1633,3 +1633,7 @@ User reported readiness PASS: pallet/material/empty true, one location and one p
 
 
 User confirmed physical CountEntries verification for first web save: Case 10 and Bottle 2 share ParentEntryID. FG staging submission acceptance PASS, expected 122 bottles, server 3490 ms. Next priority real product/barcode catalog integration; packaging and EMPTY live tests remain pending.
+
+
+## Development environment change — user directive 2026-12-02
+User requests retiring the separate staging interface because the new actual Inventory Web App is not yet in use. Consolidate development into the actual app and database, port accepted entry workflow and explicit A/B writer integration, retain authentication and journal safeguards. Do not delete staging data/project or enable employee access until migration is verified. Do not transfer synthetic staging records to actual database. Stop expanding staging UI. Migration implementation pending.

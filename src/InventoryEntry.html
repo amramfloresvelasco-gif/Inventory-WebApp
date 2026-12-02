@@ -11,27 +11,28 @@ button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padd
 small{color:#4a5870}a{color:#1755a5}
 
 .inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;justify-content:space-between;padding:20px 10px 70px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}.inv-perf-button{left:124px}.inv-perf-panel{left:124px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px 70px}body{padding-left:76px}main{padding:12px}.inv-perf-button,.inv-perf-panel{left:82px}}
+.count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin" >Admin</button></nav><main>
 <h1>BMD Inventory — Count Entry</h1>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
-<section><h2>1. Team and location</h2>
+<nav class="count-tabs" aria-label="Count steps"><button type="button" data-count-tab="1" aria-selected="true">1. Team and location</button><button type="button" data-count-tab="2" aria-selected="false">2. Product</button><button type="button" data-count-tab="3" aria-selected="false">3. Quantities</button></nav><section data-count-panel="1"><h2>1. Team and location</h2>
 <label for="session">Inventory session</label><select id="session"></select><label for="team">Counting team</label><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select>
 <label for="location">Location barcode / location ID</label><input id="location" autocomplete="off" placeholder="Scan or enter location ID">
 <div class="row"><div><label for="warehouse">Warehouse</label><select id="warehouse" disabled><option value="">Choose warehouse</option></select></div><div><label for="bay">Bay</label><select id="bay" disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 </section>
-<section><h2>2. Product</h2>
+<section data-count-panel="2" hidden><h2>2. Product</h2>
 <label for="product">Product barcode / ID</label><input id="product" autocomplete="off" placeholder="Scan or enter product barcode">
 <p id="productStatus" role="status">Loading inventory products…</p><input id="category" type="hidden" value="">
 <div class="row"><div><label for="empty">Location condition</label><select id="empty"><option value="COUNT">Count items</option><option value="EMPTY">Location empty</option><option value="OUT_OF_SCOPE">Item not counted (outside scope)</option></select></div></div>
 </section>
-<section><h2>3. Quantities</h2>
+<section data-count-panel="3" hidden><h2>3. Quantities</h2>
 <label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label><input id="casesPerPallet" type="number" min="0" step="1" value="0">
 <label style="display:flex;align-items:center;gap:8px"><input id="multiple" type="checkbox" style="width:auto">Multiple pallets of the same product</label>
 <div id="multipleFields" hidden><label for="pallets">Number of identical pallets</label><input id="pallets" type="number" min="1" step="1" value="1"></div>
 <div id="looseFields" hidden><label for="bottles">Loose bottles</label><input id="bottles" type="number" min="0" step="1" value="0"></div>
 <label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 </section>
-<section><h2>4. Review (not saved)</h2><div id="preview" role="status"></div>
+<section data-count-panel="3" hidden><h2>Review (not saved)</h2><div id="preview" role="status"></div>
 <p><button id="stay" type="button" disabled>Submit &amp; Stay in Location</button></p>
 <p><button id="change" type="button" disabled>Submit &amp; Change Location</button></p>
 <small><span id="saveStatus" role="status">Checking inventory writers…</span></small></section>
@@ -67,6 +68,8 @@ function update(){
 for(const id of ids)document.getElementById(id).addEventListener('input',update);
 let locations=[],locationIndex=new Map(),resolvedLocation=null;
 const el=id=>document.getElementById(id);
+function showCountTab(n){for(const b of document.querySelectorAll('[data-count-tab]'))b.setAttribute('aria-selected',String(b.dataset.countTab===String(n)));for(const p of document.querySelectorAll('[data-count-panel]'))p.hidden=p.dataset.countPanel!==String(n);}
+for(const b of document.querySelectorAll('[data-count-tab]'))b.addEventListener('click',()=>showCountTab(b.dataset.countTab));
 function options(id,values,placeholder){
  const s=el(id);s.replaceChildren(new Option(placeholder,''));
  for(const v of [...new Set(values)].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})))s.add(new Option(v,v));
@@ -93,10 +96,10 @@ function resolveLocation(){
  el('locationStatus').textContent=resolvedLocation?resolvedLocation.locationId:(el('location').value.trim()?'Unknown location barcode':'Scan or select location');update();
 }
 el('location').addEventListener('input',resolveLocation);
-el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();resolveLocation();if(resolvedLocation&&!el('product').disabled)el('product').focus();}});
+el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();resolveLocation();if(resolvedLocation&&!el('product').disabled){showCountTab(2);el('product').focus();}}});
 el('location').disabled=true;
 el('product').disabled=true;
-el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(resolvedProduct)el('casesPerPallet').focus();}});
+el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(resolvedProduct){showCountTab(3);el('casesPerPallet').focus();}}});
 function setSaveButtons(){
  const mode=el('empty').value,fg=resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good';
  const available=readiness&&(mode==='EMPTY'?readiness.empty:mode==='COUNT'&&resolvedProduct&&(fg?readiness.pallet:readiness.material));
@@ -121,13 +124,13 @@ function submit(change){
   if(!r||r.ok!==true){el('saveStatus').textContent='Unconfirmed — retry same submission';setSaveButtons();return;}
   const move=pending.change,saved=pending.request;pending=null;try{sessionStorage.removeItem('inventoryActualPending1');}catch(e){el('saveStatus').textContent='Saved; retry storage could not be cleared';return;}lockInputs(false);el('location').disabled=!locations.length;el('product').disabled=!productsReady;el('session').value=saved.sessionId;el('team').value=saved.team;el('location').value=saved.locationId;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
   el('product').value='';el('casesPerPallet').value='0';el('pallets').value='1';el('multiple').checked=false;el('bottles').value='0';el('notes').value='';el('empty').value='COUNT';update();
-  if(move){clearLocation();resolveLocation();el('location').focus();}else el('product').focus();
+  if(move){clearLocation();resolveLocation();showCountTab(1);el('location').focus();}else{showCountTab(2);el('product').focus();}
   el('saveStatus').textContent='Saved'+(r.duplicate?' (confirmed retry)':'')+' — '+r.elapsedMs+' ms server';setSaveButtons();
  }).withFailureHandler(e=>{busy=false;el('saveStatus').textContent='Not confirmed: '+(e.message||String(e))+' — retry same submission';setSaveButtons();}).apiInventoryEntrySubmit(pending.request);
 }
 el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!el('stay').disabled)submit(false);}});
 el('stay').addEventListener('click',()=>submit(false));el('change').addEventListener('click',()=>submit(true));
 document.addEventListener('input',setSaveButtons);document.addEventListener('change',setSaveButtons);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=new Map(locations.map(x=>[x.barcode,x]));productIndex=new Map(r.products.map(x=>[x.barcode,x]));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1)el('session').value=r.sessions[0].id;readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=new Map(locations.map(x=>[x.barcode,x]));productIndex=new Map(r.products.map(x=>[x.barcode,x]));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1)el('session').value=r.sessions[0].id;readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){showCountTab(3);lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();
 </script></body></html>

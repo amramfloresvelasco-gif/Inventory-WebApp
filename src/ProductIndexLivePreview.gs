@@ -67,3 +67,34 @@ function apiInventoryAdminProductIndexPreview() {
     note:'Read-only preview. No ProductIndex import is exposed by this action.'
   };
 }
+
+/** Initial catalog import into the actual empty Inventory database only. */
+function apiInventoryAdminImportInitialProductIndex(input){
+ invRequireAdmin_();
+ if(!input||input.confirm!=='IMPORT_INITIAL_PRODUCT_INDEX')throw Error('Explicit import confirmation required.');
+ const lock=LockService.getScriptLock();if(!lock.tryLock(15000))throw Error('Inventory busy; retry.');
+ try{
+  const fresh=invProductIndexFreshPlan_(()=>{});
+  if(!fresh.ready)throw Error('Source validation failed: '+JSON.stringify(fresh.issues.slice(0,10)));
+  const stage=invStageInitialProductIndex_(fresh.preview,fresh.existing,input.confirm);
+  if(!stage.ready||!stage.count)throw Error('Import blocked: '+JSON.stringify(stage.issues));
+  const sheet=invSheet_('ProductIndex');
+  if(sheet.getLastRow()!==1)throw Error('ProductIndex must be empty.');
+  if(stage.rows.some(row=>row.some(v=>typeof v==='string'&&v.startsWith('='))))throw Error('Formula-like source value; import blocked.');
+  if(sheet.getMaxRows()<stage.count+1)sheet.insertRowsAfter(sheet.getMaxRows(),stage.count+1-sheet.getMaxRows());
+  const range=sheet.getRange(2,1,stage.count,stage.headers.length);
+  // Preserve identifier and barcode strings, including leading zeros.
+  sheet.getRange(2,1,stage.count,4).setNumberFormat('@');
+  try{
+   range.setValues(stage.rows);SpreadsheetApp.flush();
+   const verified=invVerifyStagedProductIndex_(stage,sheet.getRange(1,1,1,stage.headers.length).getDisplayValues()[0],range.getValues());
+   if(!verified.ok)throw Error(verified.reason);
+  }catch(e){
+   range.clearContent();SpreadsheetApp.flush();
+   if(sheet.getLastRow()!==1)throw Error('Import recovery requires administrator review: '+e.message);
+   throw Error('Initial import rolled back: '+e.message);
+  }
+  CacheService.getScriptCache().remove('inv_reference_v1');
+  return {ok:true,imported:stage.count};
+ }finally{lock.releaseLock();}
+}

@@ -1626,3 +1626,7 @@ Commits 6eee5b9, c5e4189, 2bcb930 wire staging-only admin adapter to existing pr
 
 ## Stage 155 — consolidated staging writer integration
 Commits cb9eb3d, 296a0d3, f01346f: isolated copies of current count, EMPTY and FG persistence writers use explicit selected team, existing journal primitives and staging/admin guard. UI restores scope after retry, resets quantities and supports Enter to Save & Stay. Readiness checks journal dependencies. Run testStagingSubmissionReadiness155 once after sync, then deploy staging and test actual saves. No runtime tests or writes verified; production unchanged. Do not repeat previous isolated map tests.
+
+
+### Stage 155 live acceptance (2026-12-02)
+User reported readiness PASS: pallet/material/empty true, one location and one product, zero writes. ProductIndex screenshot confirms STAGING-FG-001, Synthetic Finished Good, barcode STAGING-QR-001, 12 units/case, DefaultUOM CASE. User reported first web submission Saved — 3490 ms server, following instructions Team A, STAGING-LOC-001, 10 cases and 2 loose bottles. Expected 122 bottles; exact persisted rows and entered quantities not independently inspected. Server latency meets interim 4-second target on this single sample; end-to-end latency, other writers and retry still unverified. Next verify physical rows, then integrated workflow and real catalog.

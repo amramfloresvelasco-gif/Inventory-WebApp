@@ -10,7 +10,7 @@ button{padding:11px 16px;border:0;border-radius:7px;background:#1755a5;color:whi
 button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padding:12px;border-radius:8px}
 small{color:#4a5870}a{color:#1755a5}
 </style></head><body><main>
-<h1>BMD Inventory — Count Entry</h1>
+<h1>BMD Inventory — Count Entry</h1><button id="backAdmin" type="button">Back to Administration</button>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
 <section><h2>1. Team and location</h2>
 <label for="session">Inventory session</label><select id="session"></select><label for="team">Counting team</label><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select>
@@ -34,6 +34,7 @@ small{color:#4a5870}a{color:#1755a5}
 <p><button id="change" type="button" disabled>Submit &amp; Change Location</button></p>
 <small><span id="saveStatus" role="status">Checking inventory writers…</span></small></section>
 </main><script>
+document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
 let productIndex=new Map(),resolvedProduct=null,productsReady=false;
 let readiness=null,pending=null,busy=false,storageBlocked=false;
 const ids=['team','product','category','empty','pallets','casesPerPallet','multiple','bottles'];

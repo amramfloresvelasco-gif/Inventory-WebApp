@@ -11,7 +11,7 @@ button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padd
 small{color:#4a5870}a{color:#1755a5}
 </style></head><body><main>
 <h1>BMD Inventory — Employee Entry Preview</h1>
-<section class="notice"><strong>ISOLATED STAGING — PREVIEW ONLY</strong><p>Nothing on this page can save inventory. Manual location selection uses staging reference data. Product barcodes resolve locally after staging catalog load. Location barcode lookup remains pending.</p></section>
+<section class="notice"><strong>ISOLATED STAGING — PREVIEW ONLY</strong><p>Nothing on this page can save inventory. Manual location selection uses staging reference data. Product barcodes resolve locally after staging catalog load. Location barcodes resolve locally after staging location load.</p></section>
 <section><h2>1. Team and location</h2>
 <label for="team">Counting team</label><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select>
 <label for="location">Location barcode / location ID</label><input id="location" autocomplete="off" placeholder="Scan or enter location ID">
@@ -35,7 +35,7 @@ small{color:#4a5870}a{color:#1755a5}
 <small>No backend write method is called from this page.</small></section>
 </main><script>
 let productIndex=new Map(),resolvedProduct=null,productsReady=false;
-const ids=['team','location','product','category','empty','pallets','casesPerPallet','multiple','bottles'];
+const ids=['team','product','category','empty','pallets','casesPerPallet','multiple','bottles'];
 function update(){
  const get=id=>document.getElementById(id).value.trim();
  const n=id=>{const v=Number(get(id));return Number.isSafeInteger(v)&&v>=0?v:null;};
@@ -53,21 +53,21 @@ function update(){
  const cases=invalid?'Invalid quantity':pallets*quantity;
  const mode=get('empty');
  document.getElementById('preview').textContent=
- 'Team: '+(get('team')||'Not selected')+'\nLocation: '+(get('location')||'Not selected')+
+ 'Team: '+(get('team')||'Not selected')+'\nLocation: '+(resolvedLocation?resolvedLocation.locationId:'Not resolved')+
  '\nProduct: '+(resolvedProduct?resolvedProduct.name:'Not resolved')+'\nCategory: '+(get('category')||'Not selected')+
  '\nCondition: '+mode+'\nPallets: '+pallets+'\n'+(fg?'Cases: ':'Quantity: ')+(mode==='COUNT'?cases:'Not applicable')+
  (fg?'\nLoose bottles: '+(mode==='COUNT'?(invalid?'Invalid quantity':loose):'Not applicable'):'')+
  '\nStatus: PREVIEW ONLY — NOT SAVED';
 }
 for(const id of ids)document.getElementById(id).addEventListener('input',update);
-let locations=[];
+let locations=[],locationIndex=new Map(),resolvedLocation=null;
 const el=id=>document.getElementById(id);
 function options(id,values,placeholder){
  const s=el(id);s.replaceChildren(new Option(placeholder,''));
  for(const v of [...new Set(values)].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})))s.add(new Option(v,v));
  s.disabled=!values.length;
 }
-function clearLocation(){el('location').value='';update();}
+function clearLocation(){resolvedLocation=null;el('location').value='';el('locationStatus').textContent='Scan or select location';update();}
 function warehouseChanged(){
  options('bay',locations.filter(x=>x.warehouse===el('warehouse').value).map(x=>x.bay),'Choose bay');
  options('locationSelect',[],'Choose location');clearLocation();
@@ -77,13 +77,24 @@ function bayChanged(){
 }
 el('warehouse').addEventListener('change',warehouseChanged);
 el('bay').addEventListener('change',bayChanged);
-el('locationSelect').addEventListener('change',()=>{el('location').value=el('locationSelect').value;update();});
-el('location').addEventListener('input',()=>{el('warehouse').value='';options('bay',[],'Choose bay');options('locationSelect',[],'Choose location');});
+el('locationSelect').addEventListener('change',()=>{resolvedLocation=locations.find(x=>x.locationId===el('locationSelect').value)||null;el('location').value=resolvedLocation?resolvedLocation.barcode:'';el('locationStatus').textContent=resolvedLocation?resolvedLocation.locationId:'Scan or select location';update();});
+function resolveLocation(){
+ resolvedLocation=locationIndex.get(el('location').value.trim())||null;
+ el('warehouse').value=resolvedLocation?resolvedLocation.warehouse:'';
+ options('bay',resolvedLocation?locations.filter(x=>x.warehouse===resolvedLocation.warehouse).map(x=>x.bay):[],'Choose bay');
+ if(resolvedLocation)el('bay').value=resolvedLocation.bay;
+ options('locationSelect',resolvedLocation?locations.filter(x=>x.warehouse===resolvedLocation.warehouse&&x.bay===resolvedLocation.bay).map(x=>x.locationId):[],'Choose location');
+ if(resolvedLocation)el('locationSelect').value=resolvedLocation.locationId;
+ el('locationStatus').textContent=resolvedLocation?resolvedLocation.locationId:(el('location').value.trim()?'Unknown location barcode':'Scan or select location');update();
+}
+el('location').addEventListener('input',resolveLocation);
+el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();resolveLocation();if(resolvedLocation&&!el('product').disabled)el('product').focus();}});
+el('location').disabled=true;
 google.script.run.withSuccessHandler(r=>{
  if(!r||r.stagingOnly!==true||r.readOnly!==true||r.databaseWrites!==0||!Array.isArray(r.locations)){el('locationStatus').textContent='Blocked: invalid staging location response';return;}
- locations=r.locations;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');
- el('locationStatus').textContent=locations.length+' active staging location(s). Manual selection only; barcode lookup pending.';
-}).withFailureHandler(e=>{el('locationStatus').textContent='Location load failed: '+(e.message||String(e));}).apiStagingEntryLocations150();
+ locationIndex=new Map(r.locations.map(x=>[x.barcode,x]));if(locationIndex.size!==r.locations.length||r.locations.some(x=>!x.barcode)){locationIndex.clear();el('locationStatus').textContent='Blocked: invalid location barcodes';return;}locations=r.locations;el('location').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');
+ el('locationStatus').textContent=locations.length+' active staging location(s). Scan or select location.';
+}).withFailureHandler(e=>{el('locationStatus').textContent='Location load failed: '+(e.message||String(e));}).apiStagingEntryLocations153();
 el('product').disabled=true;
 google.script.run.withSuccessHandler(r=>{
  if(!r||r.stagingOnly!==true||r.readOnly!==true||r.databaseWrites!==0||!Array.isArray(r.products)){el('productStatus').textContent='Blocked: invalid product reference';return;}

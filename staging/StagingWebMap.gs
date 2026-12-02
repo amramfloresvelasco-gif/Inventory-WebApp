@@ -134,3 +134,16 @@ function apiStagingEntryLocations150(){
  });
  return {stagingOnly:true,readOnly:true,databaseWrites:0,locations};
 }
+
+/** Stage 152: isolated admin preview catalog; no count data or writes. */
+function apiStagingEntryProducts152(){
+ invAssertStagingOnly_();invRequireAdmin_();
+ const seen=new Set(),ids=new Set();
+ const products=invRows_('ProductIndex').filter(x=>String(x.Active).toLowerCase()==='true').map(x=>{
+  const id=String(x.WSItemID||'').trim(),barcode=String(x.Barcode||'').trim(),name=String(x.ItemName||'').trim(),category=String(x.ClassOfMaterial||'').trim(),uom=String(x.DefaultUOM||'').trim();
+  if(!id||!barcode||!name||!category||!uom||seen.has(barcode)||ids.has(id))throw Error('Invalid or duplicate active staging product reference');
+  seen.add(barcode);ids.add(id);
+  return {id,barcode,name,category,uom,unitsPerCase:String(x.UnitsPerCase||'')};
+ });
+ return {stagingOnly:true,readOnly:true,databaseWrites:0,products};
+}

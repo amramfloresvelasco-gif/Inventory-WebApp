@@ -169,3 +169,21 @@ function testStagingLocationIndex153(){
  for(const [rows,expected] of cases){let ok=true;try{invStagingLocationIndex153_(rows);}catch(e){ok=false;}if(ok!==expected)throw Error('Location index scenario failed');}
  const result={phase:'STAGING_LOCATION_INDEX_153',stagingOnly:true,readOnly:true,databaseWrites:0,pureScenariosPassed:cases.length};console.log(JSON.stringify(result));return result;
 }
+
+/** Stage 153 diagnostic: inspect actual staging location reference without writes. */
+function diagnoseStagingLocationIndex153(){
+ invAssertStagingOnly_();invRequireAdmin_();
+ const rows=invRows_('Locations'),active=rows.filter(x=>String(x.Active).toLowerCase()==='true');
+ const ids=new Set(),codes=new Set(),issues=[];
+ active.forEach((x,i)=>{
+  const id=String(x.LocationID||'').trim(),barcode=String(x.Barcode||'').trim(),reasons=[];
+  if(!id)reasons.push('Missing LocationID');else if(ids.has(id))reasons.push('Duplicate LocationID');
+  if(!barcode)reasons.push('Missing Barcode');else if(codes.has(barcode))reasons.push('Duplicate Barcode');
+  if(!String(x.Warehouse||'').trim())reasons.push('Missing Warehouse');
+  if(!String(x.Bay||'').trim())reasons.push('Missing Bay');
+  ids.add(id);codes.add(barcode);
+  if(reasons.length)issues.push({activeIndex:i,locationId:id,barcode,reasons});
+ });
+ const result={phase:'STAGING_LOCATION_DIAGNOSTIC_153',stagingOnly:true,readOnly:true,databaseWrites:0,activeCount:active.length,fields:rows.length?Object.keys(rows[0]):[],issues};
+ console.log(JSON.stringify(result));return result;
+}

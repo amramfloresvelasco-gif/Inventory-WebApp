@@ -1286,3 +1286,7 @@ Actual app entry adapter and UI migrated into src/InventoryEntryApi.gs and src/I
 
 ## 2026-12-02 — Actual catalog import accepted
 Retired staging deployment workflow; actual-only CI. Initial catalog writer and administrator import UI committed (4c56db99, fe14f406). User corrected SPIRITS case-pack issues for WS IDs 147082 and 147145; fresh preview READY, 740 adds, 504 raw, 236 FG, 236 verified packs, zero issues, 2591 ms. User corrected GitHub deployment secret to actual Web App deployment and confirmed live UI result: Imported 740 products. Refresh to load the catalog. Next consolidate duplicate entry interfaces (retain new barcode-driven entry; separate administration), create actual inventory session, verify physical barcode compatibility and real count writes. No staging. Employee release remains gated pending actual count acceptance.
+
+
+## 2026-12-02 — Actual UI navigation
+Legacy count form hidden/inert, session selector moved to Admin (140d3776); count-to-admin navigation added (64a5341a); fixed double-escaped ISO session date regex (46a310d9). User requested permanent left Counts (top) and Admin (bottom) tabs with full-width workspace; implemented matching sidebar on both actual routes (61244386, 1c9228ff). Navigation currently loads the selected route, not SPA. Admin-only entry gate retained. Legacy review/correction migration and removal still pending. Deploy and verify navigation/session creation, then actual barcode/count tests. No staging.

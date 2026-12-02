@@ -1259,3 +1259,7 @@ Commits `10c4ca9` and `cb06efa` add guarded read-only `apiStagingEntryLocations1
 
 ### Stage 153 live schema correction
 User ran original pure tests: 5/5 PASS, zero writes. Browser load failed; diagnostic commit `52e5851` confirmed actual Locations headers LocationID, Warehouse, Bay, LocationType, Active, SortOrder; one active STAGING-LOC-001, no Barcode column. Fix `6ee3e1f` uses permanent LocationID as barcode payload (design decision, no schema change), retains duplicate and hierarchy checks, revises pure suite to six cases. Sync staging, rerun testStagingLocationIndex153 (expect 6), redeploy and scan STAGING-LOC-001. Browser acceptance pending; Save disabled.
+
+
+### Stage 153 browser acceptance
+User confirmed actual location barcode populated all three dropdowns after schema correction. Positive browser path PASS; revised six-case suite and negative browser scan not separately reported. Next Stage 154: review existing guarded pallet writer and design validated submission adapter; retain employee Save gate until safety acceptance. No new database writes authorized by this acceptance.

@@ -286,7 +286,7 @@ function apiInventoryAdminUpsertUser(input) {
 function apiInventoryAdminCreateSession(input) {
   const admin=invRequireAdmin_();
   const date=String(input&&input.date||'');
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) ||
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
      isNaN(new Date(date+'T12:00:00Z').getTime()) ||
      new Date(date+'T12:00:00Z').toISOString().slice(0,10)!==date)
     throw new Error('Invalid inventory date.');

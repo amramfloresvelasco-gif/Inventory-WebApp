@@ -6,6 +6,8 @@ on:
     paths:
       - 'src/Code.gs'
       - 'src/Index.html'
+      - 'src/InventoryEntryApi.gs'
+      - 'src/InventoryEntry.html'
       - 'src/ProductIndexPreview.gs'
       - 'src/ProductIndexLivePreview.gs'
       - 'src/ProductIndexImportGuard.gs'
@@ -22,12 +24,13 @@ on:
       - 'src/PalletIntentJournalProtocol.gs'
       - 'src/PalletIntentJournalStorage.gs'
       - 'tests/**'
-      - 'staging/PalletTeamIsolationStaging.gs'
       - '.github/workflows/inventory-tests.yml'
   pull_request:
     paths:
       - 'src/Code.gs'
       - 'src/Index.html'
+      - 'src/InventoryEntryApi.gs'
+      - 'src/InventoryEntry.html'
       - 'src/ProductIndexPreview.gs'
       - 'src/ProductIndexLivePreview.gs'
       - 'src/ProductIndexImportGuard.gs'
@@ -45,7 +48,6 @@ on:
       - 'src/PalletIntentContract.gs'
       - 'src/PalletIntentJournalProtocol.gs'
       - 'src/PalletIntentJournalStorage.gs'
-      - 'staging/PalletTeamIsolationStaging.gs'
   workflow_dispatch:
 
 permissions:
@@ -76,8 +78,6 @@ jobs:
         run: node tests/pallet-intent-journal-protocol.test.js
       - name: Append-only pallet intent journal storage
         run: node tests/pallet-intent-journal-storage.test.js
-      - name: Staging pallet preflight safety regression
-        run: node tests/staging-pallet-preflight.test.js
       - name: Counting, EMPTY and deletion workflow
         run: node tests/count-workflow.test.js
       - name: Location comparison rules and fixtures

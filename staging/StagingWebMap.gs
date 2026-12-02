@@ -201,20 +201,20 @@ function apiStagingSubmit154(request){
  if(base.notes.length>500)throw Error('Notes exceed 500 characters');
  let result;
  if(request.mode==='EMPTY'){
-  if(typeof apiInventoryMarkEmpty!=='function')throw Error('Staging EMPTY writer unavailable');
-  result=apiInventoryMarkEmpty(base);
+  if(typeof invStagingMarkEmpty155_!=='function')throw Error('Staging EMPTY writer unavailable');
+  result=invStagingMarkEmpty155_(base);
  }else{
   const products=apiStagingEntryProducts152().products.filter(x=>x.id===request.productId);
   if(products.length!==1)throw Error('Invalid product');
   const p=products[0],q=request.quantity,n=request.pallets,b=request.looseBottles;
   if(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||!Number.isSafeInteger(q*n)||q*n+b<=0)throw Error('Invalid quantity');
   if(p.category.trim().toLowerCase()==='finished good'){
-   if(typeof invSavePalletFamilyPrivate_!=='function')throw Error('Staging pallet writer unavailable');
-   result=invSavePalletFamilyPrivate_({...base,productId:p.id,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:0,looseBottles:b});
+   if(typeof invStagingSavePallet155_!=='function')throw Error('Staging pallet writer unavailable');
+   result=invStagingSavePallet155_({...base,productId:p.id,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:0,looseBottles:b});
   }else{
    if(b!==0)throw Error('Loose bottles require finished goods');
-   if(typeof apiInventorySaveCount!=='function')throw Error('Staging material writer unavailable');
-   result=apiInventorySaveCount({...base,productId:p.id,uom:p.uom,quantity:q*n});
+   if(typeof invStagingSaveCount155_!=='function')throw Error('Staging material writer unavailable');
+   result=invStagingSaveCount155_({...base,productId:p.id,uom:p.uom,quantity:q*n});
   }
  }
  if(!result||result.ok!==true)throw Error('Submission not acknowledged; retry same ID');
@@ -222,5 +222,220 @@ function apiStagingSubmit154(request){
 }
 function apiStagingSubmissionReadiness154(){
  invAssertStagingOnly_();invRequireAdmin_();
- return {stagingOnly:true,pallet:typeof invSavePalletFamilyPrivate_==='function',material:typeof apiInventorySaveCount==='function',empty:typeof apiInventoryMarkEmpty==='function'};
+ return {stagingOnly:true,pallet:typeof invStagingSavePallet155_==='function',material:typeof invStagingSaveCount155_==='function',empty:typeof invStagingMarkEmpty155_==='function'};
+}
+
+/** Isolated copies of current repository writers; preserve remote legacy modules. */
+function invStagingSelectedTeam155_(request){invAssertStagingOnly_();invRequireAdmin_();if(!request||!['A','B'].includes(request.team))throw Error('Select Count A or B');return request.team;}
+function invStagingSaveCount155_(request) {
+  const started=Date.now(), user=invUser_(), team=invStagingSelectedTeam155_(request);
+  if(!request || typeof request!=='object') throw new Error('Missing count.');
+  const sessionId=String(request.sessionId||'').trim();
+  const locationId=String(request.locationId||'').trim();
+  const productId=String(request.productId||'').trim();
+  const uom=String(request.uom||'').trim();
+  const entryId=String(request.entryId||'').trim();
+  const rawQuantity=request.quantity;
+  // Reject coercions such as whitespace, booleans, arrays and exponential strings.
+  if(typeof rawQuantity!=='number' &&
+     (typeof rawQuantity!=='string'||!/^[0-9]+$/.test(rawQuantity.trim())))
+    throw new Error('Quantity must be a nonnegative integer.');
+  if(typeof rawQuantity==='string' && !rawQuantity.trim())
+    throw new Error('Quantity is required.');
+  const quantity=Number(rawQuantity);
+  const entryMethod=String(request.entryMethod||'Manual').trim();
+  if(!['Manual','Barcode','QR'].includes(entryMethod))
+    throw new Error('Invalid count entry method. Use the EMPTY action to declare an empty location.');
+  if(request.quantity===''||request.quantity===null||request.quantity===undefined)
+    throw new Error('Quantity is required.');
+  if(!/^[a-zA-Z0-9_-]{12,100}$/.test(entryId)) throw new Error('Invalid submission ID.');
+  if(!Number.isSafeInteger(quantity) || quantity<0) throw new Error('Quantity must be a nonnegative integer.');
+  if(!uom || uom.length>40) throw new Error('Invalid unit.');
+  if(!sessionId || !locationId || !productId) throw new Error('Missing required field.');
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(15000)) throw new Error('Inventory busy; retry the same submission.');
+  try {
+    invSession_(sessionId);
+    const ref=invReference_();
+    const locations=ref.locations.filter(x=>String(x.LocationID)===locationId);
+    const products=ref.products.filter(x=>String(x.WSItemID)===productId);
+    if(locations.length!==1 || products.length!==1)
+      throw new Error('Location or product missing or duplicated in active reference data.');
+    const product=products[0];
+    const cls=String(product.ClassOfMaterial).toLowerCase();
+    if(cls==='finished good') {
+      if(!['Case','Bottle'].includes(uom)) throw new Error('Finished goods use Case or Bottle.');
+      const perCase=Number(product.UnitsPerCase);
+      if(product.UnitsPerCase===''||product.UnitsPerCase===null||
+         !Number.isSafeInteger(perCase)||perCase<=0)
+        throw new Error('Missing or invalid units-per-case conversion.');
+    } else {
+      const configured=String(product.DefaultUOM||'').trim();
+      if(!configured) throw new Error('Material UOM has not been verified.');
+      if(!['Each','Pounds','Gallons'].includes(configured)) throw new Error('Unsupported raw-material UOM.');
+      if(uom!==configured) throw new Error('Material must be counted in its configured UOM: '+configured);
+    }
+    const sheet=invSheet_('CountEntries'), last=sheet.getLastRow();
+    const existingEntries=invRows_('CountEntries');
+    const existingId=existingEntries.find(x=>String(x.EntryID)===entryId);
+    if(existingId){
+      if(String(existingId.SessionID)!==sessionId||String(existingId.LocationID)!==locationId||
+         String(existingId.Team).toUpperCase()!==team||
+         String(existingId.WSItemID)!==productId||String(existingId.UOM)!==uom||
+         Number(existingId.Quantity)!==quantity||
+         String(existingId.EnteredBy).trim().toLowerCase()!==user.email||
+         String(existingId.EntryMethod)!==entryMethod)
+        throw new Error('Submission ID already used for another count.');
+      if(String(existingId.Status).toUpperCase()!=='ACTIVE')
+        throw new Error('Submission was removed; use a new submission ID for a new count.');
+      return {ok:true,entryId,duplicate:true};
+    }
+    if(existingEntries.some(x=>String(x.SessionID)===sessionId&&
+      String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
+      String(x.Status).toUpperCase()==='ACTIVE'&&
+      String(x.EntryMethod).toUpperCase()==='EMPTY'))
+      throw new Error('Location marked EMPTY by your team; remove EMPTY before counting items.');
+    const row=[entryId,sessionId,team,locationId,productId,uom,quantity,'',1,
+      user.email,new Date(),entryMethod,
+      String(request.notes||'').slice(0,500),'ACTIVE'];
+    sheet.getRange(last+1,1,1,row.length).setValues([row]);
+    return {ok:true,entryId,duplicate:false,elapsedMs:Date.now()-started};
+  } finally { lock.releaseLock(); }
+}
+/** A team may mark a location EMPTY only when it has no active item entries there. */
+function invStagingMarkEmpty155_(request) {
+  const started=Date.now(),user=invUser_(),team=invStagingSelectedTeam155_(request);
+  const sessionId=String(request&&request.sessionId||'').trim();
+  const locationId=String(request&&request.locationId||'').trim();
+  const entryId=String(request&&request.entryId||'').trim();
+  if(!/^[a-zA-Z0-9_-]{12,100}$/.test(entryId))throw new Error('Invalid submission ID.');
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(15000))throw new Error('Inventory busy; retry.');
+  try {
+    invSession_(sessionId);
+    if(invReference_().locations.filter(x=>String(x.LocationID)===locationId).length!==1)
+      throw new Error('Location missing or duplicated in active reference data.');
+    const entries=invRows_('CountEntries');
+    const existing=entries.find(x=>String(x.EntryID)===entryId);
+    if(existing) {
+      if(String(existing.SessionID)!==sessionId||String(existing.LocationID)!==locationId||
+         String(existing.Team)!==team||String(existing.EntryMethod).toUpperCase()!=='EMPTY'||
+         String(existing.EnteredBy).toLowerCase()!==user.email)
+        throw new Error('Submission ID already used for another entry.');
+      if(String(existing.Status).toUpperCase()!=='ACTIVE')
+        throw new Error('EMPTY submission was removed; use a new submission ID.');
+      return {ok:true,entryId,duplicate:true};
+    }
+    const own=entries.filter(x=>String(x.SessionID)===sessionId&&
+      String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
+      String(x.Status).toUpperCase()==='ACTIVE');
+    if(entries.some(x=>String(x.SessionID)===sessionId&&
+      String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
+      String(x.Status).toUpperCase()==='ACTIVE'&&
+      String(x.EntryMethod).toUpperCase()!=='EMPTY'))
+      throw new Error('This team has item counts here; remove those before marking EMPTY.');
+    if(own.some(x=>String(x.EntryMethod).toUpperCase()==='EMPTY'))
+      return {ok:true,entryId:String(own[0].EntryID),alreadyEmpty:true};
+    const sheet=invSheet_('CountEntries');
+    sheet.getRange(sheet.getLastRow()+1,1,1,14).setValues([[
+      entryId,sessionId,team,locationId,'','',0,'',1,user.email,new Date(),
+      'EMPTY','','ACTIVE'
+    ]]);
+    return {ok:true,entryId,elapsedMs:Date.now()-started};
+  }finally{lock.releaseLock();}
+}
+
+/** Private pallet family persistence. Not exposed as an RPC until production approval.
+ * Holds a script lock for validation, idempotency classification and a single
+ * rectangular Sheets write. Partial families fail closed for manual recovery.
+ */
+function invStagingSavePallet155_(request) {
+  if(!request||typeof request!=='object')throw new Error('Missing pallet submission.');
+  const user=invUser_(),team=invStagingSelectedTeam155_(request);
+  const sessionId=String(request.sessionId||'').trim();
+  const locationId=String(request.locationId||'').trim();
+  const productId=String(request.productId||'').trim();
+  const entryMethod=String(request.entryMethod||'Manual');
+  const notes=String(request.notes||'');
+  if(!sessionId||!locationId||!productId)throw new Error('Session, location and product required.');
+  if(!['Manual','Barcode','QR'].includes(entryMethod))throw new Error('Invalid entry method.');
+  if(notes.length>500)throw new Error('Notes exceed 500 characters.');
+  const family=invPlanPalletChildren_({
+    parentSubmissionId:request.parentSubmissionId,
+    pallets:request.pallets,casesPerPallet:request.casesPerPallet,
+    partialCases:request.partialCases,looseBottles:request.looseBottles
+  });
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(15000))throw new Error('Inventory busy; retry with same parent ID.');
+  try {
+    invSession_(sessionId);
+    const ref=invReference_();
+    if(ref.locations.filter(x=>String(x.LocationID)===locationId).length!==1)
+      throw new Error('Invalid or duplicated active location.');
+    const products=ref.products.filter(x=>String(x.WSItemID)===productId);
+    if(products.length!==1)throw new Error('Invalid or duplicated active product.');
+    const product=products[0];
+    if(String(product.ClassOfMaterial).trim().toLowerCase()!=='finished good')
+      throw new Error('Pallet family is only available for finished goods.');
+    const pack=Number(product.UnitsPerCase);
+    if(product.UnitsPerCase===''||product.UnitsPerCase===null||
+       !Number.isSafeInteger(pack)||pack<=0)
+      throw new Error('Missing or invalid units per case.');
+    const existing=invRows_('CountEntries');
+    const scope={sessionId,locationId,productId,team,email:user.email,entryMethod,notes};
+    // Journal intent must be durable before any physical child record is written.
+    // An unjournaled existing family is an orphan and must never be acknowledged.
+    const intent=invPalletIntent_(request,{email:user.email,team});
+    const journalDecision=invPalletJournalDecision_(intent,invPalletJournalRows_());
+    if(journalDecision.action==='BLOCK')
+      throw new Error('Pallet journal '+journalDecision.reason+'; administrator review required.');
+    const state=invClassifyPalletFamily_(family,existing,scope);
+    if(journalDecision.action==='WRITE_INTENT'&&state.state!=='EMPTY')
+      throw new Error('Orphan pallet children without original intent; administrator review required.');
+    if(state.state==='COMPLETE') {
+      // A complete set of child rows is not enough: its original durable
+      // intent must still exist and match before acknowledging a retry.
+      if(journalDecision.action!=='INSPECT_CHILDREN')
+        throw new Error('Pallet journal missing original intent; administrator review required.');
+      const verifiedJournal=invPalletJournalStatus_(intent,existing,scope);
+      if(verifiedJournal.status!=='COMPLETE')
+        throw new Error('Pallet journal retry verification failed: '+verifiedJournal.status);
+      return {ok:true,duplicate:true,parentSubmissionId:family.parentSubmissionId,
+        childCount:family.childCount,totalCases:family.totalCases,
+        totalLooseBottles:family.totalLooseBottles};
+    }
+    if(state.state!=='EMPTY')throw new Error('Pallet family '+state.state+
+      '; do not resubmit with a different ID. Contact administrator.');
+    if(existing.some(x=>String(x.EntryID)===family.parentSubmissionId))
+      throw new Error('Parent ID already used as a physical count.');
+    if(existing.some(x=>String(x.SessionID)===sessionId&&
+      String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
+      String(x.Status).toUpperCase()==='ACTIVE'&&
+      String(x.EntryMethod).toUpperCase()==='EMPTY'))
+      throw new Error('Remove your team EMPTY entry before counting items.');
+    invPalletJournalPrepare_(intent);
+    const prepared=invPalletJournalStatus_(intent,existing,scope);
+    if(prepared.status!=='PREPARED')
+      throw new Error('Pallet journal is not ready for child writes: '+prepared.status);
+    const sheet=invSheet_('CountEntries'),start=sheet.getLastRow()+1;
+    const timestamp=new Date();
+    const rows=family.children.map(child=>[
+      child.entryId,sessionId,team,locationId,productId,child.uom,
+      child.quantity,family.parentSubmissionId,1,user.email,timestamp,
+      entryMethod,notes,'ACTIVE'
+    ]);
+    sheet.getRange(start,1,rows.length,14).setValues(rows);
+    // A Sheets write acknowledgement is not proof that every child persisted.
+    // Verify the complete family while still holding the same script lock.
+    const verified=invClassifyPalletFamily_(family,invRows_('CountEntries'),scope);
+    if(verified.state!=='COMPLETE')
+      throw new Error('Pallet family write could not be verified ('+verified.state+
+        '). Do not retry with a different parent ID; contact administrator.');
+    const finalJournal=invPalletJournalStatus_(intent,invRows_('CountEntries'),scope);
+    if(finalJournal.status!=='COMPLETE')
+      throw new Error('Pallet journal final verification failed: '+finalJournal.status);
+    return {ok:true,duplicate:false,parentSubmissionId:family.parentSubmissionId,
+      childCount:family.childCount,totalCases:family.totalCases,
+      totalLooseBottles:family.totalLooseBottles};
+  }finally{lock.releaseLock();}
 }

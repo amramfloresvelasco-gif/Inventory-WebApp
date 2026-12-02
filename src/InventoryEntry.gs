@@ -26,3 +26,6 @@ function apiInventoryEntrySubmit(request){
  if(!result||result.ok!==true)throw Error('Submission not acknowledged');
  return {ok:true,duplicate:!!result.duplicate,elapsedMs:Date.now()-started};
 }
+
+function apiInventoryEntryUrl(){invRequireAdmin_();return ScriptApp.getService().getUrl();}
+function testInventoryEntryReadiness(){invRequireAdmin_();const b=apiInventoryEntryBootstrap();const journal=invPalletJournalRows_();const result={phase:'INVENTORY_ENTRY_READINESS',databaseWrites:0,sessions:b.sessions.length,locations:b.locations.length,products:b.products.length,journalRows:journal.length};console.log(JSON.stringify(result));return result;}

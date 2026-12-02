@@ -147,3 +147,25 @@ function apiStagingEntryProducts152(){
  });
  return {stagingOnly:true,readOnly:true,databaseWrites:0,products};
 }
+
+/** Stage 153: validate active location references before exposing barcode lookup. */
+function invStagingLocationIndex153_(rows){
+ const ids=new Set(),codes=new Set();
+ const locations=rows.filter(x=>String(x.Active).toLowerCase()==='true').map(x=>{
+  const locationId=String(x.LocationID||'').trim(),warehouse=String(x.Warehouse||'').trim(),bay=String(x.Bay||'').trim(),barcode=String(x.Barcode||'').trim();
+  if(!locationId||!warehouse||!bay||!barcode||ids.has(locationId)||codes.has(barcode))throw Error('Invalid or duplicate active staging location reference');
+  ids.add(locationId);codes.add(barcode);return {locationId,warehouse,bay,barcode};
+ });
+ return locations;
+}
+function apiStagingEntryLocations153(){
+ invAssertStagingOnly_();invRequireAdmin_();
+ return {stagingOnly:true,readOnly:true,databaseWrites:0,locations:invStagingLocationIndex153_(invRows_('Locations'))};
+}
+function testStagingLocationIndex153(){
+ invAssertStagingOnly_();invRequireAdmin_();
+ const row={LocationID:'L1',Warehouse:'W',Bay:'B',Barcode:'001',Active:true};
+ const cases=[[ [row],true],[[row,{...row,LocationID:'L2'}],false],[[row,{...row,Barcode:'002'}],false],[[{...row,Barcode:''}],false],[[row,{...row,Active:false}],true]];
+ for(const [rows,expected] of cases){let ok=true;try{invStagingLocationIndex153_(rows);}catch(e){ok=false;}if(ok!==expected)throw Error('Location index scenario failed');}
+ const result={phase:'STAGING_LOCATION_INDEX_153',stagingOnly:true,readOnly:true,databaseWrites:0,pureScenariosPassed:cases.length};console.log(JSON.stringify(result));return result;
+}

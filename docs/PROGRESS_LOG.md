@@ -1184,3 +1184,7 @@ User ran original pure tests: 5/5 PASS, zero writes. Browser load failed; diagno
 
 ### Stage 153 browser acceptance
 User confirmed actual location barcode populated all three dropdowns after schema correction. Positive browser path PASS; revised six-case suite and negative browser scan not separately reported. Next Stage 154: review existing guarded pallet writer and design validated submission adapter; retain employee Save gate until safety acceptance. No new database writes authorized by this acceptance.
+
+
+## Stage 154 — integrated admin staging submission (2026-12-02)
+Commits 6eee5b9, c5e4189, 2bcb930 wire staging-only admin adapter to existing private FG pallet writer, material count and EMPTY writers, with availability detection, positive quantities, server reference validation, same-ID retry persisted in sessionStorage, input locking, Save & Stay/Change and elapsed time. No production or employee access enabled. Remote staging writer signatures/availability not independently verified; browser and actual write tests pending. Packaging multiple pallets aggregate quantity in configured UOM; OUT_OF_SCOPE not saved. Test in isolated staging only; use actual fixture, check readiness and retry behavior. No writes executed by assistant. User requests larger functional batches and minimal interruptions.

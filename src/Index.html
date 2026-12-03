@@ -215,7 +215,7 @@ function loadEntries(){
    const line=document.createElement('div');
    line.style.cssText='padding:10px 0;border-bottom:1px solid #dbe1e9';
    const label=document.createElement('span');
-   label.textContent=(r.method==='EMPTY'?'EMPTY':r.itemId+' · '+r.quantity+' '+r.uom)+' · Team '+r.team+' ';
+   label.textContent=(r.method==='EMPTY'?'EMPTY':r.method==='NO_COUNT'?'NO COUNT':r.itemId+' · '+r.quantity+' '+r.uom)+' · Team '+r.team+' ';
    const remove=document.createElement('button');
    remove.type='button';remove.textContent='Remove';remove.style.cssText='width:auto;margin:0 0 0 8px;padding:7px 12px;background:#a32626';
    remove.addEventListener('click',()=>{
@@ -269,8 +269,8 @@ function refreshLocationMap(){
     const d=el('mapDetail');d.hidden=false;
     d.textContent=x.warehouse+' / '+x.bay+' / '+x.locationId+
      '\nStatus: '+x.color.toUpperCase()+
-     '\nTeam A: '+(x.emptyA?'EMPTY':x.entryCountA+' entries')+
-     '\nTeam B: '+(x.emptyB?'EMPTY':x.entryCountB+' entries')+
+     '\nTeam A: '+(x.emptyA?'EMPTY':x.noCountA?'NO COUNT':x.entryCountA+' entries')+
+     '\nTeam B: '+(x.emptyB?'EMPTY':x.noCountB?'NO COUNT':x.entryCountB+' entries')+
      '\nMismatches: '+x.mismatchCount+
      (x.differences.length?'\n'+x.differences.join('\n'):'');
    });

@@ -28,6 +28,12 @@ function invReconciliationPreview_(sessionId) {
     if(String(r.SessionID)!==sessionId||String(r.Status).toUpperCase()!=='ACTIVE')continue;
     const team=String(r.Team).toUpperCase();
     if(!physical[team]){invalid.push({id:String(r.WSItemID),reason:'Unknown team'});continue;}
+    const method=String(r.EntryMethod).trim().toUpperCase();
+    if(['EMPTY','NO_COUNT'].includes(method)){
+      if(String(r.WSItemID||'').trim()||String(r.UOM||'').trim()||r.Quantity===''||r.Quantity==null||Number(r.Quantity)!==0)
+        invalid.push({id:String(r.EntryID),reason:'Malformed '+method+' declaration'});
+      continue;
+    }
     const id=String(r.WSItemID),p=products.get(id);
     if(!p){invalid.push({id,reason:'Count product missing from catalog'});continue;}
     const fg=String(p.ClassOfMaterial).toLowerCase()==='finished good';

@@ -42,6 +42,7 @@ Object.assign(context,mocks);
 const save=request=>vm.runInContext('apiInventorySaveCount',context)(request);
 const markEmpty=request=>vm.runInContext('apiInventoryMarkEmpty',context)(request);
 const remove=request=>vm.runInContext('apiInventoryDeleteEntry',context)(request);
+const markNoCount=request=>vm.runInContext('invRecordLocationCondition_',context)(request,'NO_COUNT');
 const count=(entryId,quantity=2)=>({team:'A',sessionId:'S1',locationId:'L1',productId:'P1',uom:'Each',entryId,quantity,entryMethod:'Manual'});
 let passed=0;
 function check(label,fn){try{fn();passed++;console.log('PASS '+label);}catch(e){throw Error(label+': '+e.message,{cause:e});}}
@@ -58,6 +59,7 @@ reject('whitespace quantity',()=>save(count('COUNT-000002','   ')));
 reject('boolean quantity',()=>save(count('COUNT-000002',true)));
 reject('array quantity',()=>save(count('COUNT-000002',[1])));
 reject('exponential string quantity',()=>save(count('COUNT-000002','1e3')));
+reject('No Count blocked by active item',()=>markNoCount({team:'A',sessionId:'S1',locationId:'L1',entryId:'SKIPPED-A-00001'}));
 reject('EMPTY blocked by active item',()=>markEmpty({team:'A',sessionId:'S1',locationId:'L1',entryId:'EMPTY-000001'}));
 user={...user,email:'b@example.com'};
 reject('cross-user delete',()=>remove({sessionId:'S1',entryId:'COUNT-000001'}));
@@ -77,6 +79,20 @@ check('Count B EMPTY blocks only Count B item counts',()=>assert.throws(()=>save
 check('same user removes Count B EMPTY',()=>assert.equal(remove({sessionId:'S1',entryId:'EMPTY-COUNT-B-001'}).ok,true));
 check('delete EMPTY',()=>assert.equal(remove({sessionId:'S1',entryId:'EMPTY-000001'}).ok,true));
 reject('deleted EMPTY retry',()=>markEmpty({team:'A',sessionId:'S1',locationId:'L1',entryId:'EMPTY-000001'}));
+const skipped={team:'A',sessionId:'S1',locationId:'L1',entryId:'SKIPPED-A-00001'};
+check('No Count saves a team declaration without a product',()=>{
+ assert.equal(markNoCount(skipped).ok,true);
+ const row=entries.find(x=>x.EntryID===skipped.entryId);
+ assert.equal(row.EntryMethod,'NO_COUNT');assert.equal(row.WSItemID,'');assert.equal(row.Quantity,0);
+});
+check('No Count retry is idempotent',()=>assert.equal(markNoCount(skipped).duplicate,true));
+reject('No Count cannot be retried as Empty',()=>markEmpty(skipped));
+reject('No Count and same-team item entries cannot coexist',()=>save(count('COUNT-A-BLOCKED-001')));
+reject('No Count and same-team Empty cannot coexist',()=>markEmpty({...skipped,entryId:'EMPTY-A-BLOCKED-001'}));
+check('Other team may independently declare Empty',()=>assert.equal(markEmpty({...skipped,team:'B',entryId:'EMPTY-B-INDEPENDENT'}).ok,true));
+check('Remove No Count and other-team Empty',()=>{
+ assert.equal(remove(skipped).ok,true);assert.equal(remove({...skipped,entryId:'EMPTY-B-INDEPENDENT'}).ok,true);
+});
 check('new count after EMPTY removal',()=>assert.equal(save(count('COUNT-000004')).duplicate,false));
 reject('duplicate ID different method',()=>save({...count('COUNT-000004'),entryMethod:'Barcode'}));
 reject('negative quantity',()=>save(count('COUNT-000005',-1)));
@@ -107,8 +123,8 @@ check('administrator removes Count B fixture',()=>assert.equal(remove({sessionId
 check('deleted entry no longer visible to owner',()=>{user={...user,email:'a@example.com',role:'counter'};assert.equal(vm.runInContext('apiInventoryMyEntries',context)({sessionId:'S1',locationId:'L1'}).length,0);});
 check('same user can save Count B',()=>assert.equal(save({...count('COUNT-000008'),team:'B'}).duplicate,false));
 check('integer string quantity accepted',()=>assert.equal(save(count('COUNT-000006','3')).duplicate,false));
-assert.equal(entries.length,9);
-assert.equal(audit.length,7);
+assert.equal(entries.length,11);
+assert.equal(audit.length,9);
 console.log('PASS '+passed+'/'+passed+' mocked workflow checks; no external services accessed.');
 
 // Stage 36: execute the actual production identity/count-selection/session helpers, not mocks.

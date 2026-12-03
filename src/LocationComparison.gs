@@ -36,7 +36,7 @@ function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRow
     const id=String(l.LocationID);
     locationIdCounts.set(id,(locationIdCounts.get(id)||0)+1);
   }
-  const emptyByLocation=new Map(), invalidCounts=new Map();
+  const emptyByLocation=new Map(), skippedByLocation=new Map(), invalidCounts=new Map();
   // Invalid active entries must never be hidden behind a green location pin.
   function flagInvalid(r,loc,reason){
     invalid.push({entryId:String(r.EntryID),locationId:loc,reason});
@@ -52,13 +52,15 @@ function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRow
     if(locationIdCounts.get(loc)!==1){
       flagInvalid(r,loc,'Duplicate active location ID');continue;
     }
-    if(String(r.EntryMethod).trim().toUpperCase()==='EMPTY') {
+    const method=String(r.EntryMethod).trim().toUpperCase();
+    if(['EMPTY','NO_COUNT'].includes(method)) {
       if(!['A','B'].includes(team)||id.trim()!==''||uom.trim()!==''||
          r.Quantity===''||r.Quantity===null||n!==0){
-        flagInvalid(r,loc,'Malformed EMPTY declaration');continue;
+        flagInvalid(r,loc,'Malformed '+method+' declaration');continue;
       }
-      if(!emptyByLocation.has(loc))emptyByLocation.set(loc,new Set());
-      emptyByLocation.get(loc).add(team);
+      const target=method==='EMPTY'?emptyByLocation:skippedByLocation;
+      if(!target.has(loc))target.set(loc,new Set());
+      target.get(loc).add(team);
       continue;
     }
     if(productIdCounts.get(id)>1){
@@ -91,17 +93,20 @@ function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRow
   const result=locations.map(l=>{
     const id=String(l.LocationID),g=grouped.get(id)||{A:new Map(),B:new Map(),countA:0,countB:0};
     const empty=emptyByLocation.get(id)||new Set();
-    const startedA=g.countA>0||empty.has('A');
-    const startedB=g.countB>0||empty.has('B');
+    const skipped=skippedByLocation.get(id)||new Set();
+    const startedA=g.countA>0||empty.has('A')||skipped.has('A');
+    const startedB=g.countB>0||empty.has('B')||skipped.has('B');
     const differences=invLocationDifferences_(g.A,g.B,empty.has('A'),empty.has('B'),g.countA,g.countB);
+    if(startedA&&startedB&&skipped.has('A')!==skipped.has('B'))differences.push('TEAM_NO_COUNT_DISAGREEMENT');
+    for(const team of skipped)if(empty.has(team)||g['count'+team]>0)differences.push('NO_COUNT_AND_OTHER_ACTIVITY_'+team);
     // No Finish Location action: status follows submitted counts automatically.
     // A dedicated EMPTY/NO COUNT entry is required for truly empty locations.
     const invalidCount=invalidCounts.get(id)||0;
     const duplicateLocation=locationIdCounts.get(id)>1;
     const blankLocation=!id.trim();
-    const color=duplicateLocation||blankLocation||invalidCount>0?'red':invLocationColor_(startedA,startedB,differences.length);
+    const color=duplicateLocation||blankLocation||invalidCount>0||[...skipped].some(team=>empty.has(team)||g['count'+team]>0)?'red':invLocationColor_(startedA,startedB,differences.length);
     return {locationId:id,warehouse:String(l.Warehouse),bay:String(l.Bay),
-      color,startedA,startedB,emptyA:empty.has('A'),emptyB:empty.has('B'),entryCountA:g.countA,entryCountB:g.countB,
+      color,startedA,startedB,emptyA:empty.has('A'),emptyB:empty.has('B'),noCountA:skipped.has('A'),noCountB:skipped.has('B'),entryCountA:g.countA,entryCountB:g.countB,
       mismatchCount:differences.length,differences,invalidCount,duplicateLocation,blankLocation};
   });
   // Duplicate catalog IDs are unsafe even before a count references them.

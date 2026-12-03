@@ -147,8 +147,8 @@ function apiInventorySaveCount(request) {
     if(existingEntries.some(x=>String(x.SessionID)===sessionId&&
       String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
       String(x.Status).toUpperCase()==='ACTIVE'&&
-      String(x.EntryMethod).toUpperCase()==='EMPTY'))
-      throw new Error('Location marked EMPTY by your team; remove EMPTY before counting items.');
+      ['EMPTY','NO_COUNT'].includes(String(x.EntryMethod).toUpperCase())))
+      throw new Error('Remove your team’s EMPTY or NO COUNT declaration before counting items.');
     const row=[entryId,sessionId,team,locationId,productId,uom,quantity,'',1,
       user.email,new Date(),entryMethod,
       String(request.notes||'').slice(0,500),'ACTIVE'];
@@ -156,8 +156,10 @@ function apiInventorySaveCount(request) {
     return {ok:true,entryId,duplicate:false,elapsedMs:Date.now()-started};
   } finally { lock.releaseLock(); }
 }
-/** A team may mark a location EMPTY only when it has no active item entries there. */
-function apiInventoryMarkEmpty(request) {
+/** Empty and No Count are distinct, team-scoped declarations, not product rows. */
+function apiInventoryMarkEmpty(request) {return invRecordLocationCondition_(request,'EMPTY');}
+function invRecordLocationCondition_(request,method) {
+  if(!['EMPTY','NO_COUNT'].includes(method))throw new Error('Invalid location condition.');
   const started=Date.now(),user=invUser_(),team=invCountSelection_(request);
   const sessionId=String(request&&request.sessionId||'').trim();
   const locationId=String(request&&request.locationId||'').trim();
@@ -173,27 +175,23 @@ function apiInventoryMarkEmpty(request) {
     const existing=entries.find(x=>String(x.EntryID)===entryId);
     if(existing) {
       if(String(existing.SessionID)!==sessionId||String(existing.LocationID)!==locationId||
-         String(existing.Team)!==team||String(existing.EntryMethod).toUpperCase()!=='EMPTY'||
+         String(existing.Team)!==team||String(existing.EntryMethod).toUpperCase()!==method||
          String(existing.EnteredBy).toLowerCase()!==user.email)
         throw new Error('Submission ID already used for another entry.');
       if(String(existing.Status).toUpperCase()!=='ACTIVE')
-        throw new Error('EMPTY submission was removed; use a new submission ID.');
+        throw new Error('Location declaration was removed; use a new submission ID.');
       return {ok:true,entryId,duplicate:true};
     }
     const own=entries.filter(x=>String(x.SessionID)===sessionId&&
       String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
       String(x.Status).toUpperCase()==='ACTIVE');
-    if(entries.some(x=>String(x.SessionID)===sessionId&&
-      String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
-      String(x.Status).toUpperCase()==='ACTIVE'&&
-      String(x.EntryMethod).toUpperCase()!=='EMPTY'))
-      throw new Error('This team has item counts here; remove those before marking EMPTY.');
-    if(own.some(x=>String(x.EntryMethod).toUpperCase()==='EMPTY'))
-      return {ok:true,entryId:String(own[0].EntryID),alreadyEmpty:true};
+    if(own.some(x=>String(x.EntryMethod).toUpperCase()!==method))
+      throw new Error('This team has an item count or a different location declaration here. Remove it before changing the condition.');
+    if(own.length)return {ok:true,entryId:String(own[0].EntryID),duplicate:true,alreadyEmpty:method==='EMPTY'};
     const sheet=invSheet_('CountEntries');
     sheet.getRange(sheet.getLastRow()+1,1,1,14).setValues([[
       entryId,sessionId,team,locationId,'','',0,'',1,user.email,new Date(),
-      'EMPTY','','ACTIVE'
+      method,'','ACTIVE'
     ]]);
     return {ok:true,entryId,elapsedMs:Date.now()-started};
   }finally{lock.releaseLock();}

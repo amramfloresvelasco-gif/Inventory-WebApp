@@ -86,17 +86,17 @@ const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({empty:'COUNT',pallets:'1',bottles:'0'})[id]||'',
-  checked:false,style:{},dataset:{},events:{},addEventListener(name,fn){this.events[name]=fn;},
+  id,checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
   setAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
 };
 let elementNumber=0;
-const countEntryDocument={getElementById:entryEl,querySelectorAll:()=>[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
-let onSuccess,sentRequest;
+const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
+let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0;
 const entryRpc={
- withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(){return this;},
+ withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
  apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[
   {id:'P-1',barcode:'Exact-123',name:'Glass Bottle 750 mL',category:'Packaging',uom:'EACH'},
   {id:'P-2',barcode:'',name:'Clear Bottle 1 L',category:'Packaging',uom:'EACH'},
@@ -107,10 +107,11 @@ const entryRpc={
   {locationId:'Conflict-1',barcode:'Conflict-1',warehouse:'Lynnville',bay:'Bay 1'},
   {locationId:'conflict-1',barcode:'conflict-1',warehouse:'Lynnville',bay:'Bay 2'}
  ]});},
- apiInventoryEntrySubmit(request){sentRequest=request;}
+ apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'}]);},
+ apiInventoryEntrySubmit(request){writes++;sentRequest=request;}
 };
 new Function('document','Option','google','sessionStorage','globalThis','crypto',entryScript[1])(
- countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){},removeItem(){}},
+ countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
  {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'});
 entryEl('team').value='A';
 entryEl('team').events.change();
@@ -140,6 +141,22 @@ assert.strictEqual(suggestions.children.length,3,'Case-insensitive substring sea
 assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Typing does not select a product');
 entryEl('product').events.keydown({key:'Enter',preventDefault(){}});
 assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Enter does not silently pick a name match');
+assert.strictEqual(facetLoads,0,'Ordinary scan and search do not read SPIRITS filters');
+const changeValue=(id,value)=>{entryEl(id).value=value;entryEl(id).events.change();};
+changeValue('productType','packaging');
+assert.strictEqual(suggestions.children.length,2,'Packaging filters name matches');
+changeValue('productType','finished good');
+assert.strictEqual(facetLoads,1);
+assert.strictEqual(entryEl('fgFilters').hidden,false);
+for(const [id,value] of [['filterBrand','Pickers'],['filterSubtype','Vodka 750 mL'],['filterFlavor','Blood Orange'],['filterSize','750 mL']])changeValue(id,value);
+assert.strictEqual(suggestions.children.length,1);
+assert.strictEqual(suggestions.firstElementChild.textContent,'Bottled Vodka');
+typeProduct('Exact-123');
+assert.strictEqual(entryEl('quantitiesTab').disabled,false,'An exact barcode bypasses search filters');
+typeProduct('FG-1');
+assert.strictEqual(entryEl('bottles').value,'','Loose bottles start blank');
+changeValue('productType','');
+assert.strictEqual(entryEl('fgFilters').hidden,true);
 typeProduct('bottle  clear');
 assert.strictEqual(suggestions.children.length,1);
 assert.strictEqual(suggestions.firstElementChild.textContent,'Clear Bottle 1 L');
@@ -163,25 +180,67 @@ entryEl('casesPerPallet').events.keydown({key:'Enter',preventDefault(){}});
 assert.strictEqual(focusedEntry,'pallets','Enter advances to multiplier without submitting');
 assert.strictEqual(sentRequest,undefined);
 setQty('pallets','5');setQty('partialQty','5');
+entryEl('stay').events.click();
+assert.strictEqual(entryEl('reviewDialog').open,true);
 assert.match(entryEl('preview').textContent,/Total quantity: 55/);
+assert.strictEqual(writes,0);assert.strictEqual(persistedDrafts,0);
+entryEl('reviewEdit').events.click();
+assert.strictEqual(entryEl('reviewDialog').open,false);
+assert.strictEqual(entryEl('partialQty').value,'5','Going back keeps the fields editable');
 entryEl('multiple').checked=false;entryEl('multiple').events.change();
 assert.strictEqual(entryEl('multipleFields').hidden,true);
 assert.strictEqual(entryEl('partialQty').value,'');
+entryEl('stay').events.click();
 assert.match(entryEl('preview').textContent,/Total quantity: 10/);
+entryEl('reviewEdit').events.click();
 entryEl('multiple').checked=true;entryEl('multiple').events.change();
 setQty('partialQty','-5');entryEl('stay').events.click();
 assert.strictEqual(sentRequest,undefined,'An invalid partial never submits');
 setQty('partialQty','5');entryEl('stay').events.click();
+assert.strictEqual(writes,0);
+entryEl('reviewAccept').events.click();
+assert.strictEqual(writes,1);assert.strictEqual(persistedDrafts,1);
 assert.strictEqual(sentRequest.quantity,10);
 assert.strictEqual(sentRequest.pallets,5);
 assert.strictEqual(sentRequest.partialQuantity,5);
 assert.strictEqual(sentRequest.locationId,'LRA-C1-L1','Submit must use the original stored location ID');
 assert.strictEqual(sentRequest.productId,'P-2','A product without a barcode submits its stable product ID');
 assert.strictEqual(sentRequest.entryMethod,'Manual');
+const originalRequest=sentRequest;
+onFailure(new Error('Unknown outcome'));
+entryEl('retryPending').events.click();
+assert.strictEqual(writes,1,'Retry also needs explicit confirmation');
+entryEl('reviewAccept').events.click();
+assert.strictEqual(writes,2);
+assert.strictEqual(sentRequest,originalRequest,'Retries reuse the exact request');
+assert.strictEqual(persistedDrafts,1);
 onSuccess({ok:true,elapsedMs:20});
 assert.strictEqual(entryEl('casesPerPallet').value,'','Saving resets Quantity to blank');
 assert.strictEqual(entryEl('partialQty').value,'','Saving clears partial for the next item');
-console.log('Count-entry location casing and manual name-search guards passed');
+for(const [condition,label] of [['EMPTY','Empty'],['NO_COUNT','No Count']]){
+ typeProduct('Exact-123');
+ changeValue('empty',condition);
+ assert.strictEqual(entryEl('productPanel').hidden,true);
+ assert.strictEqual(entryEl('product').disabled,true);
+ assert.strictEqual(entryEl('quantitiesTab').disabled,true);
+ assert.strictEqual(entryEl('stay').disabled,true);
+ assert.strictEqual(entryEl('change').disabled,true);
+ assert.strictEqual(entryEl('conditionAction').hidden,false);
+ assert.strictEqual(entryEl('conditionChange').disabled,false);
+ const before=writes;
+ entryEl('conditionChange').events.click();
+ assert(entryEl('preview').textContent.includes(label));
+ assert.strictEqual(writes,before);
+ entryEl('reviewAccept').events.click();
+ assert.strictEqual(writes,before+1);
+ assert.strictEqual(sentRequest.mode,condition);
+ assert.strictEqual(sentRequest.productId,'');
+ onSuccess({ok:true,elapsedMs:20});
+ assert.strictEqual(entryEl('location').value,'');
+ assert.strictEqual(entryEl('empty').value,'COUNT');
+ lookupLocation('lra-c1-l1');
+}
+console.log('Count entry filters, no-write review, and location conditions passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
 let savedEntry;
@@ -214,3 +273,24 @@ adapter.submit(request);
 assert.strictEqual(savedEntry.quantity,3,'Older pending requests still default to zero partial');
 for(const partialQuantity of [-1,1.5,'5',Number.MAX_SAFE_INTEGER])assert.throws(()=>adapter.submit({...splitRequest,partialQuantity}),/Invalid quantity/);
 console.log('Blank quantity and partial-pallet submission scenarios passed');
+
+const metaResolve=new Function(fs.readFileSync('src/ProductIndexPreview.gs','utf8')+entryApi+
+ '\nreturn invInventoryFinishedGoodFilters_;')();
+const filterData=metaResolve(
+ [{ProductID:'P1',WSFinishedGoodsID:'W1',BrandID:'B1',SubtypeID:'',UnitsPerCase:'12',SizeML:'500'}],
+ [{ProductID:'P1',ReleaseType:'750mL Vodka'}],
+ [{BrandReleaseTypeID:'T1',BrandID:'B1',ReleaseTypeName:'750mL Vodka',Flavor:'Blood Orange',SizeML:'750',UnitsPerCase:'12'}],
+ [{BrandID:'B1',BrandName:'Pickers'}]);
+assert.deepStrictEqual(filterData,[{id:'W1',brand:'Pickers',subtype:'750mL Vodka',flavor:'Blood Orange',size:'750 mL'}]);
+const mapPreview=new Function(fs.readFileSync('src/LocationComparison.gs','utf8')+'\nreturn invBuildLocationComparison_;')();
+const location=[{LocationID:'L',Warehouse:'Lynnville',Bay:'1',Active:true}];
+const declared=(Team,EntryMethod)=>({SessionID:'S',LocationID:'L',Status:'ACTIVE',Team,EntryMethod,WSItemID:'',UOM:'',Quantity:0});
+const mapCard=entries=>mapPreview('S',location,[],entries).locations[0];
+assert.strictEqual(mapCard([declared('A','NO_COUNT')]).color,'yellow');
+const matchedSkips=mapCard([declared('A','NO_COUNT'),declared('B','NO_COUNT')]);
+assert.strictEqual(matchedSkips.color,'green');
+assert.strictEqual(matchedSkips.noCountA,true);
+assert.strictEqual(matchedSkips.emptyA,false);
+assert.strictEqual(mapCard([declared('A','NO_COUNT'),declared('B','EMPTY')]).color,'red');
+assert.strictEqual(mapCard([declared('A','NO_COUNT'),declared('A','EMPTY')]).color,'red');
+console.log('SPIRITS catalog filter metadata and distinct No Count map states passed');

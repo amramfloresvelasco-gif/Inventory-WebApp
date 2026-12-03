@@ -64,8 +64,8 @@ function invSavePalletFamilyPrivate_(request) {
     if(existing.some(x=>String(x.SessionID)===sessionId&&
       String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
       String(x.Status).toUpperCase()==='ACTIVE'&&
-      String(x.EntryMethod).toUpperCase()==='EMPTY'))
-      throw new Error('Remove your team EMPTY entry before counting items.');
+      ['EMPTY','NO_COUNT'].includes(String(x.EntryMethod).toUpperCase())))
+      throw new Error('Remove your team EMPTY entry or NO COUNT declaration before counting items.');
     invPalletJournalPrepare_(intent);
     const prepared=invPalletJournalStatus_(intent,existing,scope);
     if(prepared.status!=='PREPARED')

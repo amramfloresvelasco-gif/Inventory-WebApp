@@ -3,14 +3,18 @@
 <style>
 body{margin:0;background:#f4f7fb;color:#1a2940;font:15px Arial,sans-serif}main{max-width:780px;margin:auto;padding:20px}
 h1{font-size:23px}section{background:#fff;border:1px solid #ccd5e2;border-radius:10px;padding:16px;margin:14px 0}
-.notice{background:#fff1cd;border-color:#d4a335}label{display:block;font-weight:600;margin:10px 0 5px}
+label{display:block;font-weight:600;margin:10px 0 5px}
 input,select,textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #aebacc;border-radius:7px;font:inherit}
 .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 button{padding:11px 16px;border:0;border-radius:7px;background:#1755a5;color:white;font:inherit}
 button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padding:12px;border-radius:8px}
 small{color:#4a5870}a{color:#1755a5}
 
-.inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;gap:8px;padding:20px 10px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px}body{padding-left:76px}main{padding:12px}}
+body{--menu-width:calc(48px + env(safe-area-inset-left,0px));padding-inline-start:var(--menu-width)}
+.inv-sidebar{position:fixed;inset:0 auto 0 0;width:var(--menu-width);padding:calc(8px + env(safe-area-inset-top,0px)) 0 8px env(safe-area-inset-left,0px);background:#fff;border-inline-end:1px solid #dbe1e9;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:10}
+.inv-sidebar button{flex:none;inline-size:auto;min-block-size:44px;min-inline-size:78px;padding:10px 7px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:700;writing-mode:vertical-rl;transform:rotate(180deg)}
+.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}
+main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 .count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
 .count-tabs{background:#e3eaf4;border-bottom:0;padding:6px 6px 0;gap:4px}.count-tabs button{background:#d5dfed;border:0;border-radius:10px 10px 0 0;padding:12px 24px}.count-tabs button[aria-selected="true"]{background:white;color:#1755a5;border:0}#manualFields[hidden],#teamSquare[hidden],#team[hidden],#session[hidden]{display:none}.manual-toggle{display:flex;align-items:center;gap:8px}.manual-toggle input{width:auto}#teamSquare{width:100%;height:36px;padding:0;border-radius:0;border:0;cursor:pointer}
  #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}#fgFilters[hidden],#productPanel[hidden],#conditionAction[hidden],#retryAction[hidden]{display:none}#reviewDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:18px;color:#1a2940}#reviewDialog::backdrop{background:#14203999}#reviewDialog #preview{overflow-wrap:anywhere}.review-buttons{display:flex;flex-wrap:wrap;gap:8px}#reviewDialog .review-buttons button[hidden]{display:none}.review-buttons button{flex:1 1 140px}#reviewEdit{background:#e3eaf4;color:#17243b}.compact-options{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:10px 0}.compact-options .manual-toggle{margin:0;min-height:36px;white-space:nowrap}.compact-options input{flex:none;margin:0}.entry-history{margin-top:20px;border-top:1px solid #ccd5e2}.entry-history .count-tabs{margin:0;padding:0 6px 6px}.entry-history .count-tabs button{border-radius:0 0 10px 10px}#myEntriesView[hidden],#myEntriesMore[hidden]{display:none}.entries-scroll{overflow:auto}.entries-table{border-collapse:collapse;width:100%;min-width:650px}.entries-table th,.entries-table td{padding:9px;text-align:left;border-bottom:1px solid #dbe1e9;vertical-align:top}.entries-table th{background:#e3eaf4}.entries-review{display:block;color:#835416;font-size:.9em;margin-top:4px}
@@ -54,23 +58,14 @@ small{color:#4a5870}a{color:#1755a5}
  .entries-table td[data-field="actions"]{border-top:1px solid #e6ecf4;padding-top:7px}
 }
 @media (max-width:760px),(max-height:500px) and (pointer:coarse){
- html{scroll-padding-top:68px}
- body{padding:0;font-size:16px;line-height:1.4}
- .inv-sidebar{position:sticky;inset:0 0 auto;width:100%;flex-direction:row;align-items:center;
-  padding:calc(6px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px));
-  border:0;border-bottom:1px solid #dbe1e9}
- .inv-sidebar button{min-height:44px;width:auto;min-width:86px;padding:8px 14px}
+ body{font-size:16px;line-height:1.4}
  main{padding:12px max(12px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
- .count-header{margin:4px 0 10px;gap:7px;align-items:center}
- .count-header h1{font-size:clamp(1.13rem,4.6vw,1.45rem)}
- .count-build{font-size:.75rem;padding:4px 6px}
  section{padding:14px;margin:12px 0}
  section h2{font-size:1.25rem;margin:0 0 10px}
  label{margin:14px 0 6px}
  small{font-size:.875rem}
  .count-workspace{--team-rail-size:4px}
  .count-workspace::before{border-radius:3px 0 0 3px}
- #entryTopTabs{margin-bottom:10px}
  #entryTopTabs button,#entryTopTabs .stats-toggle,.entry-history .count-tabs button{
   min-height:44px;padding:8px clamp(6px,2.5vw,12px);font-size:.9375rem}
  .entry-history .count-tabs{min-height:48px}
@@ -92,27 +87,46 @@ small{color:#4a5870}a{color:#1755a5}
 }
 @media(max-width:470px){
  .row{grid-template-columns:minmax(0,1fr);gap:8px}
- .count-header h1{flex:1 1 180px}
  .entries-table tbody{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:360px){
  #entryTopTabs button{padding-inline:7px}
- .count-header h1{flex-basis:100%}
- .count-build{margin-left:0}
+}
+/* One heading band; put tabs on the next line only when they cannot fit. */
+.count-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 12px;padding:7px 10px;background:#e3eaf4;border-radius:8px}
+.count-header h1{font-size:clamp(1rem,2.2vw,1.35rem);line-height:1.25;overflow-wrap:anywhere}
+.count-build{background:#f6f8fc;white-space:normal;overflow-wrap:anywhere}
+#entryTopTabs{margin:0;padding:0;gap:5px;overflow:visible;flex:1 0 auto;min-width:0;max-width:100%}
+#entryTopTabs button{border-radius:6px;padding:8px 12px;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.entry-form{max-width:48rem}
+.entry-form .scan-field,#productMatches,#notes{max-width:40rem}
+#countSetup,#manualFields,#fgFilters{max-width:42rem}
+#casesPerPallet,#pallets,#partialQty,#bottles{max-width:14rem}
+#entryForm p,#preview,#entryCorrectionTarget{overflow-wrap:anywhere}
+.entry-form #submitCount,.entry-form #conditionChange,.entry-form #retryPending,.entry-form #scanNext{max-width:24rem}
+@media(max-width:760px),(hover:none) and (pointer:coarse) and (orientation:portrait){
+ main{padding:10px max(10px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 10px}
+ .entry-form .scan-field,#productMatches,#notes,#countSetup{max-width:100%}
+}
+@media(max-width:560px){
+ .count-header{gap:6px}
+ .count-header h1{flex:1 1 9rem}
+ .count-build{order:0;margin-inline-start:auto;font-size:.75rem}
+ #entryTopTabs{order:1;flex-basis:100%}
+ #entryTopTabs button{padding-inline:8px}
 }
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
-<header class="count-header"><h1>BMD Inventory — Count Entry</h1><span class="count-build" id="invBuild" title="GitHub commit deployed">Version: checking…</span></header>
-<section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
-<div id="countWorkspace" class="count-workspace">
+<header class="count-header"><h1>BMD Inventory — Count Entry</h1>
 <nav class="count-tabs" id="entryTopTabs" aria-label="Count views">
 <button type="button" id="navMyEntriesTop" aria-controls="myEntriesView" aria-selected="false" hidden>My Entries</button>
 <button type="button" id="productTab" data-count-tab="2" aria-selected="true">Product</button>
 <button type="button" id="quantitiesTab" data-count-tab="3" aria-selected="false" disabled>Quantities</button>
 <button id="invPerfTop" class="stats-toggle" type="button" aria-expanded="false" aria-controls="invPerfPanel" hidden>Stats for Nerds</button>
-</nav>
+</nav><span class="count-build" id="invBuild" title="GitHub commit deployed">Version: checking…</span></header>
+<div id="countWorkspace" class="count-workspace">
 <div id="entryForm" class="entry-form">
 <section data-count-panel="2">
-<div class="row"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><label for="team">Counting team</label><button id="teamSquare" type="button" hidden title="Change counting team"></button><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
+<div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><label for="team">Counting team</label><button id="teamSquare" type="button" hidden title="Change counting team"></button><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
 <label for="location">Location barcode / location ID</label><div class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or enter location ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button></div>
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><label for="warehouse">Warehouse</label><select id="warehouse" disabled><option value="">Choose warehouse</option></select></div><div><label for="bay">Bay</label><select id="bay" disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 <div class="compact-options" role="group" aria-labelledby="locationConditionLabel"><strong id="locationConditionLabel">Location</strong>
@@ -163,7 +177,8 @@ small{color:#4a5870}a{color:#1755a5}
  </div>
 </div>
 </main>
-<section id="invPerfPanel" class="inv-perf-panel" hidden aria-label="Performance monitor"><strong>Inventory Performance Monitor</strong>
+<section id="invPerfPanel" class="inv-perf-panel" hidden aria-label="Performance monitor"><strong>Inventory Performance Monitor</strong><p>Administrator preview · live inventory</p>
+<p id="invLayoutInfo"></p>
 <p>RPC durations include the network and Apps Script. Server time is listed separately when available.</p>
 <textarea id="invPerfLog" readonly aria-label="Performance events"></textarea>
 <div class="inv-perf-actions"><button id="invPerfCopy" type="button">Copy Results</button><button id="invPerfClear" type="button">Clear</button><button id="invPerfClose" type="button">Close</button></div></section>
@@ -217,6 +232,13 @@ function invRun(){
 }
 function toggleInventoryStats(){
  const panel=document.getElementById('invPerfPanel');panel.hidden=!panel.hidden;
+ if(!panel.hidden&&typeof window.matchMedia==='function'){
+  const info=document.getElementById('invLayoutInfo'),viewport=window.visualViewport;
+  const width=document.documentElement.clientWidth,screenWidth=window.screen.width;
+  const scale=viewport?.scale;
+  info.textContent='Layout: '+width+'px · Screen: '+screenWidth+'px'+
+   (Number.isFinite(scale)?' · Zoom: '+Math.round(scale*100)+'%':'');
+ }
  for(const id of ['invPerfToggle','invPerfTop'])document.getElementById(id).setAttribute('aria-expanded',String(!panel.hidden));
 }
 for(const id of ['invPerfToggle','invPerfTop','invPerfClose'])document.getElementById(id).addEventListener('click',toggleInventoryStats);

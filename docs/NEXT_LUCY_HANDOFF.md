@@ -1698,3 +1698,6 @@ Narrow phones use full-width Counts/Admin screens with a sticky horizontal menu,
 
 ## 2026-12-03 — Apply the viewport on the Apps Script response
 Android on `fe3c997a` still showed a shrunken desktop layout. HTML-service templates ignore viewport meta tags in the source; both Admin and Counts now set the viewport via `HtmlOutput.addMetaTag` at the actual `doGet` entry point. Zoom remains available, but is no longer needed to compensate for the desktop width. Phone Counts uses 16px form text, 48px fields and Scan buttons, and larger checkbox tap areas, taking readability cues from AppSheet without changing the workflow. An entry-point test checks both returned views and preserves Counts authorization.
+
+## 2026-12-03 — Compact Count Entry from Amram’s Paint layout
+Counts uses a narrow left rail with 90° labels, one shared header for title, Product/Quantities and build version, and no full-width development banner. The administrator/live-data note remains in Stats for Nerds. The header wraps only when necessary, the form and fields are width-capped on wide screens, text wraps, and touch controls remain large. Stats now shows local viewport width, screen width and zoom when reported by the browser to distinguish layout issues from browser scaling. No count, audit, scan, database, or authorization behavior changes.

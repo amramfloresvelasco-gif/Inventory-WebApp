@@ -492,3 +492,8 @@ console.log('SPIRITS catalog filter metadata and distinct No Count map states pa
  assert.throws(()=>server.doGet({parameter:{view:'entry'}}),/Access denied/);
  console.log('Apps Script Admin and Counts responses set the top-level phone viewport');
 }
+
+const countHeader=entryHtml.match(/<header class="count-header">([\s\S]*?)<\/header>/)?.[1];
+assert(countHeader&&['entryTopTabs','productTab','quantitiesTab','invBuild'].every(id=>countHeader.includes('id="'+id+'"')));
+assert(!entryHtml.includes('<section class="notice">'),'No separate development banner on Counts');
+assert(entryHtml.includes('writing-mode:vertical-rl'),'Counts navigation uses a vertical rail');

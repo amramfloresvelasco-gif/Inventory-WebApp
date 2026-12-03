@@ -1,14 +1,14 @@
 
-/** Unified inventory app: admin development entry, using actual database. */
+/** Inventory Counts endpoints use active-account and rollout checks. */
 function apiInventoryEntryBootstrap(){
- invRequireAdmin_();
- const b=apiInventoryBootstrap(), ids=new Set(), codes=new Set();
+ const user=invRequireCounts_();
+ const b=invCountBootstrap_(user), ids=new Set(), codes=new Set();
  const locations=b.locations.map(x=>{const locationId=String(x.LocationID).trim(),warehouse=String(x.Warehouse).trim(),bay=String(x.Bay).trim();if(!locationId||!warehouse||!bay||ids.has(locationId))throw Error('Invalid location reference');ids.add(locationId);return {locationId,warehouse,bay,barcode:locationId};});
  const products=b.products.map(x=>{const barcode=String(x.barcode||'').trim();if(barcode){if(codes.has(barcode))throw Error('Duplicate product barcode: '+barcode);codes.add(barcode);}return {id:x.id,barcode,name:x.name,category:x.className,uom:x.uom,unitsPerCase:x.unitsPerCase};});
- return {locations,products,sessions:b.sessions};
+ return {locations,products,sessions:b.sessions,role:user.role};
 }
 function apiInventoryEntrySubmit(request){
- invRequireAdmin_();const started=Date.now();
+ invRequireCounts_();const started=Date.now();
  if(!request||!['A','B'].includes(request.team)||!['COUNT','EMPTY','NO_COUNT'].includes(request.mode))throw Error('Invalid count selection');
  if(!/^[a-zA-Z0-9_-]{12,80}$/.test(request.entryId||''))throw Error('Invalid submission ID');
  const entryMethod=request.entryMethod===undefined?'Barcode':request.entryMethod;
@@ -26,18 +26,18 @@ function apiInventoryEntrySubmit(request){
  const total=q*n+partial;
  if(!Number.isSafeInteger(total+b)||total+b<=0)throw Error('Invalid quantity');
  if(String(p.ClassOfMaterial).trim().toLowerCase()==='finished good')result=invSavePalletFamilyPrivate_({...base,productId:request.productId,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:partial,looseBottles:b});
- else {if(b!==0)throw Error('Loose bottles require finished goods');result=apiInventorySaveCount({...base,productId:request.productId,uom:String(p.DefaultUOM).trim(),quantity:total});}
+ else {if(b!==0)throw Error('Loose bottles require finished goods');result=invSaveCount_({...base,productId:request.productId,uom:String(p.DefaultUOM).trim(),quantity:total});}
  }
  if(!result||result.ok!==true)throw Error('Submission not acknowledged');
  return {ok:true,duplicate:!!result.duplicate,elapsedMs:Date.now()-started};
 }
 
-function apiInventoryEntryUrl(){invRequireAdmin_();return ScriptApp.getService().getUrl();}
+function apiInventoryEntryUrl(){invRequireCounts_();return ScriptApp.getService().getUrl();}
 function testInventoryEntryReadiness(){invRequireAdmin_();const b=apiInventoryEntryBootstrap();const journal=invPalletJournalRows_();const result={phase:'INVENTORY_ENTRY_READINESS',databaseWrites:0,sessions:b.sessions.length,locations:b.locations.length,products:b.products.length,journalRows:journal.length};console.log(JSON.stringify(result));return result;}
 
 /** On-demand, read-only filter data; normal count boot and barcode lookup stay independent. */
 function apiInventoryEntryFinishedGoodFilters(){
- invRequireAdmin_();
+ invRequireCounts_();
  const products=invProductPreviewRows_(INV_SPIRITS_ID,'Products',['ProductID','WSFinishedGoodsID','BrandID','SubtypeID','SizeML','UnitsPerCase'],10000);
  const releases=invProductPreviewRows_(INV_SPIRITS_ID,'Releases',['ProductID','ReleaseType'],10000);
  const subtypes=invProductPreviewRows_(INV_SPIRITS_ID,'BrandReleaseTypes',
@@ -67,7 +67,7 @@ function invInventoryFinishedGoodFilters_(products,releases,subtypes,brands){
 
 /** One row per count line, scoped to the authenticated user even for administrators. */
 function apiInventoryEntryMyEntries(input){
- const user=invRequireAdmin_();
+ const user=invRequireCounts_();
  const sessionId=String(input&&input.sessionId||'').trim();
  const offset=input&&input.offset!==undefined?input.offset:0;
  if(!sessionId||!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid session or page.');
@@ -262,7 +262,7 @@ function invEntryLines_(raw,audits,journal,products,sessionId,email,includeVoide
  return {state,rows:result.sort((a,b)=>b.stamp-a.stamp||(a.parentId||a.entryId).localeCompare(b.parentId||b.entryId)||a.childIndex-b.childIndex)};
 }
 function apiInventoryEntryLineHistory(input){
- const user=invRequireAdmin_(),sessionId=String(input?.sessionId||'').trim(),id=String(input?.entryId||'').trim();
+ const user=invRequireCounts_(),sessionId=String(input?.sessionId||'').trim(),id=String(input?.entryId||'').trim();
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(3000))throw Error('Inventory is saving. Try again shortly.');
  try{
@@ -274,10 +274,11 @@ function apiInventoryEntryLineHistory(input){
  }finally{lock.releaseLock();}
 }
 function apiInventoryEntryCorrectLine(input){
- const user=invRequireAdmin_(),sessionId=String(input?.sessionId||'').trim(),target=String(input?.target||'').trim(),
+ const user=invRequireCounts_(),sessionId=String(input?.sessionId||'').trim(),target=String(input?.target||'').trim(),
   action=String(input?.action||''),op=String(input?.operationId||''),reason=String(input?.reason||'').trim();
  if(!sessionId||!target||!['EDIT_QTY','VOID_LINE','VOID_SUBMISSION'].includes(action)||
     !/^[a-zA-Z0-9_-]{12,80}$/.test(op)||!reason||reason.length>200)throw Error('A correction reason is required (1–200 characters).');
+ if(action==='VOID_SUBMISSION'&&user.role!=='administrator')throw Error('Administrator permission required.');
  if(action==='EDIT_QTY'&&(!Number.isSafeInteger(input.quantity)||input.quantity<1))throw Error('Enter a positive whole quantity, or use Delete.');
  if(action!=='VOID_SUBMISSION'&&(!Number.isSafeInteger(input.revision)||input.revision<0))throw Error('Invalid line revision.');
  const lock=LockService.getScriptLock();

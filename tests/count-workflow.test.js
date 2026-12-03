@@ -40,9 +40,9 @@ vm.runInContext(code,context,{filename:'Code.gs'});
 // Code.gs declares real database helpers; replace them AFTER loading the source.
 Object.assign(context,mocks);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/InventoryEntryApi.gs'),'utf8'),context);
-const save=request=>vm.runInContext('apiInventorySaveCount',context)(request);
-const markEmpty=request=>vm.runInContext('apiInventoryMarkEmpty',context)(request);
-const remove=request=>vm.runInContext('apiInventoryDeleteEntry',context)(request);
+const save=request=>vm.runInContext('invSaveCount_',context)(request);
+const markEmpty=request=>vm.runInContext('invRecordLocationCondition_',context)(request,'EMPTY');
+const remove=request=>vm.runInContext('invLegacyDeleteEntry_',context)(request);
 const markNoCount=request=>vm.runInContext('invRecordLocationCondition_',context)(request,'NO_COUNT');
 const count=(entryId,quantity=2)=>({team:'A',sessionId:'S1',locationId:'L1',productId:'P1',uom:'Each',entryId,quantity,entryMethod:'Manual'});
 let passed=0;
@@ -121,7 +121,7 @@ check('administrator entries retain independent count sides',()=>{
 });
 check('administrator removes Count A fixture',()=>assert.equal(remove({sessionId:'S1',entryId:'ADMIN-COUNT-A-001'}).ok,true));
 check('administrator removes Count B fixture',()=>assert.equal(remove({sessionId:'S1',entryId:'ADMIN-COUNT-B-001'}).ok,true));
-check('deleted entry no longer visible to owner',()=>{user={...user,email:'a@example.com',role:'counter'};assert.equal(vm.runInContext('apiInventoryMyEntries',context)({sessionId:'S1',locationId:'L1'}).length,0);});
+check('deleted entry no longer visible to owner',()=>{user={...user,email:'a@example.com',role:'counter'};assert.equal(vm.runInContext('invLegacyMyEntries_',context)({sessionId:'S1',locationId:'L1'},user).length,0);});
 check('same user can save Count B',()=>assert.equal(save({...count('COUNT-000008'),team:'B'}).duplicate,false));
 check('integer string quantity accepted',()=>assert.equal(save(count('COUNT-000006','3')).duplicate,false));
 assert.equal(entries.length,11);

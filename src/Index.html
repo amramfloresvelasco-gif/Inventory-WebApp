@@ -71,7 +71,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inventory-user-row{justify-content:space-between;padding:9px 0;border-top:1px solid #dbe1e9}
 .inventory-user-row>div{min-width:0;overflow-wrap:anywhere}
 .inventory-user-row .user-detail{margin:4px 0 0}
-</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry">Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
+</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
 <div class="row"><div><label for="myTeam">Count selection</label><select id="myTeam"><option value="A">Count A</option><option value="B">Count B</option></select></div></div><div id="teamStatus" class="muted" role="status"></div>
@@ -91,7 +91,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <h4>Recent Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden>
 <div class="users-header"><h3>Manage Users</h3><button id="addInventoryUser" type="button" disabled>Add User</button></div>
 <p class="muted">Administrator: Counts and administrative menus. Counter: Counts only once employee access is released. Inactive: no app access.</p>
-<p class="muted">This is still an admin-only test. Adding a Counter does not release employee counting.</p>
+<p id="employeeCountsState" class="muted">Checking employee counting access…</p>
 <p id="manageUserStatus" role="status">Loading users…</p>
 <div id="inventoryUserEditor" class="user-editor" hidden>
 <h4 id="inventoryUserEditorTitle">Add User</h4>
@@ -247,10 +247,10 @@ function message(text,error=false){el('message').textContent=text;el('message').
 function updateTeamControls(){if(!data)return;el('save').disabled=busy||!activeSession();el('markEmpty').disabled=busy||!activeSession();el('myTeam').disabled=busy;el('teamStatus').textContent='Each entry is saved under Count '+el('myTeam').value+'.';}
 el('myTeam').addEventListener('change',()=>{pendingId=null;pendingEmptyId=null;updateTeamControls();});
 function bootstrap(){invRun().withSuccessHandler(r=>{data=r;el('identity').textContent='Role: '+r.user.role;
- sessionSaving=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
- message(r.user.role==='administrator'?(r.sessions.length>1?'Multiple open sessions need administrator review.':activeSession()?'Inventory session open.':'No open inventory session.'):'Employee counting is not yet released.');
+ sessionSaving=false;el('openCountEntry').hidden=r.countAccess!==true;el('openCountEntry').disabled=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
+ message(r.user.role==='administrator'?(r.sessions.length>1?'Multiple open sessions need administrator review.':activeSession()?'Inventory session open.':'No open inventory session.'):(r.countAccess===true?'Open Counts to begin.':'Employee counting is not yet released.'));
  updateTeamControls();
- }).withFailureHandler(e=>{sessionSaving=false;data=null;renderAdminSession();message(e.message||String(e),true);}).apiInventoryBootstrap()}
+ }).withFailureHandler(e=>{sessionSaving=false;data=null;el('openCountEntry').hidden=true;el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;renderAdminSession();message(e.message||String(e),true);}).apiInventoryBootstrap()}
 function save(){if(busy)return;
  if(!data){message('Load inventory before counting.',true);return;}
  if(!activeSession()?.id||!el('location').value||!el('product').value){message('Select a session, location and product.',true);return;}
@@ -357,6 +357,7 @@ const userMessage=text=>{el('manageUserStatus').textContent=text;};
 function loadAdmin(){
  invRun().withSuccessHandler(r=>{
   const firstLoad=!usersReady;
+  el('employeeCountsState').textContent=r.employeeCountsEnabled===true?'Employee counting is on for active Counters.':'Employee counting is off. Adding a Counter does not turn it on.';
   listedUsers=Array.isArray(r.users)?r.users:[];signedInAdmin=String(r.currentUserEmail||'').trim().toLowerCase();usersReady=true;
   renderInventoryUsers();if(firstLoad)userMessage('');
   adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();
@@ -642,6 +643,6 @@ if(google.script.url?.getLocation)google.script.url.getLocation(location=>{
  [activeInventoryMenu,activeInventoryTab]=inventoryDestination(location.parameter.section);
  showInventoryMenu(activeInventoryMenu,activeInventoryTab);
 });
-el('openCountEntry').addEventListener('click',()=>{google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url+'?view=entry';a.target='_top';a.click();}).apiInventoryEntryUrl();});
+el('openCountEntry').addEventListener('click',()=>{if(data?.countAccess!==true)return;google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url+'?view=entry';a.target='_top';a.click();}).withFailureHandler(e=>message(e.message||String(e),true)).apiInventoryEntryUrl();});
 bootstrap();
 </script></body></html>

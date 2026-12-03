@@ -47,6 +47,16 @@ function invRequireAdmin_() {
   if (u.role !== 'administrator') throw new Error('Administrator permission required.');
   return u;
 }
+/** Separate employee rollout from account provisioning. Absent or invalid is off. */
+function invCounterReleaseEnabled_() {
+  return PropertiesService.getScriptProperties().getProperty('INVENTORY_COUNTER_COUNTS_RELEASED')==='true';
+}
+function invRequireCounts_() {
+  const user=invUser_();
+  if(user.role!=='administrator'&&!invCounterReleaseEnabled_())
+    throw new Error('Employee counting has not been released.');
+  return user;
+}
 function invCountSelection_(request) {
   const team=String(request&&request.team||'').trim().toUpperCase();
   if(!['A','B'].includes(team))throw new Error('Select Count A or Count B.');
@@ -70,7 +80,13 @@ function invReference_() {
   return value;
 }
 function apiInventoryBootstrap() {
-  const u=invUser_();
+  const user=invUser_();
+  // Non-administrator landing screens need only navigation state, not the catalog.
+  if(user.role!=='administrator')return {user:{role:user.role},countAccess:invCounterReleaseEnabled_(),
+    locations:[],products:[],sessions:[]};
+  return {...invCountBootstrap_(user),countAccess:true};
+}
+function invCountBootstrap_(u) {
   const ref=invReference_();
   const sessions=invRows_('InventorySessions')
     .filter(r=>String(r.Status).toUpperCase()==='OPEN')
@@ -82,6 +98,10 @@ function apiInventoryBootstrap() {
     sessions};
 }
 function apiInventorySaveCount(request) {
+  invRequireAdmin_();
+  return invSaveCount_(request);
+}
+function invSaveCount_(request) {
   const started=Date.now(), user=invUser_(), team=invCountSelection_(request);
   if(!request || typeof request!=='object') throw new Error('Missing count.');
   const sessionId=String(request.sessionId||'').trim();
@@ -157,7 +177,7 @@ function apiInventorySaveCount(request) {
   } finally { lock.releaseLock(); }
 }
 /** Empty and No Count are distinct, team-scoped declarations, not product rows. */
-function apiInventoryMarkEmpty(request) {return invRecordLocationCondition_(request,'EMPTY');}
+function apiInventoryMarkEmpty(request) {invRequireAdmin_();return invRecordLocationCondition_(request,'EMPTY');}
 function invRecordLocationCondition_(request,method) {
   if(!['EMPTY','NO_COUNT'].includes(method))throw new Error('Invalid location condition.');
   const started=Date.now(),user=invUser_(),team=invCountSelection_(request);
@@ -198,7 +218,10 @@ function invRecordLocationCondition_(request,method) {
 }
 /** Read own entries only; administrators may review every entry. */
 function apiInventoryMyEntries(request) {
-  const user=invUser_(),sessionId=String(request&&request.sessionId||'').trim();
+  return invLegacyMyEntries_(request,invRequireAdmin_());
+}
+function invLegacyMyEntries_(request,user) {
+  const sessionId=String(request&&request.sessionId||'').trim();
   const locationId=String(request&&request.locationId||'').trim();
   if(!sessionId||!locationId)throw new Error('Session and location required.');
   invSession_(sessionId);
@@ -212,6 +235,10 @@ function apiInventoryMyEntries(request) {
 }
 /** Soft delete an entry with audit, never another counter's entry. */
 function apiInventoryDeleteEntry(request) {
+  invRequireAdmin_();
+  return invLegacyDeleteEntry_(request);
+}
+function invLegacyDeleteEntry_(request) {
   const user=invUser_(),sessionId=String(request&&request.sessionId||'').trim();
   const entryId=String(request&&request.entryId||'').trim();
   const reason=String(request&&request.reason||'Correction').trim().slice(0,200);
@@ -246,7 +273,7 @@ function apiInventoryDeleteEntry(request) {
 function apiInventoryAdminOverview() {
   const admin=invRequireAdmin_();
   return {
-    currentUserEmail:admin.email,
+    currentUserEmail:admin.email,employeeCountsEnabled:invCounterReleaseEnabled_(),
     users:invRows_('AppUsers').map(r=>({
       email:String(r.Email),role:String(r.Role),status:String(r.Status),
       team:String(r.AssignedTeam||''),teamLocked:String(r.TeamLocked).toLowerCase()==='true',revision:invAppUserRevision_(r)
@@ -387,7 +414,7 @@ function invAssertSessionCanClose_(id) {
 }
 function doGet(e) {
   const entry=!!(e&&e.parameter&&e.parameter.view==='entry');
-  if(entry)invRequireAdmin_();
+  if(entry)invRequireCounts_();
   return (entry?HtmlService.createTemplateFromFile('InventoryEntry').evaluate():HtmlService.createHtmlOutputFromFile('Index'))
     // HtmlService ignores meta tags in templates. Set this on the served page.
     .addMetaTag('viewport','width=device-width, initial-scale=1')

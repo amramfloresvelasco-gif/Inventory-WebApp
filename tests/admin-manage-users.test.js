@@ -9,6 +9,7 @@ const users=[
 const countUser=users[1],rawBefore={...countUser};
 const keys=['Email','Role','Status','AssignedTeam','TeamLocked','UpdatedAt','UpdatedBy'];
 const ctx=vm.createContext({
+ PropertiesService:{getScriptProperties:()=>({getProperty:()=>null})},
  Session:{getActiveUser:()=>({getEmail:()=>actor})},
  SpreadsheetApp:{flush(){assert(locked);}},
  LockService:{getScriptLock:()=>({tryLock:()=>lockReady&&!locked&&(locked=true),releaseLock(){assert(locked);locked=false;}})}
@@ -29,7 +30,7 @@ assert.equal(list().currentUserEmail,'owner@example.invalid');
 actor=countUser.Email;
 assert.throws(list,/Administrator permission/);
 assert.throws(()=>save('create','new@example.invalid','Counter','Active'),/Administrator permission/);
-assert.throws(()=>ctx.doGet({parameter:{view:'entry'}}),/Administrator permission/,'Manage Users must not release employee Counts');
+assert.throws(()=>ctx.doGet({parameter:{view:'entry'}}),/Employee counting has not been released/,'Manage Users must not release employee Counts');
 actor='owner@example.invalid';
 lockReady=false;assert.throws(()=>save('create','new@example.invalid','Counter','Active'),/busy/);lockReady=true;
 assert.throws(()=>save('update',actor,'Counter','Active',revision(actor)),/own administrator access/);

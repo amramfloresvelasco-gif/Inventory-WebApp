@@ -6,7 +6,7 @@ const rows=[count({id:'original'}),count({id:'other-owner',owner:'b@example.com'
 const keys=['AuditID','EntryID','SessionID','Action','OldValue','NewValue','Reason','ChangedBy','ChangedAt'];
 let actor='a@example.com',open=true,held=false,failProjection=false,journal=[];
 const mocks={
- invRequireAdmin_:()=>({email:actor}),invSession_:()=>{if(!open)throw Error('Session not open');},
+ invRequireCounts_:()=>({email:actor,role:'administrator'}),invSession_:()=>{if(!open)throw Error('Session not open');},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(held)return false;held=true;return true;},releaseLock:()=>{assert(held);held=false;}})},
  SpreadsheetApp:{flush(){}},
  invRows_:name=>{assert(['CountEntries','CountEntryAudit'].includes(name));return name==='CountEntries'?rows:audit;},

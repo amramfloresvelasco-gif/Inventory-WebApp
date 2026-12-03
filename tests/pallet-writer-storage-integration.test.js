@@ -83,7 +83,7 @@ assert.equal(resultHistory[0].cases,240);assert.equal(resultHistory[0].bottles,1
 assert.equal(resultHistory[0].notes,'Own notes 0');
 assert.equal(resultHistory[0].needsReview,false);
 assert.equal(history(counts,journalObjects(),catalogue,'OTHER',users[0]).length,0);
-ctx.invRequireAdmin_=()=>({email:users[0],role:'administrator'});
+ctx.invRequireCounts_=()=>({email:users[0],role:'administrator'});
 const getMyEntries=vm.runInContext('apiInventoryEntryMyEntries',ctx);
 const ownLines=getMyEntries({sessionId:'SESSION1',email:users[2],offset:0}).rows;
 assert.equal(ownLines.length,11);assert.equal(ownLines[0].cases,24);assert.equal(ownLines[10].bottles,1);

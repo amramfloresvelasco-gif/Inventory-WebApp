@@ -409,9 +409,9 @@ console.log('Count entry filters, no-write review, and location conditions passe
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
 let savedEntry;
-const adapter=new Function('invRequireAdmin_','apiInventoryBootstrap','invReference_','apiInventorySaveCount','invSavePalletFamilyPrivate_',
+const adapter=new Function('invRequireCounts_','invCountBootstrap_','invReference_','invSaveCount_','invSavePalletFamilyPrivate_',
  entryApi+'\nreturn {bootstrap:apiInventoryEntryBootstrap,submit:apiInventoryEntrySubmit};')(
- ()=>{},()=>({locations:[],sessions:[],products:[{id:'P-2',barcode:'',name:'Clear Bottle'},{id:'P-5',barcode:'SCAN',name:'Label'}]}),
+ ()=>({role:'administrator'}),()=>({locations:[],sessions:[],products:[{id:'P-2',barcode:'',name:'Clear Bottle'},{id:'P-5',barcode:'SCAN',name:'Label'}]}),
  ()=>({products:[{WSItemID:'P-2',ClassOfMaterial:'Packaging',DefaultUOM:'EACH'},{WSItemID:'F1',ClassOfMaterial:'Finished Good'}]}),
  row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};});
 assert.strictEqual(adapter.bootstrap().products.length,2,'Active products without barcodes are included in name search');
@@ -472,11 +472,11 @@ console.log('SPIRITS catalog filter metadata and distinct No Count map states pa
  let checks=0,allowed=true;
  const server=vm.createContext({
   HtmlService:{createTemplateFromFile:file=>({evaluate:()=>mkOutput(file)}),createHtmlOutputFromFile:mkOutput},
-  invRequireAdmin_:()=>{checks++;if(!allowed)throw Error('Access denied');}
+  invRequireCounts_:()=>{checks++;if(!allowed)throw Error('Access denied');}
  });
  // Load the real Code.gs, then substitute the authorization boundary only.
  vm.runInContext(fs.readFileSync('src/Code.gs','utf8'),server);
- server.invRequireAdmin_=()=>{checks++;if(!allowed)throw Error('Access denied');};
+ server.invRequireCounts_=()=>{checks++;if(!allowed)throw Error('Access denied');};
  for(const [event,file] of [[undefined,'Index'],[{parameter:{view:'entry'}},'InventoryEntry']]){
   const output=server.doGet(event);
   assert.strictEqual(output.file,file);
@@ -555,5 +555,6 @@ require('./admin-session-lifecycle.test.js');
 
 const userPanel=html.match(/<section[^>]*id="view-users"[^>]*>([\s\S]*?)<\/section>/)?.[1];
 assert(userPanel&&['addInventoryUser','inventoryUserEditor','cancelUserEdit','users'].every(id=>userPanel.includes('id="'+id+'"')));
-assert(userPanel.includes('admin-only test'));
+assert(userPanel.includes('id="employeeCountsState"'));
 require('./admin-manage-users.test.js');
+require('./inventory-counter-access.test.js');

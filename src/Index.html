@@ -1145,15 +1145,24 @@ function runErpComparison(){
   const scroller=document.createElement('div');scroller.className='product-change-scroll';
   const table=document.createElement('table');table.className='product-change-table';
   const header=document.createElement('tr');
-  for(const title of ['WS item','Unit','Physical count','WS Baseline Inventory','Original discrepancy','Latest WS Snapshot','Remaining difference']){
-   const th=document.createElement('th');th.scope='col';th.textContent=title;header.append(th);
-  }
+  const columns=['Item','Class of material','Count','WS Baseline','Difference','WS Latest Snapshot','Difference'];
+  columns.forEach((title,i)=>{
+   const th=document.createElement('th');th.scope='col';th.textContent=title;
+   if(i===4||i===6){
+    const description=i===4?'Count minus WS Baseline':'Count minus WS Latest Snapshot';
+    th.title=description;th.setAttribute('aria-label','Difference: '+description);
+   }
+   header.append(th);
+  });
   const thead=document.createElement('thead');thead.append(header);table.append(thead);
   const tbody=document.createElement('tbody');
   const show=v=>v==null?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:6});
   for(const x of r.items){
    const row=document.createElement('tr');
-   const fields=[x.id+' · '+x.name,x.unit,x.teamsMatch?show(x.physical):r.bothTeamsStarted===false?'Waiting for both teams':'A '+show(x.teamA)+' / B '+show(x.teamB),
+   const unit=x.unit?' '+x.unit:'';
+   const count=x.teamsMatch?show(x.physical)+unit:r.bothTeamsStarted===false?'Waiting for both teams':
+    'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
+   const fields=[x.name?x.id+' · '+x.name:x.id,x.materialClass||'—',count,
     show(x.originalWS),show(x.originalDifference),show(x.officialWS),show(x.difference)];
    for(const v of fields){const td=document.createElement('td');td.textContent=v;row.append(td);}
    tbody.append(row);

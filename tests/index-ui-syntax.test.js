@@ -853,3 +853,32 @@ require('./location-admin.test.js');
  assert.match(displayed()[0].children[0].textContent,/No locations/);
  console.log('PASS: Map add/edit, fixed ID, confirmation and inactive status filter');
 }
+
+{
+ const nodes=new Map();
+ const node=id=>{
+  if(!nodes.has(id))nodes.set(id,{children:[],value:id==='erpSession'?'S':'',append(x){this.children.push(x);},
+   replaceChildren(){this.children=[];},addEventListener(name,fn){this[name]=fn;},setAttribute(k,v){this[k]=v;}});
+  return nodes.get(id);
+ };
+ const report={sessionId:'S',grounded:{},latest:{},bothTeamsStarted:true,invalid:[],items:[
+  {id:'100',name:'Water Bottles',materialClass:'Packaging',unit:'Each',teamsMatch:true,physical:2,originalWS:5,originalDifference:-3,officialWS:2,difference:0},
+  {id:'200',name:'Sample FG',materialClass:'Finished Good',unit:'Case',teamsMatch:false,teamA:3,teamB:2,originalWS:1,originalDifference:null,officialWS:2,difference:null}
+ ]};
+ const run={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
+  apiInventoryAdminReconciliationPreview(req){assert.equal(req.sessionId,'S');this.success(report);}};
+ const start=script[1].indexOf('function refreshErpSessionOptions('),end=script[1].indexOf('let extendedRows=',start);
+ new Function('el','document','invRun','setupTime','let erpReadVersion=0;'+script[1].slice(start,end))(
+  node,{createElement:()=>node('erp-'+nodes.size)},()=>run,()=>'snapshot time');
+ node('loadErpComparison').click();
+ const getTable=()=>node('erpComparisonResults').children[0].children[0];
+ const [head,body]=getTable().children;
+ assert.deepEqual(head.children[0].children.map(n=>n.textContent),['Item','Class of material','Count','WS Baseline','Difference','WS Latest Snapshot','Difference']);
+ assert.equal(head.children[0].children[4].title,'Count minus WS Baseline');
+ assert.equal(head.children[0].children[6].title,'Count minus WS Latest Snapshot');
+ assert.deepEqual(body.children[0].children.map(n=>n.textContent),['100 · Water Bottles','Packaging','2 Each','5','-3','2','0']);
+ assert.deepEqual(body.children[1].children.map(n=>n.textContent),['200 · Sample FG','Finished Good','A 3 / B 2 Case','1','—','2','—']);
+ report.bothTeamsStarted=false;node('loadErpComparison').click();
+ assert.equal(getTable().children[1].children[1].children[2].textContent,'Waiting for both teams');
+ console.log('PASS: ERP Comparison shows seven columns and the two independent differences');
+}

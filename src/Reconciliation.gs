@@ -66,8 +66,9 @@ function invReconciliationPreview_(sessionId) {
   const items=[...ids].map(id=>{
     const a=physical.A.get(id)||0,b=physical.B.get(id)||0,original=originalWs.get(id)||0,official=ws.get(id)||0;
     const matched=startedTeams.size===2&&Math.abs(a-b)<1e-8;
-    return {id,name:String(products.get(id)&&products.get(id).ItemName||''),
-      unit:String(products.get(id)&&String(products.get(id).ClassOfMaterial).toLowerCase()==='finished good'?'Case':products.get(id)&&products.get(id).DefaultUOM||''),
+    const product=products.get(id),materialClass=String(product?.ClassOfMaterial||'');
+    return {id,name:String(product?.ItemName||''),materialClass,
+      unit:materialClass.toLowerCase()==='finished good'?'Case':String(product?.DefaultUOM||''),
       teamA:a,teamB:b,teamsMatch:matched,originalWS:original,officialWS:official,
       physical:matched?a:null,originalDifference:matched?a-original:null,difference:matched?a-official:null};
   });

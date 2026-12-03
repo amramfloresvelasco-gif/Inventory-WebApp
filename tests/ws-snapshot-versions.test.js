@@ -103,6 +103,8 @@ const cap=comparison.items.find(x=>x.id==='001'),fg=comparison.items.find(x=>x.i
 assert.equal(comparison.snapshotId,applied.snapshotId);assert.equal(comparison.originalSnapshotId,applied.snapshotId);
 assert.equal(cap.originalWS,11);assert.equal(cap.officialWS,11);assert.equal(cap.physical,12);assert.equal(cap.difference,1);
 assert.equal(cap.originalDifference,1);assert.equal(fg.officialWS,0.5);
+assert.equal(cap.materialClass,products.find(p=>p.WSItemID===cap.id).ClassOfMaterial);
+assert.equal(fg.materialClass,'Finished Good');
 const correction3={...correction,baselineId:applied.snapshotId,csv:correction.csv.replace(',11,',',12,')};
 assert.equal(commit(approved(correction3,preview(correction3),{reason:'Verified final cap balance'})).version,3);
 assert.equal(history(input).versions.length,3);

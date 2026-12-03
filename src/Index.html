@@ -58,7 +58,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inv-perf-panel{width:min(420px,calc(100% - var(--inventory-rail) - 16px))}
 #closeSession[hidden],#newSessionControls[hidden]{display:none}
 .current-session{max-width:34rem}
-.current-session p{font-weight:700}
+#activeSessionName{font-weight:700;margin:0 0 12px}
 #closeSession,#createSession,.recent-session button{width:auto;max-width:100%;min-height:44px}
 .session-close{background:#9b2c36}
 .recent-session{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 0;border-top:1px solid #dbe1e9}
@@ -76,14 +76,20 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .ws-confirm{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
 .ws-confirm input{width:auto;flex:none}
 #wsUploadForm[hidden],#wsUploadConfirmation[hidden],#wsCorrectionReason[hidden],#wsRemoveBalances[hidden],#sessionOfficialImport[hidden],#sessionValidateOfficial[hidden],#sessionOpenImport[hidden],#wsBeginUpload[hidden]{display:none}
-.session-active-grid{display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:16px;align-items:start}
+.session-active-grid{display:grid;grid-template-columns:minmax(8rem,max-content) minmax(0,1fr);gap:16px;align-items:start}
+.session-active-grid:has(#sessionOfficialImport[hidden]){grid-template-columns:minmax(0,1fr)}
+.session-active-grid #closeSession{margin:0}
 .session-snapshot-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.session-snapshot-uploaded{min-height:44px;display:flex;flex-direction:column;justify-content:center}
 .session-snapshot-buttons{display:grid;gap:6px}
-.session-snapshot-buttons button{text-align:center;min-height:42px}
-#sessionOfficialImportStatus{margin-top:8px;overflow-wrap:anywhere}
+.session-snapshot-buttons button{text-align:center;min-height:44px;margin:0}
+#sessionOfficialImportStatus{margin:2px 0 0;overflow-wrap:anywhere}
 #sessionConnectedImport{margin-top:12px;padding:12px;border:1px solid #dbe1e9;border-radius:8px;min-width:0}
 #sessionConnectedImport[hidden],#sessionConnectedCommit[hidden]{display:none}
-@media(max-width:520px){.session-active-grid,.session-snapshot-top{grid-template-columns:minmax(0,1fr);gap:8px}}
+@media(max-width:520px){
+ .session-active-grid{grid-template-columns:max-content minmax(0,1fr);gap:10px}
+ .session-snapshot-top{grid-template-columns:minmax(0,1fr);gap:8px}
+}
 .ws-action-row{display:flex;flex-wrap:wrap;gap:8px}
 .ws-action-row>button{width:auto;max-width:100%}
 #sessionProductIndex{border-top:1px solid #dbe1e9;margin-top:16px;padding-top:8px}
@@ -106,12 +112,13 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
 <div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3><p class="muted">Location management is not available yet.</p></section></div>
-<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="session-active-grid"><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
+<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><p id="activeSessionName" role="status">Checking the active session…</p>
+<div class="session-active-grid"><div class="current-session">
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026"><button id="createSession" type="button">Create New Session</button></div></div>
 <section id="sessionOfficialImport" aria-label="WS snapshot" hidden>
 <div class="session-snapshot-top">
- <div><strong>Data Uploaded on</strong><p id="sessionOfficialImportStatus" role="status"></p></div>
+ <div class="session-snapshot-uploaded"><strong>Data Uploaded on</strong><p id="sessionOfficialImportStatus" role="status"></p></div>
  <div class="session-snapshot-buttons"><button id="sessionValidateOfficial" type="button" hidden>Validate Names</button>
  <button id="sessionOpenImport" type="button" hidden>Upload New Snapshot</button></div>
 </div>

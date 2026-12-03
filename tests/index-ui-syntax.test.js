@@ -554,6 +554,8 @@ assert(adminSessionPanel.indexOf('id="createSession"')<adminSessionPanel.indexOf
 assert(adminSessionPanel.indexOf('id="sessionProductIndex"')<adminSessionPanel.indexOf('id="recentSessions"'));
 assert(!html.includes('id="tab-product-index"'));
 assert(adminSessionPanel.includes('id="sessionValidateOfficial"')&&adminSessionPanel.includes('id="sessionOpenImport"'));
+assert.match(adminSessionPanel,/id="activeSessionName"[^>]*>[^<]*<\/p>\s*<div class="session-active-grid"><div class="current-session">\s*<button id="closeSession"/);
+assert.match(adminSessionPanel,/<section id="sessionOfficialImport"[\s\S]*?<div class="session-snapshot-uploaded"><strong>Data Uploaded on<\/strong>/);
 
 // The CI entry for this suite also runs the server-side session lifecycle checks.
 require('./admin-session-lifecycle.test.js');

@@ -1763,3 +1763,6 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### Session row alignment
 - Active session name sits above the controls. The WS snapshot timestamp aligns beside Close Session; snapshot actions wrap below the timestamp on narrow screens. Layout only; no change to uploads, validation, or session behavior.
+
+### Snapshot upload location
+- Session keeps the upload timestamp and Validate Names. Upload New Snapshot and its source validation/import workflow are only on Admin → WS Snapshot when the active session is selected. No changes to the snapshot engine or data.

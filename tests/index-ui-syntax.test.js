@@ -553,7 +553,9 @@ assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includ
 assert(adminSessionPanel.indexOf('id="createSession"')<adminSessionPanel.indexOf('id="sessionProductIndex"'));
 assert(adminSessionPanel.indexOf('id="sessionProductIndex"')<adminSessionPanel.indexOf('id="recentSessions"'));
 assert(!html.includes('id="tab-product-index"'));
-assert(adminSessionPanel.includes('id="sessionValidateOfficial"')&&adminSessionPanel.includes('id="sessionOpenImport"'));
+assert(adminSessionPanel.includes('id="sessionValidateOfficial"'));
+assert(!adminSessionPanel.includes('id="sessionOpenImport"')&&!adminSessionPanel.includes('id="sessionConnectedImport"'));
+assert.match(html,/id="view-ws-snapshot"[\s\S]*?id="sessionOpenImport"[\s\S]*?id="sessionConnectedImport"/);
 assert.match(adminSessionPanel,/id="activeSessionName"[^>]*>[^<]*<\/p>\s*<div class="session-active-grid"><div class="current-session">\s*<button id="closeSession"/);
 assert.match(adminSessionPanel,/<section id="sessionOfficialImport"[\s\S]*?<div class="session-snapshot-uploaded"><strong>Data Uploaded on<\/strong>/);
 
@@ -681,14 +683,16 @@ require('./ws-snapshot-versions.test.js');
  };
  const wsStart=script[1].indexOf('let sessionOfficialId='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
  const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','activeSession','bootstrap',
-  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta,sessionSaving=false,sessionCatalogBusy=false;return {syncSessionOfficialImport,validateSessionSharedCatalog,openSessionWsImport,validateSessionConnectedSources,importSessionConnectedSources};')(
+  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta,sessionSaving=false,sessionCatalogBusy=false;return {syncSessionOfficialImport,validateSessionSharedCatalog,openSessionWsImport,validateSessionConnectedSources,importSessionConnectedSources,loadWsVersions};')(
   node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},()=>({id:'DEC'}),()=>{});
  node('sessionConnectedValidate').focus=()=>{};node('sessionOpenImport').focus=()=>{};
  ui.syncSessionOfficialImport({id:'JAN'});
  assert.match(node('sessionOfficialImportStatus').textContent,/No WS snapshot uploaded/);
  ui.syncSessionOfficialImport({id:'DEC'});
  assert.equal(node('sessionOfficialImportStatus').textContent,new Date('2026-12-03T19:25:47Z').toLocaleString());
- assert.equal(node('sessionOpenImport').textContent,'Upload New Snapshot');
+ assert(node('sessionOpenImport').hidden);
+ ui.loadWsVersions('DEC');
+ assert.equal(node('sessionOpenImport').hidden,false);
  ui.validateSessionSharedCatalog();
  assert.deepEqual(sent[0],['names',{sessionId:'DEC'}]);
  assert.match(node('sessionOfficialCheck').textContent,/1 product name updated.*No other fields changed/);
@@ -707,7 +711,9 @@ require('./ws-snapshot-versions.test.js');
  ui.importSessionConnectedSources();assert.equal(sent.length,3);
  ui.openSessionWsImport();ui.validateSessionConnectedSources();ui.importSessionConnectedSources();
  assert.deepEqual(sent[4],['import',{sessionId:'DEC',baselineId:'ws1',review:'hash',confirm:'IMPORT_CONNECTED_WS_SNAPSHOT'}]);
- assert.match(node('sessionOfficialCheck').textContent,/Version 2 imported/);
+ assert.match(node('wsVersionStatus').textContent,/Version 2 imported/);
+ ui.loadWsVersions('JAN');
+ assert(node('sessionOpenImport').hidden);
  assert(node('sessionConnectedImport').hidden);
 }
 

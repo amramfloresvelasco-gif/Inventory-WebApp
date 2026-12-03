@@ -119,16 +119,10 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <section id="sessionOfficialImport" aria-label="WS snapshot" hidden>
 <div class="session-snapshot-top">
  <div class="session-snapshot-uploaded"><strong>Data Uploaded on</strong><p id="sessionOfficialImportStatus" role="status"></p></div>
- <div class="session-snapshot-buttons"><button id="sessionValidateOfficial" type="button" hidden>Validate Names</button>
- <button id="sessionOpenImport" type="button" hidden>Upload New Snapshot</button></div>
+ <div class="session-snapshot-buttons"><button id="sessionValidateOfficial" type="button" hidden>Validate Names</button></div>
 </div>
 <p id="sessionOfficialCheck" role="status"></p><ul id="sessionOfficialIssues"></ul>
-<section id="sessionConnectedImport" aria-label="Upload New Snapshot" hidden>
- <button id="sessionConnectedValidate" type="button">Validate shared catalog sources</button>
- <p id="sessionConnectedStatus" role="status"></p><ul id="sessionConnectedIssues"></ul>
- <div class="ws-action-row"><button id="sessionConnectedCommit" type="button" hidden disabled>Import Initial product catalog</button>
- <button id="sessionConnectedCancel" type="button" class="inventory-link">Cancel</button></div>
-</section>
+
 </section></div>
 <details id="sessionProductIndex" hidden>
 <summary id="sessionProductIndexTitle">Shared ProductIndex catalog setup</summary>
@@ -160,6 +154,13 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <select id="wsUploadSession"></select>
 <p id="wsVersionStatus" role="status">Loading sessions…</p>
 <ol id="wsVersionHistory" aria-label="WS snapshot history"></ol>
+<button id="sessionOpenImport" type="button" hidden>Upload New Snapshot</button>
+<section id="sessionConnectedImport" aria-label="Upload New Snapshot" hidden>
+ <button id="sessionConnectedValidate" type="button">Validate shared catalog sources</button>
+ <p id="sessionConnectedStatus" role="status"></p><ul id="sessionConnectedIssues"></ul>
+ <div class="ws-action-row"><button id="sessionConnectedCommit" type="button" hidden disabled>Import Initial product catalog</button>
+ <button id="sessionConnectedCancel" type="button" class="inventory-link">Cancel</button></div>
+</section>
 <button id="wsBeginUpload" type="button" hidden>Upload WS snapshot</button>
 <div id="wsSnapshotUploadHost"><fieldset id="wsUploadForm" hidden>
 <legend>Upload a complete WS snapshot</legend>
@@ -768,7 +769,8 @@ function syncSessionOfficialImport(active,force=false){
  if(id!==sessionOfficialId)clearSessionConnectedImport(true);
  sessionOfficialId=id;sessionOfficial=null;
  const epoch=++sessionOfficialEpoch,status=el('sessionOfficialImportStatus');
- el('sessionValidateOfficial').hidden=!id;el('sessionValidateOfficial').disabled=false;el('sessionOpenImport').hidden=true;
+ el('sessionValidateOfficial').hidden=!id;el('sessionValidateOfficial').disabled=false;
+ syncConnectedUploadButton();
  el('sessionOfficialCheck').textContent='';el('sessionOfficialIssues').replaceChildren();
  if(!id){status.textContent='';return;}
  status.textContent='Checking for an official import…';
@@ -778,8 +780,7 @@ function syncSessionOfficialImport(active,force=false){
   const when=v?.uploadedAt?new Date(v.uploadedAt).toLocaleString():'';
   status.textContent=v?(when||'Upload time unavailable'):'No WS snapshot uploaded';
   status.title=v?'Official version '+v.version+' · WS source cutoff '+v.cutoff:'';
-  el('sessionOpenImport').hidden=!r.canUpload;
-  el('sessionOpenImport').textContent='Upload New Snapshot';
+  syncConnectedUploadButton();
  }).withFailureHandler(e=>{
   if(epoch!==sessionOfficialEpoch)return;
   status.textContent='Could not check the official import: '+(e.message||String(e));
@@ -819,18 +820,22 @@ function clearSessionConnectedImport(hide){
 }
 function lockConnectedImport(locked){
  sessionConnectedBusy=locked;
- for(const id of ['sessionConnectedValidate','sessionConnectedCancel','sessionOpenImport','sessionValidateOfficial','closeSession'])
+ for(const id of ['sessionConnectedValidate','sessionConnectedCancel','sessionOpenImport','sessionValidateOfficial','closeSession','wsUploadSession','wsBeginUpload'])
   el(id).disabled=locked;
  el('sessionConnectedCommit').disabled=locked||!sessionConnectedReview;
 }
+function syncConnectedUploadButton(){
+ el('sessionOpenImport').hidden=!sessionOfficialId||wsSelectedSession!==sessionOfficialId||
+  !sessionOfficial?.canUpload||!wsHistory?.canUpload;
+}
 function openSessionWsImport(){
- if(!sessionOfficialId||!sessionOfficial?.canUpload||sessionSaving||sessionConnectedBusy)return;
+ if(el('sessionOpenImport').hidden||sessionSaving||sessionConnectedBusy||wsUploadBusy)return;
  clearSessionConnectedImport(false);
  el('sessionConnectedImport').hidden=false;el('sessionConnectedValidate').focus();
 }
 function validateSessionConnectedSources(){
  const sessionId=sessionOfficialId;
- if(!sessionId||sessionConnectedBusy||sessionSaving||el('sessionConnectedImport').hidden)return;
+ if(!sessionId||wsSelectedSession!==sessionId||sessionConnectedBusy||sessionSaving||el('sessionConnectedImport').hidden)return;
  clearSessionConnectedImport(false);
  const rev=sessionConnectedRevision;
  lockConnectedImport(true);
@@ -857,7 +862,7 @@ function validateSessionConnectedSources(){
 }
 function importSessionConnectedSources(){
  const r=sessionConnectedReview,sessionId=sessionOfficialId;
- if(!r||r.sessionId!==sessionId||sessionConnectedBusy||sessionSaving)return;
+ if(!r||r.sessionId!==sessionId||wsSelectedSession!==sessionId||sessionConnectedBusy||sessionSaving)return;
  if(!confirm('Import the validated WS and SPIRITS snapshot for this session? It will become the source for Counts vs ERP. Existing physical counts will stay unchanged.'))return;
  clearSessionConnectedImport(false);
  const rev=sessionConnectedRevision;
@@ -869,7 +874,7 @@ function importSessionConnectedSources(){
   if(rev!==sessionConnectedRevision||result.sessionId!==sessionOfficialId)return;
   clearSessionConnectedImport(true);
   syncSessionOfficialImport(activeSession(),true);
-  el('sessionOfficialCheck').textContent='Version '+result.version+' imported. Counts vs ERP will use this version.'+(result.historyWarning?' '+result.historyWarning:'');
+  loadWsVersions(result.sessionId,'Version '+result.version+' imported. Counts vs ERP will use this version.'+(result.historyWarning?' '+result.historyWarning:''));
   bootstrap();
  }).withFailureHandler(e=>{
   lockConnectedImport(false);
@@ -909,14 +914,15 @@ function refreshWsSessionOptions(){
  if(next!==wsSelectedSession||!wsHistory)loadWsVersions(next);
 }
 function loadWsVersions(id,notice='',openUpload=false){
- wsSelectedSession=id;wsHistory=null;wsResetUpload(true);
+ if(id!==wsSelectedSession)clearSessionConnectedImport(true);
+ wsSelectedSession=id;wsHistory=null;wsResetUpload(true);syncConnectedUploadButton();
  const revision=wsUploadRevision,status=el('wsVersionStatus'),history=el('wsVersionHistory');
  el('wsUploadForm').hidden=true;el('wsBeginUpload').hidden=true;history.replaceChildren();
  status.textContent=id?'Loading snapshot history…':'No inventory sessions available.';
  if(!id)return;
  invRun().withSuccessHandler(r=>{
   if(wsSelectedSession!==id||revision!==wsUploadRevision)return;
-  wsHistory=r;const latest=r.versions[0];
+  wsHistory=r;syncConnectedUploadButton();const latest=r.versions[0];
   status.textContent=(notice?notice+' ':'')+(latest?'Official version '+latest.version+' · Inventory cutoff '+latest.cutoff:
    r.canUpload?'No WS snapshot yet. Upload the original balance file.':'No original snapshot. Reopen this session to import one.');
   for(const v of r.versions){

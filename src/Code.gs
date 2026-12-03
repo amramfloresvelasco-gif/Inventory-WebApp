@@ -3,6 +3,7 @@
  * identity; never deploy with anonymous access.
  */
 const INV_DB_ID = '12teaGz7z2Ems-Elqz5vHv1Z8S5aV4kJMJrnBxlMYQ5Y';
+const INV_SPLIT_SESSION_HEADERS=['CatalogSnapshotID','GroundedWSSnapshotID','LatestWSSnapshotID'];
 const INV_HEADERS = {
   AppUsers: ['Email','Role','Status','AssignedTeam','TeamLocked','UpdatedAt','UpdatedBy'],
   InventorySessions: ['SessionID','InventoryDate','Status','CreatedAt','CreatedBy','FrozenAt','FrozenBy','OriginalWSSnapshotID','UpdatedWSSnapshotID','Notes'],
@@ -22,9 +23,16 @@ function invSheet_(name) {
 function invRows_(name) {
   const sheet = invSheet_(name), last = sheet.getLastRow();
   if (last < 2) return [];
-  const headers = INV_HEADERS[name];
-  const actual = sheet.getRange(1,1,1,headers.length).getDisplayValues()[0];
-  if (actual.join('|') !== headers.join('|')) throw new Error('Unexpected schema: ' + name);
+  let headers=INV_HEADERS[name];
+  const baseWidth=headers.length;
+  const extended=name==='InventorySessions'&&sheet.getMaxColumns?.()>=baseWidth+INV_SPLIT_SESSION_HEADERS.length;
+  const actual=sheet.getRange(1,1,1,extended?baseWidth+INV_SPLIT_SESSION_HEADERS.length:baseWidth).getDisplayValues()[0];
+  if(actual.slice(0,baseWidth).join('|')!==headers.join('|'))throw Error('Unexpected schema: '+name);
+  if(extended){
+    const extra=actual.slice(baseWidth);
+    if(extra.join('|')===INV_SPLIT_SESSION_HEADERS.join('|'))headers=[...headers,...INV_SPLIT_SESSION_HEADERS];
+    else if(extra.some(Boolean))throw Error('Unexpected schema: InventorySessions snapshot links');
+  }
   return sheet.getRange(2,1,last-1,headers.length).getValues().map(row =>
     Object.fromEntries(headers.map((key,i) => [key,row[i]])));
 }
@@ -69,7 +77,7 @@ function invSession_(sessionId) {
   return matches[0];
 }
 function invCatalogPointer_(session){
-  return String(session?.UpdatedWSSnapshotID||session?.OriginalWSSnapshotID||'').trim();
+  return String(session?.CatalogSnapshotID||session?.UpdatedWSSnapshotID||session?.OriginalWSSnapshotID||'').trim();
 }
 function invReferenceCacheKey_(session){
   const pointer=invCatalogPointer_(session);
@@ -333,21 +341,8 @@ function apiInventoryAdminUpsertUser(input) {
   } finally {lock.releaseLock();}
 }
 function apiInventoryAdminCreateSession(input) {
-  const admin=invRequireAdmin_();
-  const name=String(input&&input.name||'').trim();
-  if(!name||name.length>120||/^[=+@-]/.test(name))throw new Error('Enter a valid session name (1–120 characters).');
-  const now=new Date(),date=Utilities.formatDate(now,Session.getScriptTimeZone(),'yyyy-MM-dd');
-  const lock=LockService.getScriptLock();
-  if(!lock.tryLock(15000)) throw new Error('Busy; retry.');
-  try {
-    if(invRows_('InventorySessions').some(r=>String(r.Status).trim().toUpperCase()==='OPEN'))
-      throw new Error('Close or freeze the existing open session before starting another.');
-    const id='INV-'+date+'-'+Utilities.getUuid().slice(0,8).toUpperCase();
-    const s=invSheet_('InventorySessions');
-    s.getRange(s.getLastRow()+1,1,1,10).setValues([[id,date,'OPEN',now,admin.email,
-      '','','','',name]]);
-    return {ok:true,id,name};
-  } finally {lock.releaseLock();}
+ invRequireAdmin_();
+ return invCreatePreparedSession_(input);
 }
 /** Close and reopen are serialized with count writes and session creation. */
 function apiInventoryAdminCloseSession(input) {

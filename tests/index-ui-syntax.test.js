@@ -550,14 +550,11 @@ const adminSessionPanel=html.slice(html.indexOf('id="view-session"'),html.indexO
 assert(adminSessionPanel&&!adminSessionPanel.includes('<select'),'Admin Session has no session selector');
 assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includes('id="newSessionControls"')&&adminSessionPanel.includes('id="recentSessions"'));
 
-assert(adminSessionPanel.indexOf('id="createSession"')<adminSessionPanel.indexOf('id="sessionProductIndex"'));
-assert(adminSessionPanel.indexOf('id="sessionProductIndex"')<adminSessionPanel.indexOf('id="recentSessions"'));
+for(const id of ['setupValidateCATALOG','setupImportCATALOG','setupValidateGROUNDED','setupImportGROUNDED','setupValidateLATEST','setupImportLATEST','sessionValidateOfficial'])
+ assert(adminSessionPanel.includes('id="'+id+'"'));
 assert(!html.includes('id="tab-product-index"'));
-assert(adminSessionPanel.includes('id="sessionValidateOfficial"'));
-assert(!adminSessionPanel.includes('id="sessionOpenImport"')&&!adminSessionPanel.includes('id="sessionConnectedImport"'));
-assert.match(html,/id="view-ws-snapshot"[\s\S]*?id="sessionOpenImport"[\s\S]*?id="sessionConnectedImport"/);
-assert.match(adminSessionPanel,/id="activeSessionName"[^>]*>[^<]*<\/p>\s*<div class="session-active-grid"><div class="current-session">\s*<button id="closeSession"/);
-assert.match(adminSessionPanel,/<section id="sessionOfficialImport"[\s\S]*?<div class="session-snapshot-uploaded"><strong>Data Uploaded on<\/strong>/);
+assert.match(adminSessionPanel,/<div class="setup-grid">[\s\S]*?<h3>Session<\/h3>[\s\S]*?<h3>Product Index<\/h3>[\s\S]*?<h3>WS Grounded Inventory<\/h3>[\s\S]*?<h3>Latest WS Snapshot<\/h3>/);
+assert.match(html,/id="view-erp-comparison"[\s\S]*?id="erpComparisonResults"/);
 
 // The CI entry for this suite also runs the server-side session lifecycle checks.
 require('./admin-session-lifecycle.test.js');
@@ -568,153 +565,48 @@ assert(userPanel.includes('id="employeeCountsState"'));
 require('./admin-manage-users.test.js');
 require('./inventory-counter-access.test.js');
 
-const validationStart=script[1].indexOf('function productIndexReadyToImport');
-const validationEnd=script[1].indexOf("el('previewProductIndex').addEventListener",validationStart);
-const validation=new Function(script[1].slice(validationStart,validationEnd)+'\nreturn {productIndexReadyToImport,productIndexValidationMessage};')();
-const sample={sessionId:'INV-DECEMBER',record:{status:'REVIEW',checkId:'review-1'},ready:true,issueCount:0,counts:{products:740,raw:504,finishedGoods:236},
- sourceRows:{verifiedCasePacks:236},diff:{adds:0,updates:1,unchanged:739,missing:0},elapsedMs:8319,
- phases:[{name:'Read WS raw materials',elapsedMs:3147}],issues:[]};
-assert.equal(validation.productIndexValidationMessage(sample),'No Errors. 1 update found. These changes need review; the initial import cannot update an existing catalog.');
-assert.equal(validation.productIndexReadyToImport(sample),false);
-const empty={...sample,record:{status:'IMPORT_REQUIRED',checkId:'import-1'},diff:{adds:740,updates:0,unchanged:0,missing:0}};
-assert.equal(validation.productIndexValidationMessage(empty),'No Errors. Ready to Import.');
-assert.equal(validation.productIndexReadyToImport(empty),true);
-assert.equal(validation.productIndexValidationMessage({...sample,diff:{adds:0,updates:0,unchanged:740,missing:0}}),'No Errors. Catalog is up to date for this session.');
-const issues={...sample,ready:false,issueCount:1,issues:[{reason:'Bottles per case not verified'}]};
-assert.match(validation.productIndexValidationMessage(issues),/NOT READY[\s\S]+Issues: 1[\s\S]+Read WS raw materials: 3147 ms[\s\S]+Bottles per case not verified/);
-assert.equal(validation.productIndexReadyToImport({...empty,issueCount:1}),false);
-
-const changeStart=script[1].indexOf('function productIndexChangeFields');
-const changeEnd=script[1].indexOf('function renderProductIndexChanges',changeStart);
-const renderedChanges=new Function(script[1].slice(changeStart,changeEnd)+'\nreturn productIndexChangeFields;')();
-assert.deepEqual(renderedChanges({updateDetails:[{id:'166656',name:'New name',changes:[
- {field:'ItemName',before:'Old name',after:'New name'},{field:'Barcode',before:'',after:'0000123'}]}]}),[
- ['166656 · New name','Item name','Old name','New name'],['166656 · New name','Barcode','(blank)','0000123']
-]);
-assert.deepEqual(renderedChanges(null),[]);
-
-const renameSample={...sample,updateDetails:[{id:'166656',changes:[{field:'ItemName',
- before:'BMD Gen 28 P/P TE Gold Lined Cap',after:'BMD SAC Generic Cap 1L Gold Lined 28 P/P'}]}]};
-assert.equal(validation.productIndexValidationMessage(renameSample),'No Errors. 1 update found. Review name changes below.');
-assert.equal(validation.productIndexReadyToImport(renameSample),false);
 require('./product-index-rename.test.js');
 require('./session-product-index.test.js');
-{
- const nodes=new Map(),requests=[];
- let rpcSuccess,refreshes=0,confirmAction=false,isEmpty=false,loadStatus;
- const get=id=>{if(!nodes.has(id))nodes.set(id,{id,hidden:id==='sessionProductIndex',children:[],append(node){this.children.push(node);},
-  replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
- const run={
-  withSuccessHandler(fn){rpcSuccess=fn;return this;},
-  withFailureHandler(){return this;},
-  apiInventoryAdminSessionProductIndexStatus(payload){requests.push(['status',payload]);loadStatus=rpcSuccess;},
-  apiInventoryAdminProductIndexPreview(payload){requests.push(['validate',payload]);rpcSuccess(isEmpty?empty:renameSample);},
-  apiInventoryAdminImportInitialProductIndex(payload){requests.push(['import',payload]);rpcSuccess({imported:740,record:{status:'READY'}});},
-  apiInventoryAdminRenameProductIndexItem(payload){requests.push(['rename',payload]);rpcSuccess({id:payload.id,name:payload.after,record:{status:'RECHECK'}});}
- };
- const ui=new Function('el','document','confirm','invRun','bootstrap','invPerfLog',
-  'let invLastProductPreview=null,invLastProductPreviewError=null,sessionCatalogId=null,sessionCatalogBusy=false,sessionSaving=false;\n'+
-  script[1].slice(validationStart,validationEnd)+'\nreturn {syncSessionCatalogPanel,validateSessionCatalog,importSessionCatalog};')(
-  get,{createElement:()=>get('created-'+nodes.size)},()=>confirmAction,()=>run,()=>refreshes++,()=>{});
- ui.syncSessionCatalogPanel(null);
- assert(get('sessionProductIndex').hidden);
- ui.syncSessionCatalogPanel({id:'INV-DECEMBER'});
- assert(get('sessionProductIndex').hidden);
- assert(get('importProductIndex').hidden);
- assert.deepEqual(requests[0],['status',{sessionId:'INV-DECEMBER'}]);
- const oldCallback=loadStatus;
- loadStatus({sessionId:'INV-DECEMBER',record:null});
- assert.match(get('sessionCatalogLastCheck').textContent,/not been validated for this session/);
- ui.validateSessionCatalog();
- assert.deepEqual(requests[1],['validate',{sessionId:'INV-DECEMBER'}]);
- assert.equal(get('productIndexChangeRows').children[0].children[3].textContent,'BMD SAC Generic Cap 1L Gold Lined 28 P/P');
- oldCallback({sessionId:'INV-DECEMBER',record:null});
- assert.match(get('sessionCatalogLastCheck').textContent,/need review/);
- const apply=get('productIndexRenameActions').children[0];
- apply.click();assert.equal(requests.length,2);
- confirmAction=true;apply.click();
- assert.deepEqual(requests[2],['rename',{sessionId:'INV-DECEMBER',checkId:'review-1',id:'166656',
-  before:'BMD Gen 28 P/P TE Gold Lined Cap',after:'BMD SAC Generic Cap 1L Gold Lined 28 P/P',confirm:'RENAME_PRODUCT_INDEX_ITEM'}]);
- assert.equal(refreshes,1);
- assert.match(get('productIndexStatus').textContent,/Updated WS item 166656/);
- isEmpty=true;ui.validateSessionCatalog();assert(!get('importProductIndex').hidden);
- ui.importSessionCatalog();
- assert.deepEqual(requests.at(-1),['import',{sessionId:'INV-DECEMBER',checkId:'import-1',confirm:'IMPORT_INITIAL_PRODUCT_INDEX'}]);
- assert(get('importProductIndex').hidden);
- assert.match(get('productIndexStatus').textContent,/Catalog ready for this session/);
- ui.syncSessionCatalogPanel({id:'INV-JANUARY'});
- assert(get('importProductIndex').hidden);
- oldCallback({sessionId:'INV-DECEMBER',record:{status:'READY'}});
- assert.match(get('sessionCatalogLastCheck').textContent,/Loading/);
- loadStatus({sessionId:'INV-JANUARY',record:null});
- assert.match(get('sessionCatalogLastCheck').textContent,/not been validated/);
- ui.syncSessionCatalogPanel(null);
- assert(get('sessionProductIndex').hidden);
-}
-
-assert.match(html,/id="view-ws-snapshot"[\s\S]*id="wsUploadFile"[\s\S]*id="wsCommitUpload"/);
 require('./ws-snapshot-versions.test.js');
+require('./product-index-name-refresh.test.js');
+
 {
  const nodes=new Map(),sent=[];
- const node=id=>{
-  if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],replaceChildren(){this.children=[];},append(n){this.children.push(n);},
-   addEventListener(event,fn){this[event]=fn;}});
-  return nodes.get(id);
- };
- let version=1,bad=true;
+ const el=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(node){this.children.push(node);},
+  replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
+ const time='2026-12-03T11:00:00Z';
+ let ready=false,catalog=null,grounded=null,latest=null,sessionId='';
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
-  apiInventoryAdminWSSnapshotHistory(p){
-   const mk=v=>({id:'ws'+v,version:v,current:v===version,uploadedAt:'2026-12-03T19:25:47Z',cutoff:'2026-12-03T10:02:35Z'});
-   this.success({sessionId:p.sessionId,canUpload:true,versions:p.sessionId==='JAN'?[]:[mk(version)]});
+  apiInventoryAdminSessionSetupStatus(){this.success({sessionId,draftId:catalog&&!sessionId?'INV-1':'',catalog,grounded,latest,historical:[]});},
+  apiInventoryAdminValidateSessionUpload(p){sent.push(['validate',p]);this.success({mode:p.mode,ready,review:ready?'review':'',
+    issueCount:ready?0:1,issues:ready?[]:[{id:'166656',reason:'Duplicate'}],products:5,balances:7});},
+  apiInventoryAdminImportSessionUpload(p){
+   sent.push(['import',p]);
+   if(p.mode==='CATALOG')catalog={uploadedAt:time};else if(p.mode==='GROUNDED')grounded=latest={uploadedAt:time};
+   else latest={uploadedAt:'2026-12-03T12:00:00Z'};
+   this.success({ok:true});
   },
-  apiInventoryAdminRefreshSharedCatalogNames(req){
-   sent.push(['names',req]);this.success({sessionId:req.sessionId,empty:false,updated:1,issueCount:0,
-    changes:[{id:'166656',before:'Old cap',after:'New cap'}],issues:[]});
-  },
-  apiInventoryAdminValidateConnectedSnapshot(req){
-   sent.push(['validate',req]);this.success({sessionId:req.sessionId,baselineId:'ws1',ready:!bad,review:'hash',
-    issueCount:bad?1:0,issues:bad?[{id:'123',reason:'Duplicate'}]:[],warnings:[],counts:{products:740},balances:1991,
-    rawAt:'2026-12-03T10:02:23Z',fgAt:'2026-12-03T10:02:35Z'});
-  },
-  apiInventoryAdminImportConnectedSnapshot(req){
-   sent.push(['import',req]);version=2;this.success({sessionId:req.sessionId,version:2});
-  }
  };
- const wsStart=script[1].indexOf('let sessionOfficialId='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
- const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','activeSession','bootstrap',
-  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta,sessionSaving=false,sessionCatalogBusy=false;return {syncSessionOfficialImport,validateSessionSharedCatalog,openSessionWsImport,validateSessionConnectedSources,importSessionConnectedSources,loadWsVersions};')(
-  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},()=>({id:'DEC'}),()=>{});
- node('sessionConnectedValidate').focus=()=>{};node('sessionOpenImport').focus=()=>{};
- ui.syncSessionOfficialImport({id:'JAN'});
- assert.match(node('sessionOfficialImportStatus').textContent,/No WS snapshot uploaded/);
- ui.syncSessionOfficialImport({id:'DEC'});
- assert.equal(node('sessionOfficialImportStatus').textContent,new Date('2026-12-03T19:25:47Z').toLocaleString());
- assert(node('sessionOpenImport').hidden);
- ui.loadWsVersions('DEC');
- assert.equal(node('sessionOpenImport').hidden,false);
- ui.validateSessionSharedCatalog();
- assert.deepEqual(sent[0],['names',{sessionId:'DEC'}]);
- assert.match(node('sessionOfficialCheck').textContent,/1 product name updated.*No other fields changed/);
- ui.openSessionWsImport();
- assert.equal(node('sessionConnectedImport').hidden,false);
- assert(node('sessionConnectedCommit').hidden);
- ui.validateSessionConnectedSources();
- assert(node('sessionConnectedCommit').hidden);
- assert.match(node('sessionConnectedStatus').textContent,/Fix the source data/);
- assert.match(node('sessionConnectedIssues').children[0].textContent,/123.*Duplicate/);
- ui.importSessionConnectedSources();assert.equal(sent.length,2);
- bad=false;ui.validateSessionConnectedSources();
- assert.equal(node('sessionConnectedCommit').hidden,false);
- assert.match(node('sessionConnectedStatus').textContent,/No errors.*740 products/);
- node('sessionConnectedCancel').click();assert(node('sessionConnectedImport').hidden);
- ui.importSessionConnectedSources();assert.equal(sent.length,3);
- ui.openSessionWsImport();ui.validateSessionConnectedSources();ui.importSessionConnectedSources();
- assert.deepEqual(sent[4],['import',{sessionId:'DEC',baselineId:'ws1',review:'hash',confirm:'IMPORT_CONNECTED_WS_SNAPSHOT'}]);
- assert.match(node('wsVersionStatus').textContent,/Version 2 imported/);
- ui.loadWsVersions('JAN');
- assert(node('sessionOpenImport').hidden);
- assert(node('sessionConnectedImport').hidden);
+ const start=script[1].indexOf('let sessionSetup='),end=script[1].indexOf('let wsSelectedSession=',start);
+ const ui=new Function('el','document','invRun','confirm','data',
+  'let wsSelectedSession="",sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload};')(
+  el,{createElement:()=>el('node-'+nodes.size)},()=>run,()=>true,{sessions:[]});
+ ui.loadSessionSetup('');
+ el('inventoryName').value='Test session';el('inventoryName').input();
+ assert(el('createSession').disabled);assert(el('setupValidateGROUNDED').disabled);assert(el('setupValidateLATEST').disabled);
+ ui.validateSessionSetupUpload('CATALOG');
+ assert(el('setupImportCATALOG').hidden);
+ assert.match(el('setupIssuesCATALOG').children[0].textContent,/166656.*Duplicate/);
+ ready=true;ui.validateSessionSetupUpload('CATALOG');
+ assert(!el('setupImportCATALOG').hidden);ui.importSessionSetupUpload('CATALOG');
+ assert(!el('setupValidateGROUNDED').disabled);assert(el('createSession').disabled);
+ ui.validateSessionSetupUpload('GROUNDED');ui.importSessionSetupUpload('GROUNDED');
+ assert(!el('createSession').disabled);assert(el('setupValidateLATEST').disabled);
+ assert.deepEqual(sent.at(-1)[1],{mode:'GROUNDED',draftId:'INV-1',sessionId:'',review:'review',confirm:'IMPORT_SESSION_UPLOAD'});
+ assert.equal(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
+ sessionId='INV-1';ui.loadSessionSetup(sessionId);
+ assert(!el('setupValidateLATEST').disabled);
+ ui.validateSessionSetupUpload('LATEST');ui.importSessionSetupUpload('LATEST');
+ assert.notEqual(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
 }
-
-require('./product-index-name-refresh.test.js');

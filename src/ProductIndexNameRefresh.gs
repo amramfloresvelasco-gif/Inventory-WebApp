@@ -36,7 +36,11 @@ function apiInventoryAdminRefreshSharedCatalogNames(input){
  invRequireAdmin_();
  const lock=LockService.getScriptLock();if(!lock.tryLock(15000))throw Error('Inventory is busy. Try again shortly.');
  try{
-  const admin=invRequireAdmin_(),sessionId=invActiveCatalogSession_(input),session=invWsSnapshotSession_(sessionId).row;
+  const admin=invRequireAdmin_();
+  const session=input?.sessionId?invWsSnapshotSession_(invActiveCatalogSession_(input)).row:invSplitContext_(admin,input).row;
+  const sessionId=String(session.SessionID||'');
+  if(!input?.sessionId&&!session.CatalogSnapshotID)
+   throw Error('Import the Product Index for this session setup first.');
   const target=invVersionedCatalogTarget_(session),catalog=target?invVersionedCatalogRows_(target):invRows_('ProductIndex');
   if(!catalog.some(row=>INV_HEADERS.ProductIndex.some(k=>row[k]!=null&&row[k]!=='')))
    return {sessionId,empty:true,checked:0,updated:0,changes:[],issues:[],issueCount:0};

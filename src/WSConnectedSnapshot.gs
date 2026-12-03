@@ -16,10 +16,15 @@ function invWsSourceStamp_(v){
   (v-25569)*86400000:typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)?Date.parse(v):NaN;
  return Number.isFinite(time)?new Date(Math.round(time)).toISOString():'';
 }
-function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses){
- const issues=[],warnings=[],packs=invResolveSpiritsCasePacks_(products,releases,subtypes);
- const catalog=invPreviewProductIndex_(raw,fg,packs.rows);
- issues.push(...packs.issues,...catalog.issues);
+function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedCatalog){
+ const issues=[],warnings=[];
+ const packs=fixedCatalog?null:invResolveSpiritsCasePacks_(products,releases,subtypes);
+ const catalog=fixedCatalog?{products:fixedCatalog,counts:{products:fixedCatalog.length,
+  raw:fixedCatalog.filter(p=>p.Source==='WS Raw Materials').length,
+  finishedGoods:fixedCatalog.filter(p=>p.Source==='WS Finished Goods').length}}:invPreviewProductIndex_(raw,fg,packs.rows);
+ if(!fixedCatalog)issues.push(...packs.issues,...catalog.issues);
+ if(fixedCatalog&&new Set(fixedCatalog.map(p=>String(p.WSItemID))).size!==fixedCatalog.length)
+  issues.push({reason:'The saved Product Index contains duplicate item IDs.'});
  if(!catalog.products.length||!catalog.counts.raw||!catalog.counts.finishedGoods)
   issues.push({reason:'Both raw materials and finished goods must be present.'});
  for(const row of catalog.products)if(Object.values(row).some(v=>typeof v==='string'&&v.startsWith('=')))
@@ -84,6 +89,9 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses){
   seenFg.add(key);
   const item=byId.get(id);
   if(!item||item.Source!=='WS Finished Goods'){issues.push({id,reason:'Finished-good balance does not match the validated catalog.'});continue;}
+  if(!Number.isSafeInteger(Number(item.UnitsPerCase))||Number(item.UnitsPerCase)<=0){
+   issues.push({id,reason:'The saved Product Index needs a verified finished-good case pack.'});continue;
+  }
   add(item,id,warehouse,'Case',r.CS);add(item,id,warehouse,'Bottle',r.BTL);
  }
  if(unconfigured.size)warnings.push('Nonzero finished goods excluded because these warehouses are not configured for counting: '+[...unconfigured].sort().join(', ')+'.');
@@ -95,14 +103,23 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses){
  const fingerprint=issues.length?'':invProductIndexSha256_(JSON.stringify([rawAt,fgAt,productsForWrite,canonical,excluded,warnings]));
  return {issues,warnings,cutoff,rawAt,fgAt,excluded,counts:catalog.counts,productsForWrite,balances:canonical,fingerprint};
 }
-function invFreshConnectedWsPlan_(){
+function invReadConnectedWsBalances_(){
  const raw=invConnectedWsSource_(INV_PRODUCT_PREVIEW_RAW_ID,['Id','RawMaterialId','MaterialName','ClassOfMaterial','UnitOfMeasure','WarehouseId','Units','Timestamp']);
  const fg=invConnectedWsSource_(INV_PRODUCT_PREVIEW_FG_ID,['Commands','Warehouse/Location','Master Id','Master Name','Lot No. (YYMMDD)','CS','BTL','Timestamp']);
+ return [raw,fg];
+}
+function invReadConnectedSpirits_(){
  const products=invProductPreviewRows_(INV_SPIRITS_ID,'Products',['ProductID','WSFinishedGoodsID','BrandID','SubtypeID','UnitsPerCase'],10000);
  const releases=invProductPreviewRows_(INV_SPIRITS_ID,'Releases',['ProductID','ReleaseType'],10000);
  const subtypes=invProductPreviewRows_(INV_SPIRITS_ID,'BrandReleaseTypes',['BrandReleaseTypeID','BrandID','ReleaseTypeName','UnitsPerCase'],10000);
- const wh=invProductPreviewRows_(INV_SPIRITS_ID,'RawMaterialWarehouses',['WarehouseID','WarehouseName','Counts','Active'],10000);
- return invConnectedWsPlan_(raw,fg,products,releases,subtypes,wh);
+ return [products,releases,subtypes];
+}
+function invReadCountingWarehouses_(){
+ return invProductPreviewRows_(INV_SPIRITS_ID,'RawMaterialWarehouses',['WarehouseID','WarehouseName','Counts','Active'],10000);
+}
+function invFreshConnectedWsPlan_(fixedCatalog){
+ return invConnectedWsPlan_(...invReadConnectedWsBalances_(),...(fixedCatalog?[[],[],[]]:invReadConnectedSpirits_()),
+  invReadCountingWarehouses_(),fixedCatalog);
 }
 function invOfficialWsId_(session){return String(session?.UpdatedWSSnapshotID||session?.OriginalWSSnapshotID||'').trim();}
 function apiInventoryAdminValidateConnectedSnapshot(input){
@@ -111,6 +128,7 @@ function apiInventoryAdminValidateConnectedSnapshot(input){
  const {row}=invWsSnapshotSession_(sessionId);
  invActiveCatalogSession_(input);
  // Baseline IDs are only a stale-review guard. No previously uploaded product or balance rows are read here.
+ if(row.CatalogSnapshotID||row.GroundedWSSnapshotID)throw Error('Use the separate WS snapshot sections in Session.');
  const baselineId=invOfficialWsId_(row);
  const review=p.fingerprint?invProductIndexSha256_(JSON.stringify([sessionId,baselineId,p.fingerprint])):'';
  return {sessionId,baselineId,ready:!!review,review,issueCount:p.issues.length,issues:p.issues.slice(0,100),warnings:p.warnings,
@@ -125,6 +143,10 @@ function invVersionedCatalogSheet_(create){
  return s;
 }
 function invVersionedCatalogTarget_(session,knownVersions){
+ if(session?.CatalogSnapshotID){
+  const registered=invRows_('WSSnapshots'),entry=invSplitRegistered_(registered,session.CatalogSnapshotID,String(session.SessionID),'CATALOG');
+  return invSplitCatalogTarget_(entry);
+ }
  if(!invOfficialWsId_(session))return null;
  const versions=knownVersions||invWsVersionHistory_(session,invRows_('WSSnapshots'));
  const origin=versions.find(v=>invWsVersionMeta_(v)?.pipeline===INV_WS_CONNECTED_PIPE);
@@ -165,6 +187,7 @@ function apiInventoryAdminImportConnectedSnapshot(input){
  if(!lock.tryLock(15000))throw Error('Inventory is busy. Try again shortly.');
  try{
   const admin=invRequireAdmin_(),sessionId=invActiveCatalogSession_(input),{row,index}=invWsSnapshotSession_(sessionId);
+  if(row.CatalogSnapshotID||row.GroundedWSSnapshotID)throw Error('Use the separate WS snapshot sections in Session.');
   const baselineId=invOfficialWsId_(row);
   if(typeof input.baselineId!=='string'||input.baselineId!==baselineId)
    throw Error('The active snapshot changed. Validate the latest sources again.');

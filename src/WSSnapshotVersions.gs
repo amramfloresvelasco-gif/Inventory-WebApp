@@ -60,18 +60,23 @@ function invWsVersionPublic_(row,isCurrent){
 function apiInventoryAdminWSSnapshotHistory(input){
  invRequireAdmin_();
  const {row}=invWsSnapshotSession_(input?.sessionId);
- const versions=invWsVersionHistory_(row,invRows_('WSSnapshots'));
+ const registered=invRows_('WSSnapshots');
+ const isSplit=!!row.GroundedWSSnapshotID;
+ const versions=isSplit?invSplitHistory_(row,registered):invWsVersionHistory_(row,registered);
+ const pointers=isSplit?invSplitBalanceLinks_(row,registered):null;
  return {sessionId:String(row.SessionID),canUpload:versions.length>0||String(row.Status).trim().toUpperCase()==='OPEN',
-  versions:versions.map((v,i)=>invWsVersionPublic_(v,i===0))};
+  versions:versions.map((v,i)=>({...invWsVersionPublic_(v,isSplit?v.SnapshotID===pointers.latest.SnapshotID:i===0),
+   role:isSplit?v.SnapshotID===pointers.grounded.SnapshotID?(v.SnapshotID===pointers.latest.SnapshotID?'Grounded + Latest':'Grounded'):
+   v.SnapshotID===pointers.latest.SnapshotID?'Latest':'History':undefined}))};
 }
 /** Shared legacy report authorization hides uncommitted managed versions, never hides linked prior versions. */
 function invWsAvailableSnapshots_(snapshots,sessions){
  const committed=new Set();
  for(const session of sessions){
-  try{for(const s of invWsVersionHistory_(session,snapshots))committed.add(String(s.SnapshotID));}
+  try{for(const s of (session.GroundedWSSnapshotID?invSplitHistory_(session,snapshots):invWsVersionHistory_(session,snapshots)))committed.add(String(s.SnapshotID));}
   catch(_){/* broken chains are not exposed by the snapshot picker */}
  }
- return snapshots.filter(s=>!invWsVersionMeta_(s)||committed.has(String(s.SnapshotID)));
+ return snapshots.filter(s=>s.SnapshotType!=='CATALOG'&&(!invWsVersionMeta_(s)||committed.has(String(s.SnapshotID))));
 }
 function invWsUploadCsv_(csv){
  if(typeof csv!=='string'||!csv.trim()||csv.length>INV_WS_UPLOAD_LIMIT)throw Error('Choose a nonempty CSV no larger than 1.5 MB.');
@@ -166,6 +171,7 @@ function apiInventoryAdminValidateOfficialSnapshot(input){
 }
 function invWsSnapshotUploadPlan_(input){
  const {row,index}=invWsSnapshotSession_(input?.sessionId);
+ if(row.CatalogSnapshotID||row.GroundedWSSnapshotID)throw Error('Use the separate WS snapshot sections in Session.');
  const id=String(row.SessionID),snapshots=invRows_('WSSnapshots'),versions=invWsVersionHistory_(row,snapshots),baseline=versions[0];
  const baselineId=baseline?String(baseline.SnapshotID):'';
  if(typeof input.baselineId!=='string'||input.baselineId!==baselineId)

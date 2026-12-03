@@ -1,10 +1,15 @@
 /** Read-only reconciliation preview. No WS writes, no inventory freeze. */
 function invReconciliationPreview_(sessionId) {
   const {row:session}=invWsSnapshotSession_(sessionId);
-  const versions=invWsVersionHistory_(session,invRows_('WSSnapshots'));
-  if(!versions.length)throw new Error('Original WS snapshot required.');
-  const snapshotId=String(versions[0].SnapshotID),originalSnapshotId=String(versions.at(-1).SnapshotID);
-  const products=new Map(invSessionProductRows_(session,versions).map(p=>[String(p.WSItemID),p]));
+  const registered=invRows_('WSSnapshots'),split=!!session.GroundedWSSnapshotID;
+  let latest,grounded,legacy;
+  if(split)({grounded,latest}=invSplitBalanceLinks_(session,registered));
+  else{
+    legacy=invWsVersionHistory_(session,registered);latest=legacy[0];grounded=latest;
+  }
+  if(!grounded||!latest)throw new Error('WS Grounded Inventory has not been imported for this session.');
+  const snapshotId=String(latest.SnapshotID),originalSnapshotId=String(grounded.SnapshotID);
+  const products=new Map(invSessionProductRows_(session,legacy).map(p=>[String(p.WSItemID),p]));
   const ws=new Map(),originalWs=snapshotId===originalSnapshotId?ws:new Map(),invalid=[],physical={A:new Map(),B:new Map()};
   function add(map,id,amount) {map.set(id,(map.get(id)||0)+amount);}
   let officialRows=0,originalRows=0;
@@ -14,7 +19,7 @@ function invReconciliationPreview_(sessionId) {
     if(versionId===snapshotId)officialRows++;
     if(versionId===originalSnapshotId)originalRows++;
     const isOfficial=versionId===snapshotId, target=isOfficial?ws:originalWs;
-    const problem=(id,reason)=>{if(isOfficial)invalid.push({id,reason});};
+    const problem=(id,reason)=>{if(isOfficial||split)invalid.push({id,reason,source:isOfficial?'Latest':'Grounded'});};
     const id=String(r.WSItemID),p=products.get(id);
     if(!p){problem(id,'WS product missing from catalog');continue;}
     const fg=String(p.ClassOfMaterial).toLowerCase()==='finished good';
@@ -28,9 +33,10 @@ function invReconciliationPreview_(sessionId) {
     }
     add(target,id,effective);
   }
-  const officialMeta=invWsVersionMeta_(versions[0]),originalMeta=invWsVersionMeta_(versions.at(-1));
+  const officialMeta=invWsVersionMeta_(latest),originalMeta=invWsVersionMeta_(grounded);
   if(!officialRows||!originalRows||(officialMeta&&officialMeta.rows!==officialRows)||(originalMeta&&originalMeta.rows!==originalRows))
     throw Error('A linked WS snapshot has missing or unexpected saved balances.');
+  const startedTeams=new Set();
   for(const r of invCorrectionSnapshot_(sessionId)) {
     if(String(r.SessionID)!==sessionId||String(r.Status).toUpperCase()!=='ACTIVE')continue;
     const team=String(r.Team).toUpperCase();
@@ -39,6 +45,7 @@ function invReconciliationPreview_(sessionId) {
     if(['EMPTY','NO_COUNT'].includes(method)){
       if(String(r.WSItemID||'').trim()||String(r.UOM||'').trim()||r.Quantity===''||r.Quantity==null||Number(r.Quantity)!==0)
         invalid.push({id:String(r.EntryID),reason:'Malformed '+method+' declaration'});
+      else if(method==='EMPTY')startedTeams.add(team);
       continue;
     }
     const id=String(r.WSItemID),p=products.get(id);
@@ -53,18 +60,19 @@ function invReconciliationPreview_(sessionId) {
     }else if(!INV_RAW_UOMS.includes(uom)||uom!==String(p.DefaultUOM)){
       invalid.push({id,reason:'Invalid raw material count UOM'});continue;
     }
-    add(physical[team],id,amount);
+    add(physical[team],id,amount);startedTeams.add(team);
   }
-  const ids=new Set([...ws.keys(),...physical.A.keys(),...physical.B.keys()]);
+  const ids=new Set([...originalWs.keys(),...ws.keys(),...physical.A.keys(),...physical.B.keys()]);
   const items=[...ids].map(id=>{
     const a=physical.A.get(id)||0,b=physical.B.get(id)||0,original=originalWs.get(id)||0,official=ws.get(id)||0;
-    const matched=Math.abs(a-b)<1e-8;
+    const matched=startedTeams.size===2&&Math.abs(a-b)<1e-8;
     return {id,name:String(products.get(id)&&products.get(id).ItemName||''),
       unit:String(products.get(id)&&String(products.get(id).ClassOfMaterial).toLowerCase()==='finished good'?'Case':products.get(id)&&products.get(id).DefaultUOM||''),
       teamA:a,teamB:b,teamsMatch:matched,originalWS:original,officialWS:official,
       physical:matched?a:null,originalDifference:matched?a-original:null,difference:matched?a-official:null};
   });
-  return {sessionId,snapshotId,originalSnapshotId,snapshotVersion:Number(versions[0].Version),items,invalid,readyForReview:invalid.length===0&&items.every(x=>x.teamsMatch),
+  return {sessionId,snapshotId,originalSnapshotId,snapshotVersion:Number(latest.Version),
+    grounded:invWsVersionPublic_(grounded,true),latest:invWsVersionPublic_(latest,true),items,invalid,bothTeamsStarted:startedTeams.size===2,readyForReview:invalid.length===0&&items.every(x=>x.teamsMatch),
     note:'Preview only; zero counts are not proof of a completed location. Location map completion gate is pending.'};
 }
 function apiInventoryAdminReconciliationPreview(input) {

@@ -9,7 +9,7 @@ const ctx=vm.createContext({Date,Map,Set,JSON,Number,String,Error,Math,
  Session:{getScriptTimeZone:()=> 'America/Chicago'},
  Utilities:{getUuid:()=> 'TEST-NEW-SESSION',formatDate:()=> '2026-12-03'}
 });
-for(const f of ['Code.gs','PalletChildPlanner.gs','PalletIntentContract.gs','PalletFamilyRecovery.gs','PalletIntentJournalProtocol.gs','InventoryEntryApi.gs'])
+for(const f of ['Code.gs','PalletChildPlanner.gs','PalletIntentContract.gs','PalletFamilyRecovery.gs','PalletIntentJournalProtocol.gs','InventoryEntryApi.gs','InventorySessionSetup.gs'])
  vm.runInContext(fs.readFileSync('src/'+f,'utf8'),ctx);
 const keys=['SessionID','InventoryDate','Status','CreatedAt','CreatedBy','FrozenAt','FrozenBy','OriginalWSSnapshotID','UpdatedWSSnapshotID','Notes'];
 Object.assign(ctx,{
@@ -38,7 +38,7 @@ admin=false;assert.throws(()=>close('S1'),/Administrator/);assert.throws(()=>reo
 acquire=false;assert.throws(()=>close('S1'),/busy/);acquire=true;
 assert.throws(()=>close('missing'),/not found/);
 assert.throws(()=>reopen('S2'),/active session/);
-assert.throws(()=>ctx.apiInventoryAdminCreateSession({name:'Other'}),/existing open session/);
+assert.throws(()=>ctx.apiInventoryAdminCreateSession({name:'Other'}),/active session/i);
 assert.equal(sessionWrites,0);
 const intent=ctx.invPalletIntent_({parentSubmissionId:'PALLET-CLOSING-TEST',sessionId:'S1',locationId:'A1',productId:'FG1',pallets:2,casesPerPallet:5,partialCases:0,looseBottles:0},{email:'admin@example.invalid',team:'A'});
 const record={ParentSubmissionID:intent.parentSubmissionId,SessionID:'S1',CreatedBy:intent.email,Status:'PREPARED',IntentJSON:JSON.stringify(intent)};

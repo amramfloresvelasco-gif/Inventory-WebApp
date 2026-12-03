@@ -521,7 +521,9 @@ assert.match(html,/id="view-users"[\s\S]*?id="users"[\s\S]*?<\/section>/);
 assert(!html.includes('id="view-ws-snapshot"')&&!html.includes('id="tab-ws-snapshot"'));
 const legacyPanel=html.match(/<section[^>]*id="view-legacy-uom"[^>]*>([\s\S]*?)<\/section>/)?.[1];
 assert(legacyPanel&&['loadExtendedSnapshots','extendedSnapshot','snapshotStatus','viewExtended'].every(id=>legacyPanel.includes('id="'+id+'"')));
-assert.match(html,/id="view-location-comparison"[\s\S]*?id="refreshMap"[\s\S]*?<\/section>/);
+assert(!html.includes('id="refreshMap"'));
+assert.match(html,/id="view-location-comparison"[\s\S]*?id="mapStatus"[\s\S]*?id="locationReconciliation"[\s\S]*?id="mapEntriesRows"/);
+assert(script[1].includes("activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap()"));
 const navStart=script[1].indexOf('const inventoryModules=');
 const navEnd=script[1].indexOf('for(const button of inventoryMenuButtons())button.addEventListener',navStart);
 const navEls=new Map();
@@ -637,7 +639,8 @@ require('./location-entries.test.js');
 {
  const nodes=new Map(),requests=[];
  const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(x){this.children.push(x);},
-   appendChild(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});
+   appendChild(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;},
+   showModal(){this.open=true;},close(){this.open=false;},focus(){this.focused=true;},setAttribute(k,v){this[k]=v;}});
   return nodes.get(id);};
  const data={locations:[
   {warehouse:'Pulaski',bay:'Bay 1',locationId:'PRA',color:'red',differences:['P1|Each']},
@@ -645,6 +648,11 @@ require('./location-entries.test.js');
   {warehouse:'Lynnville',bay:'Bay 2',locationId:'LRB',color:'green',differences:[]}
  ],invalid:[]};
  const savedAt=Date.UTC(2026,11,3,21);
+ const zoneLine={entryId:'L1',revision:2,qty:10,unit:'Each',user:'b@example.com',canEdit:true,canVoid:true};
+ const comparison={items:[
+  {id:'P2',name:'Matches',status:'match',totalA:15,totalB:15,linesA:[],linesB:[]},
+  {id:'P1',name:'Cap',status:'mismatch',totalA:9,totalB:10,difference:-1,unit:'Each',linesA:[],linesB:[zoneLine]}
+ ],notices:[]};
  const makeEntry=(entryId,user,team,location)=>({entryId,stamp:savedAt,user,team,location,item:'Sample',materialClass:'Packaging',
   kind:'Count',other:2,otherUnit:'Each',notes:'Verified',status:'ACTIVE'});
  const run={
@@ -654,12 +662,16 @@ require('./location-entries.test.js');
    requests.push(['entries',input]);
    const entry=input.warehouse==='Lynnville'?makeEntry('L1','b@example.com','B',input.bay==='Bay 2'?'LRB':'LRA'):
     makeEntry(input.after?'P2':'P1','a@example.com','A','PRA');
-   this.success({sessionId:'S',rows:[entry],total:input.warehouse?1:2,next:input.warehouse||input.after?null:'P1'});
-  }
+   this.success({sessionId:'S',rows:[entry],total:input.warehouse?1:2,next:input.warehouse||input.after?null:'P1',
+    reconciliation:input.locationId?comparison:null});
+  },
+  apiInventoryAdminEditCountQty(input){requests.push(['edit',input]);this.success({ok:true});},
+  apiInventoryAdminVoidCountLine(input){requests.push(['void',input]);this.success({ok:true});}
  };
  const start=script[1].indexOf('let locationMapData='),end=script[1].indexOf('function adminMessage',start);
- const ui=new Function('el','document','activeSession','invRun',script[1].slice(start,end)+'\nreturn {refreshLocationMap};')(
-  node,{createElement:()=>node('generated-'+nodes.size)},()=>({id:'S'}),()=>run);
+ const ui=new Function('el','document','activeSession','invRun','crypto',script[1].slice(start,end)+'\nreturn {refreshLocationMap};')(
+  node,{createElement:()=>node('generated-'+nodes.size)},()=>({id:'S'}),()=>run,{randomUUID:()=>'fixture-uuid-number'});
+
  ui.refreshLocationMap();
  assert.equal(node('locationMap').children.length,3);
  assert.equal(node('mapEntriesRows').children[0].children[0].textContent,new Date(savedAt).toLocaleString());
@@ -673,9 +685,42 @@ require('./location-entries.test.js');
  assert.deepEqual(node('mapBay').children.map(x=>x.value),['','Bay 1','Bay 2']);
  node('mapBay').value='Bay 2';node('mapBay').change();
  assert.equal(node('locationMap').children.length,1);
- assert.deepEqual(requests.at(-1)[1],{sessionId:'S',warehouse:'Lynnville',bay:'Bay 2',after:''});
+ assert.deepEqual(requests.at(-1)[1],{sessionId:'S',warehouse:'Lynnville',bay:'Bay 2',status:'',locationId:'',after:''});
  const cells=node('mapEntriesRows').children[0].children;
  assert.equal(cells[1].textContent,'b@example.com');assert.equal(cells[2].textContent,'Count 2');assert.equal(cells[3].textContent,'LRB');
  node('mapWarehouse').value='Pulaski';node('mapWarehouse').change();
  assert.equal(node('mapBay').value,'','Changing warehouse clears a bay outside the new warehouse');
+ node('mapStatus').value='red';node('mapStatus').change();
+ assert.equal(node('locationMap').children.length,1);
+ assert.equal(requests.at(-1)[1].status,'red');
+ node('locationMap').children[0].click();
+ assert(node('locationMap').hidden);
+ assert(!node('locationReconciliation').hidden);
+ assert.equal(requests.at(-1)[1].locationId,'PRA');
+ assert.match(node('locationZoneStatus').textContent,/needs a third count/);
+ const zone=node('locationZoneRows').children[0].children[1];
+ assert.equal(zone.children[0].children[0].textContent,'Cap · Each','Mismatch precedes matching items');
+ const actions=zone.children[1].children[6].children;
+ assert.deepEqual(actions.map(b=>b.textContent),['Edit Qty','Void Line']);
+ actions[0].click();assert(node('adminCountDialog').open);
+ node('adminCountQuantity').value='9';node('adminCountReason').value='Verified recount';
+ node('adminCountForm').submit({preventDefault(){}});
+ const edit=requests.find(([kind])=>kind==='edit')[1];
+ assert.equal(edit.locationId,'PRA');assert.equal(edit.target,'L1');assert.equal(edit.quantity,9);assert.equal(edit.reason,'Verified recount');assert.equal(edit.revision,2);
+ assert.equal(node('adminCountDialog').open,false);
+ const zoneAfter=node('locationZoneRows').children[0].children[1];
+ zoneAfter.children[1].children[6].children[1].click();
+ assert(node('adminCountQuantityField').hidden);
+ node('adminCountReason').value='Duplicate count line';
+ node('adminCountForm').submit({preventDefault(){}});
+ const voided=requests.find(([kind])=>kind==='void')[1];
+ assert.equal(voided.reason,'Duplicate count line');assert(!Object.hasOwn(voided,'quantity'));
+ node('openLocationMap').click();
+ assert(!node('locationMap').hidden);assert(node('locationReconciliation').hidden);
+ assert.equal(node('mapStatus').value,'red');assert.equal(node('mapWarehouse').value,'Pulaski');
+ assert.equal(requests.at(-1)[1].locationId,'');
+
 }
+
+require('./admin-count-edit.test.js');
+require('./location-zone.test.js');

@@ -17,10 +17,11 @@ function invLocationDifferences_(a,b,emptyA,emptyB,countA,countB) {
 /** Location comparison is session-scoped and read-only. Never infer EMPTY from missing entries. */
 function invLocationComparison_(sessionId) {
   const session=invSession_(sessionId);
-  return invBuildLocationComparison_(sessionId,invRows_('Locations'),invSessionProductRows_(session),invCorrectionSnapshot_(sessionId));
+  const products=invSessionProductRows_(session),view=invLocationEntryView_(sessionId,products);
+  return invBuildLocationComparison_(sessionId,invRows_('Locations'),products,invLocationEffectiveRows_(view));
 }
 /** Pure builder for fixture tests; endpoint always validates session and reads live sheets. */
-function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRows) {
+function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRows,detail) {
   const locations=locationRows.filter(x=>String(x.Active).toLowerCase()==='true');
   const activeProducts=productRows.filter(x=>String(x.Active).toLowerCase()==='true');
   const products=new Map(activeProducts.map(x=>[String(x.WSItemID),x]));
@@ -52,6 +53,7 @@ function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRow
     if(locationIdCounts.get(loc)!==1){
       flagInvalid(r,loc,'Duplicate active location ID');continue;
     }
+    if(r.UnverifiedForComparison){flagInvalid(r,loc,'Unverified count line or pallet submission');continue;}
     const method=String(r.EntryMethod).trim().toUpperCase();
     if(['EMPTY','NO_COUNT'].includes(method)) {
       if(!['A','B'].includes(team)||id.trim()!==''||uom.trim()!==''||
@@ -89,6 +91,7 @@ function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRow
     const g=grouped.get(loc),key=id+'|'+unit;
     g[team].set(key,(g[team].get(key)||0)+amount);
     g['count'+team]++;
+    if(detail&&loc===detail.locationId)detail.valid.push({entryId:String(r.EntryID),id,name:String(p.ItemName||id),unit,team,amount});
   }
   const result=locations.map(l=>{
     const id=String(l.LocationID),g=grouped.get(id)||{A:new Map(),B:new Map(),countA:0,countB:0};
@@ -130,14 +133,9 @@ function apiInventoryAdminLocationComparison(input) {
 }
 
 
-/** Read-only, administrator-only lines for both teams; no correction credentials are returned. */
-function apiInventoryAdminLocationEntries(input){
- invRequireAdmin_();
- if(typeof input?.sessionId!=='string'||!input.sessionId.trim()||
-    ['warehouse','bay','after'].some(k=>input[k]!=null&&(typeof input[k]!=='string'||input[k].length>150)))
-  throw Error('Invalid count entry filters.');
- const sessionId=input.sessionId.trim(),warehouse=input.warehouse||'',bay=input.bay||'',after=input.after||'';
- const session=invSession_(sessionId),lock=LockService.getScriptLock();
+/** Read counts and their correction/pallet journals from one consistent state. */
+function invLocationEntryView_(sessionId,products){
+ const lock=LockService.getScriptLock();
  if(!lock.tryLock(4000))throw Error('Inventory is saving. Refresh the location entries in a moment.');
  let raw,audits,journal=[];
  try{
@@ -145,15 +143,81 @@ function apiInventoryAdminLocationEntries(input){
   audits=invRows_('CountEntryAudit');
   if(raw.some(r=>String(r.SessionID)===sessionId&&r.ParentEntryID))journal=invPalletJournalRows_();
  }finally{lock.releaseLock();}
- const products=invSessionProductRows_(session);
- const view=invEntryLines_(raw,audits,journal,products,sessionId,null,true);
- const allowed=warehouse||bay?new Set(invRows_('Locations').filter(r=>String(r.Active).toLowerCase()==='true'&&
-  (!warehouse||String(r.Warehouse)===warehouse)&&(!bay||String(r.Bay)===bay)).map(r=>String(r.LocationID))):null;
+ return invEntryLines_(raw,audits,journal,products,sessionId,null,true);
+}
+function invLocationEffectiveRows_(view){
+ const reviews=new Set(view.rows.filter(r=>r.needsReview).map(r=>r.entryId));
+ return [...view.state.lines].map(([id,x])=>({...x.row,Quantity:x.quantity,Status:x.status,UnverifiedForComparison:reviews.has(id)}));
+}
+/** Reuse the map's normalized quantities. A declaration is not an editable quantity. */
+function invLocationReconciliation_(location,valid,invalid,rows){
+ const lines=new Map(rows.map(r=>[r.entryId,r])),items=new Map();
+ for(const count of valid){
+  const {id,name,unit,entryId,team,amount}=count,key=JSON.stringify([id,unit]),r=lines.get(entryId);
+  if(!r)continue;
+  if(!items.has(key))items.set(key,{id,name,unit,totalA:0,totalB:0,linesA:[],linesB:[]});
+  const item=items.get(key);
+  item['total'+team]+=amount;
+  const eligible=r.canAdminEdit===true;
+  item['lines'+team].push({entryId,revision:r.revision,qty:r.quantity,unit:r.otherUnit,user:r.user,
+    stamp:r.stamp,kind:r.kind,canEdit:eligible,canVoid:eligible});
+ }
+ const notices=location.differences.filter(d=>!d.includes('|')).map(d=>({
+  EMPTY_A_VS_ITEMS_B:'Team A marked Empty, but Team B counted items.',
+  EMPTY_B_VS_ITEMS_A:'Team B marked Empty, but Team A counted items.',
+  EMPTY_A_AND_ITEMS_A:'Team A marked Empty and also counted items.',
+  EMPTY_B_AND_ITEMS_B:'Team B marked Empty and also counted items.',
+  TEAM_NO_COUNT_DISAGREEMENT:'Only one team marked No Count.',
+  NO_COUNT_AND_OTHER_ACTIVITY_A:'Team A marked No Count and also has other count activity.',
+  NO_COUNT_AND_OTHER_ACTIVITY_B:'Team B marked No Count and also has other count activity.'
+ }[d]||d));
+ const invalidHere=invalid.filter(x=>x.locationId===location.locationId);
+ for(const issue of invalidHere)notices.push(issue.entryId+': '+issue.reason);
+ for(const team of ['A','B']){
+  if(location['noCount'+team])notices.push('Team '+team+' marked No Count.');
+  else if(location['empty'+team])notices.push('Team '+team+' marked Empty.');
+  else if(!location['started'+team])notices.push('Waiting for Team '+team+' to count.');
+ }
+ const teamsWithInvalid=new Set(invalidHere.map(x=>String(lines.get(x.entryId)?.team||'').toUpperCase()));
+ const review=invalidHere.length>0||location.differences.some(d=>d.startsWith('NO_COUNT_AND_OTHER_ACTIVITY_')||
+  d==='EMPTY_A_AND_ITEMS_A'||d==='EMPTY_B_AND_ITEMS_B')||location.duplicateLocation||location.blankLocation;
+ const order={mismatch:0,review:1,waiting:2,match:3};
+ const itemRows=[...items.values()].map(item=>{
+  for(const team of ['A','B']){
+   if(location['noCount'+team]||!location['started'+team]||teamsWithInvalid.has(team)||teamsWithInvalid.has(''))item['total'+team]=null;
+  }
+  item.difference=review||item.totalA===null||item.totalB===null?null:item.totalA-item.totalB;
+  item.status=review?'review':item.difference===null?'waiting':Math.abs(item.difference)>1e-8?'mismatch':'match';
+  if(item.status==='match')item.difference=0;
+  return item;
+ }).sort((a,b)=>order[a.status]-order[b.status]||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+ return {location,items:itemRows,notices:[...new Set(notices)]};
+}
+/** Read-only, administrator-only lines from both teams; optional location drill-down. */
+function apiInventoryAdminLocationEntries(input){
+ invRequireAdmin_();
+ if(typeof input?.sessionId!=='string'||!input.sessionId.trim()||
+    ['warehouse','bay','after','status','locationId'].some(k=>input[k]!=null&&(typeof input[k]!=='string'||input[k].length>150))||
+    !['','neutral','yellow','red','green'].includes(input.status||''))
+  throw Error('Invalid count entry filters.');
+ const sessionId=input.sessionId.trim(),warehouse=input.warehouse||'',bay=input.bay||'',after=input.after||'',
+  status=input.status||'',locationId=input.locationId||'';
+ const products=invSessionProductRows_(invSession_(sessionId));
+ const view=invLocationEntryView_(sessionId,products);
+ const locations=warehouse||bay||status||locationId?invRows_('Locations'):null;
+ const detail=locationId?{locationId,valid:[]}:null;
+ const comparison=status||locationId?invBuildLocationComparison_(sessionId,locations,products,invLocationEffectiveRows_(view),detail):null;
+ const allowed=locations?new Set((comparison?comparison.locations:locations.filter(r=>String(r.Active).toLowerCase()==='true').map(r=>
+  ({locationId:String(r.LocationID),warehouse:String(r.Warehouse),bay:String(r.Bay)}))).filter(r=>
+  (!warehouse||r.warehouse===warehouse)&&(!bay||r.bay===bay)&&(locationId?r.locationId===locationId:(!status||r.color===status)))
+  .map(r=>r.locationId)):null;
  const selected=allowed?view.rows.filter(r=>allowed.has(r.location)):view.rows;
  const position=after?selected.findIndex(r=>r.entryId===after):-1;
  if(after&&position<0)throw Error('Count entries changed. Refresh the map to start again.');
  const start=position+1,page=selected.slice(start,start+75);
  const rows=page.map(({entryId,stamp,user,team,location,item,materialClass,kind,cases,bottles,other,otherUnit,notes,status,needsReview})=>
   ({entryId,stamp,user,team,location,item,materialClass,kind,cases,bottles,other,otherUnit,notes,status,needsReview}));
- return {sessionId,rows,total:selected.length,next:rows.length&&start+rows.length<selected.length?rows.at(-1).entryId:null};
+ const location=locationId&&allowed.has(locationId)?comparison.locations.find(r=>r.locationId===locationId):null;
+ const reconciliation=location?invLocationReconciliation_(location,detail.valid,comparison.invalid,selected):null;
+ return {sessionId,rows,reconciliation,total:selected.length,next:rows.length&&start+rows.length<selected.length?rows.at(-1).entryId:null};
 }

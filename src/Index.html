@@ -58,6 +58,28 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .location-map-filter{flex:0 1 190px;min-width:min(140px,100%);max-width:100%}
 .location-map-filter label{margin:0 0 4px}
 .location-map-filter select{padding:8px 10px;min-height:38px}
+#locationMap[hidden],#mapSummary[hidden],#mapDetail[hidden],#openLocationMap[hidden],#locationReconciliation[hidden]{display:none}
+#openLocationMap{width:auto;margin:0 0 8px}
+.location-reconciliation{margin-top:18px}
+.location-reconciliation h4{margin:0 0 8px}
+.location-zone-table{min-width:900px}
+.location-zone-table thead .zone-team-a{background:#d6e9fb;color:#113e66}
+.location-zone-table thead .zone-team-b{background:#dfefd0;color:#315320}
+.location-zone-total th,.location-zone-total td{background:#edf2f9;font-weight:700}
+.location-zone-line td{background:#fafbfd}
+.location-zone-line td:first-child{padding-left:20px;color:#52657e}
+.location-zone-line .zone-line-actions{white-space:normal}
+.zone-line-actions button{width:auto;margin:0 4px 4px 0;padding:6px 9px;font-size:.82rem;min-height:36px}
+.location-zone-total .zone-mismatch{background:#ffcece;color:#8b2330}
+.location-zone-total .zone-match{background:#dceecb;color:#315320}
+.location-zone-total .zone-waiting{background:#fff0ac}
+.location-zone-total .zone-review{background:#ffe0b4}
+#adminCountDialog{max-width:min(calc(100vw - 24px),31rem);width:100%;box-sizing:border-box;border:1px solid #c7d3e3;border-radius:12px;padding:16px}
+#adminCountDialog::backdrop{background:#18263b88}
+#adminCountDialog h3{margin-top:0}
+#adminCountQuantityField[hidden]{display:none}
+#adminCountDialog .ws-action-row{justify-content:flex-end}
+#adminCountDialog textarea{min-height:72px}
 .location-entry-section{margin-top:18px}
 .location-entry-section h4{margin-bottom:6px}
 .location-entry-section .product-change-table{min-width:970px}
@@ -168,7 +190,25 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><div class="location-comparison-toolbar"><h3>Location Comparison</h3>
 <div class="location-map-filter"><label for="mapWarehouse">Warehouse</label><select id="mapWarehouse" disabled><option value="">All warehouses</option></select></div>
 <div class="location-map-filter"><label for="mapBay">Bay</label><select id="mapBay" disabled><option value="">All bays</option></select></div>
-</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div>
+<div class="location-map-filter"><label for="mapStatus">Status</label><select id="mapStatus">
+<option value="">All statuses</option><option value="neutral">Neutral</option><option value="yellow">Yellow</option><option value="red">Red</option><option value="green">Green</option></select></div>
+</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below.</p>
+<div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div>
+<div id="mapDetail" class="map-detail" role="status" hidden></div>
+<section id="locationReconciliation" class="location-reconciliation" aria-labelledby="locationZoneTitle" hidden>
+<button id="openLocationMap" type="button" class="inventory-link" aria-controls="locationMap">Open Map</button>
+<h4 id="locationZoneTitle" tabindex="-1">Reconciliation Zone</h4>
+<p id="locationZoneStatus" role="status"></p>
+<div id="locationZoneRows" class="product-change-scroll" role="region" aria-label="Location reconciliation" tabindex="0"></div>
+</section>
+<dialog id="adminCountDialog" aria-labelledby="adminCountTitle">
+<form id="adminCountForm">
+<h3 id="adminCountTitle">Edit Qty</h3><p id="adminCountContext"></p>
+<div id="adminCountQuantityField"><label for="adminCountQuantity">New quantity</label><input id="adminCountQuantity" type="number" inputmode="numeric" min="1" step="1"></div>
+<label for="adminCountReason">Reason (required)</label><textarea id="adminCountReason" maxlength="200" required></textarea>
+<p id="adminCountStatus" role="status"></p><div class="ws-action-row">
+<button id="adminCountCancel" type="button" class="inventory-link">Cancel</button><button id="adminCountSave" type="submit">Save quantity</button>
+</div></form></dialog>
 <section class="location-entry-section" aria-labelledby="mapEntriesTitle"><h4 id="mapEntriesTitle">Count entries</h4>
 <p id="mapEntriesStatus" role="status"></p>
 <div class="product-change-scroll" role="region" aria-label="Location count entries" tabindex="0">
@@ -316,7 +356,7 @@ function message(text,error=false){el('message').textContent=text;el('message').
 function updateTeamControls(){if(!data)return;el('save').disabled=busy||!activeSession();el('markEmpty').disabled=busy||!activeSession();el('myTeam').disabled=busy;el('teamStatus').textContent='Each entry is saved under Count '+el('myTeam').value+'.';}
 el('myTeam').addEventListener('change',()=>{pendingId=null;pendingEmptyId=null;updateTeamControls();});
 function bootstrap(){invRun().withSuccessHandler(r=>{data=r;el('identity').textContent='Role: '+r.user.role;
- sessionSaving=false;el('openCountEntry').hidden=r.countAccess!==true;el('openCountEntry').disabled=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
+ sessionSaving=false;el('openCountEntry').hidden=r.countAccess!==true;el('openCountEntry').disabled=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
  message(r.user.role==='administrator'?(r.sessions.length>1?'Multiple open sessions need administrator review.':activeSession()?'Inventory session open.':'No open inventory session.'):(r.countAccess===true?'Open Counts to begin.':'Employee counting is not yet released.'));
  updateTeamControls();
  }).withFailureHandler(e=>{sessionSaving=false;data=null;el('openCountEntry').hidden=true;el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;renderAdminSession();message(e.message||String(e),true);}).apiInventoryBootstrap()}
@@ -390,7 +430,8 @@ el('markEmpty').addEventListener('click',()=>{
  }).apiInventoryMarkEmpty({team:el('myTeam').value,entryId:pendingEmptyId,sessionId,locationId});
 });
 let locationMapData=null,locationMapVersion=0,locationEntriesVersion=0,locationEntriesNext=null;
-function mapFilters(){return {warehouse:el('mapWarehouse').value,bay:el('mapBay').value};}
+let locationMapLoading=false,focusedMapLocation='',adminCountEdit=null,adminCountBusy=false;
+function mapFilters(){return {warehouse:el('mapWarehouse').value,bay:el('mapBay').value,status:el('mapStatus').value};}
 function setLocationMapOptions(id,values,allLabel,preferred){
  const select=el(id);select.replaceChildren();
  const options=[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -405,31 +446,44 @@ function updateLocationBayOptions(preferred){
  const locations=locationMapData?.locations||[];
  setLocationMapOptions('mapBay',locations.filter(r=>!warehouse||r.warehouse===warehouse).map(r=>r.bay),'All bays',preferred);
 }
+function clearFocusedLocation(){
+ focusedMapLocation='';
+ el('mapDetail').hidden=true;el('locationReconciliation').hidden=true;
+ el('locationZoneRows').replaceChildren();el('locationZoneStatus').textContent='';
+}
 function renderLocationMap(){
  if(!locationMapData)return;
- const {warehouse,bay}=mapFilters(),r=locationMapData;
- const locations=r.locations.filter(x=>(!warehouse||x.warehouse===warehouse)&&(!bay||x.bay===bay));
+ const {warehouse,bay,status}=mapFilters(),r=locationMapData;
+ const focus=r.locations.find(x=>x.locationId===focusedMapLocation&&(!warehouse||x.warehouse===warehouse)&&(!bay||x.bay===bay));
+ if(focusedMapLocation&&!focus)clearFocusedLocation();
+ const grid=el('locationMap'),summary=el('mapSummary');
+ grid.hidden=summary.hidden=!!focus;
+ el('locationReconciliation').hidden=!focus;
+ if(focus){
+  const detail=el('mapDetail');detail.hidden=false;
+  detail.textContent=focus.warehouse+' / '+focus.bay+' / '+focus.locationId+
+   '\nStatus: '+focus.color.toUpperCase()+
+   '\nCount 1: '+(focus.emptyA?'EMPTY':focus.noCountA?'NO COUNT':focus.entryCountA+' entries')+
+   '\nCount 2: '+(focus.emptyB?'EMPTY':focus.noCountB?'NO COUNT':focus.entryCountB+' entries');
+  return;
+ }
+ el('mapDetail').hidden=true;grid.replaceChildren();
+ const locations=r.locations.filter(x=>(!warehouse||x.warehouse===warehouse)&&(!bay||x.bay===bay)&&(!status||x.color===status));
  const counts={neutral:0,yellow:0,red:0,green:0};
  locations.forEach(x=>counts[x.color]++);
  const matchingIds=new Set(locations.map(x=>x.locationId));
- const invalid=warehouse||bay?r.invalid.filter(x=>matchingIds.has(x.locationId)).length:r.invalid.length;
- el('mapSummary').textContent=locations.length?
+ const invalid=warehouse||bay||status?r.invalid.filter(x=>matchingIds.has(x.locationId)).length:r.invalid.length;
+ summary.textContent=locations.length?
   'Neutral '+counts.neutral+' · Yellow '+counts.yellow+' · Red '+counts.red+' · Green '+counts.green+(invalid?' · Invalid entries '+invalid:''):
   'No locations match these filters.';
- const grid=el('locationMap');grid.replaceChildren();el('mapDetail').hidden=true;
  for(const x of locations){
   const cell=document.createElement('button');cell.type='button';
   cell.className='map-cell '+x.color;
   cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase();
   cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId;
   cell.addEventListener('click',()=>{
-   const d=el('mapDetail');d.hidden=false;
-   d.textContent=x.warehouse+' / '+x.bay+' / '+x.locationId+
-    '\nStatus: '+x.color.toUpperCase()+
-    '\nCount 1: '+(x.emptyA?'EMPTY':x.noCountA?'NO COUNT':x.entryCountA+' entries')+
-    '\nCount 2: '+(x.emptyB?'EMPTY':x.noCountB?'NO COUNT':x.entryCountB+' entries')+
-    '\nMismatches: '+x.mismatchCount+
-    (x.differences.length?'\n'+x.differences.join('\n'):'');
+   focusedMapLocation=x.locationId;renderLocationMap();loadLocationEntries();
+   el('locationZoneTitle').focus();
   });
   grid.appendChild(cell);
  }
@@ -440,13 +494,17 @@ function countLineTimestamp(value){
 }
 function loadLocationEntries(after=''){
  const sessionId=activeSession()?.id,token=++locationEntriesVersion;
- const body=el('mapEntriesRows'),status=el('mapEntriesStatus'),more=el('mapEntriesMore');
- if(!after){body.replaceChildren();locationEntriesNext=null;more.hidden=true;}
+ const locationId=focusedMapLocation,body=el('mapEntriesRows'),status=el('mapEntriesStatus'),more=el('mapEntriesMore');
+ if(!after){
+  body.replaceChildren();locationEntriesNext=null;more.hidden=true;
+  if(locationId){el('locationZoneRows').replaceChildren();el('locationZoneStatus').textContent='Comparing Count 1 and Count 2…';}
+ }
  more.disabled=true;
  if(!sessionId){status.textContent='No open session.';return;}
  status.textContent='Loading count entries…';
  invRun().withSuccessHandler(r=>{
   if(token!==locationEntriesVersion||activeSession()?.id!==sessionId)return;
+  if(locationId&&!after)renderLocationReconciliation(r.reconciliation);
   for(const entry of r.rows){
    const tr=document.createElement('tr');
    if(entry.status==='VOIDED')tr.className='location-entry-voided';
@@ -462,38 +520,160 @@ function loadLocationEntries(after=''){
  }).withFailureHandler(e=>{
   if(token!==locationEntriesVersion)return;
   more.disabled=false;status.textContent=e.message||String(e);
- }).apiInventoryAdminLocationEntries({sessionId,...mapFilters(),after});
+  if(locationId&&!after)el('locationZoneStatus').textContent=status.textContent;
+ }).apiInventoryAdminLocationEntries({sessionId,...mapFilters(),locationId,after});
 }
 function resetLocationComparison(){
- locationMapData=null;++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
+ locationMapData=null;locationMapLoading=false;++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
+ clearFocusedLocation();
  for(const id of ['mapSummary','mapEntriesStatus'])el(id).textContent='';
- el('locationMap').replaceChildren();el('mapDetail').hidden=true;
- el('mapEntriesRows').replaceChildren();el('mapEntriesMore').hidden=true;el('refreshMap').disabled=false;
- setLocationMapOptions('mapWarehouse',[],'All warehouses','');updateLocationBayOptions('');
+ el('locationMap').replaceChildren();el('locationMap').hidden=false;el('mapSummary').hidden=false;
+ el('mapEntriesRows').replaceChildren();el('mapEntriesMore').hidden=true;
+ setLocationMapOptions('mapWarehouse',[],'All warehouses','');updateLocationBayOptions('');el('mapStatus').value='';
 }
 function refreshLocationMap(){
- const sessionId=activeSession()?.id,btn=el('refreshMap');
+ const sessionId=activeSession()?.id;
  if(!sessionId){resetLocationComparison();el('mapSummary').textContent='No open session.';return;}
+ if(locationMapLoading)return;
  const token=++locationMapVersion;
  ++locationEntriesVersion;
- btn.disabled=true;el('mapSummary').textContent='Loading locations…';el('mapEntriesMore').disabled=true;
+ locationMapLoading=true;
+ el('mapSummary').textContent='Loading locations…';el('mapEntriesMore').disabled=true;
+ if(focusedMapLocation)el('locationZoneStatus').textContent='Refreshing Count 1 and Count 2…';
  invRun().withSuccessHandler(r=>{
   if(token!==locationMapVersion||activeSession()?.id!==sessionId)return;
-  const prior=mapFilters();btn.disabled=false;locationMapData=r;
+  const prior=mapFilters();locationMapLoading=false;locationMapData=r;
   setLocationMapOptions('mapWarehouse',r.locations.map(x=>x.warehouse),'All warehouses',prior.warehouse);
   updateLocationBayOptions(prior.bay);
   renderLocationMap();loadLocationEntries();
  }).withFailureHandler(e=>{
   if(token!==locationMapVersion)return;
-  btn.disabled=false;el('mapEntriesMore').disabled=false;el('mapSummary').textContent=e.message||String(e);
+  locationMapLoading=false;el('mapEntriesMore').disabled=false;
+  const message=(e.message||String(e))+' Select Location Comparison again to retry.';
+  el('mapSummary').textContent=message;
+  if(focusedMapLocation)el('locationZoneStatus').textContent=message;
  }).apiInventoryAdminLocationComparison({sessionId});
 }
 el('mapWarehouse').addEventListener('change',()=>{
- updateLocationBayOptions(el('mapBay').value);renderLocationMap();loadLocationEntries();
+ clearFocusedLocation();updateLocationBayOptions(el('mapBay').value);renderLocationMap();if(locationMapData)loadLocationEntries();
 });
-el('mapBay').addEventListener('change',()=>{renderLocationMap();loadLocationEntries();});
+for(const id of ['mapBay','mapStatus'])el(id).addEventListener('change',()=>{
+ clearFocusedLocation();renderLocationMap();if(locationMapData)loadLocationEntries();
+});
+el('openLocationMap').addEventListener('click',()=>{
+ clearFocusedLocation();renderLocationMap();loadLocationEntries();
+ el('locationMap').firstElementChild?.focus();
+});
 el('mapEntriesMore').addEventListener('click',()=>{if(locationEntriesNext)loadLocationEntries(locationEntriesNext);});
-el('refreshMap').addEventListener('click',refreshLocationMap);
+function zoneQuantity(value){
+ if(value===null||value===undefined||!Number.isFinite(Number(value)))return '—';
+ return Number(value).toLocaleString(undefined,{maximumFractionDigits:6});
+}
+function renderLocationReconciliation(r){
+ const target=el('locationZoneRows'),message=el('locationZoneStatus');
+ target.replaceChildren();
+ if(!r){message.textContent='No reconciliation is available for this location.';return;}
+ const items=r.items||[],notices=r.notices||[];
+ const mismatches=items.filter(x=>x.status==='mismatch').length;
+ message.textContent=items.length?(mismatches?mismatches+' item'+(mismatches===1?' needs':'s need')+' a third count.':
+  'No confirmed item discrepancies.'):'No item counts at this location.';
+ if(notices.length){
+  const ul=document.createElement('ul');
+  for(const notice of notices){const li=document.createElement('li');li.textContent=String(notice);ul.append(li);}
+  target.append(ul);
+ }
+ if(!items.length)return;
+ const table=document.createElement('table');table.className='product-change-table location-zone-table';
+ const thead=document.createElement('thead'),head=document.createElement('tr');
+ ['Item','Count 1 · Team A','User','Actions','Count 2 · Team B','User','Actions','Difference (1 − 2)'].forEach((label,i)=>{
+  const th=document.createElement('th');th.scope='col';th.textContent=label;
+  if(i===1)th.className='zone-team-a';if(i===4)th.className='zone-team-b';head.append(th);
+ });
+ thead.append(head);table.append(thead);
+ const tbody=document.createElement('tbody');
+ function cell(row,text,cls=''){
+  const td=document.createElement('td');td.textContent=String(text??'');if(cls)td.className=cls;row.append(td);return td;
+ }
+ const labels={mismatch:'Third count needed',match:'Match',waiting:'Waiting for count',review:'Needs review'};
+ const rank={mismatch:0,review:1,waiting:2,match:3};
+ const ordered=[...items].sort((a,b)=>(rank[a.status]??4)-(rank[b.status]??4)||String(a.name).localeCompare(String(b.name)));
+ for(const item of ordered){
+  const sum=document.createElement('tr');sum.className='location-zone-total';
+  const a=item.linesA||[],b=item.linesB||[];
+  const users=lines=>[...new Set(lines.map(x=>x.user).filter(Boolean))].join(', ');
+  const th=document.createElement('th');th.scope='row';th.textContent=String(item.name||item.id)+(item.unit?' · '+item.unit:'');sum.append(th);
+  cell(sum,zoneQuantity(item.totalA));cell(sum,users(a));cell(sum,'');
+  cell(sum,zoneQuantity(item.totalB));cell(sum,users(b));cell(sum,'');
+  cell(sum,item.status==='mismatch'?zoneQuantity(item.difference)+' · '+labels.mismatch:(labels[item.status]||''),'zone-'+item.status);
+  tbody.append(sum);
+  for(let i=0;i<Math.max(a.length,b.length);i++){
+   const tr=document.createElement('tr');tr.className='location-zone-line';cell(tr,item.name||item.id);
+   for(const [line,team] of [[a[i],'Count 1'],[b[i],'Count 2']]){
+    cell(tr,line?zoneQuantity(line.qty)+(line.unit?' '+line.unit:''):'');cell(tr,line?.user||'');
+    const actions=cell(tr,'','zone-line-actions');
+    if(line)for(const [show,label,action] of [[line.canEdit,'Edit Qty','edit'],[line.canVoid,'Void Line','void']]){
+     if(!show)continue;
+     const button=document.createElement('button');button.type='button';button.className='inventory-link';button.textContent=label;
+     button.setAttribute('aria-label',label+' for '+(item.name||item.id)+' on '+team);
+     button.addEventListener('click',()=>openAdminCountEditor(item,line,team,action));actions.append(button);
+    }
+   }
+   cell(tr,'');tbody.append(tr);
+  }
+ }
+ table.append(tbody);target.append(table);
+}
+function openAdminCountEditor(item,line,team,action){
+ const sessionId=activeSession()?.id,locationId=focusedMapLocation;
+ if(adminCountBusy||!sessionId||!locationId||!line?.entryId||!Number.isSafeInteger(line.revision))return;
+ adminCountEdit={sessionId,locationId,target:line.entryId,revision:line.revision,action};
+ const isVoid=action==='void';
+ el('adminCountTitle').textContent=isVoid?'Void Line':'Edit Qty';
+ el('adminCountContext').textContent=(item.name||item.id)+' · '+team+' · '+locationId+
+  ' · '+zoneQuantity(line.qty)+(line.unit?' '+line.unit:'')+(line.user?' · '+line.user:'')+
+  (isVoid?'. This keeps the original line in history but removes it from the active totals.':'');
+ const input=el('adminCountQuantity');
+ input.value=isVoid?'':String(line.qty??'');input.required=!isVoid;
+ el('adminCountQuantityField').hidden=isVoid;
+ el('adminCountReason').value='';el('adminCountStatus').textContent='';
+ el('adminCountSave').textContent=isVoid?'Void line':'Save quantity';
+ el('adminCountDialog').showModal();el(isVoid?'adminCountReason':'adminCountQuantity').focus();
+}
+function lockAdminCountEditor(locked){
+ adminCountBusy=locked;
+ for(const id of ['adminCountQuantity','adminCountReason','adminCountSave','adminCountCancel'])el(id).disabled=locked;
+}
+function closeAdminCountEditor(){
+ if(adminCountBusy)return;
+ adminCountEdit=null;el('adminCountDialog').close();el('locationZoneTitle').focus();
+}
+function saveAdminCountCorrection(e){
+ e.preventDefault();
+ if(!adminCountEdit||adminCountBusy)return;
+ const edit=adminCountEdit,reason=el('adminCountReason').value.trim(),isVoid=edit.action==='void';
+ const text=el('adminCountQuantity').value.trim(),quantity=Number(text),status=el('adminCountStatus');
+ if(!reason||reason.length>200){status.textContent='Enter a reason (1–200 characters).';return;}
+ if(!isVoid&&(!/^\d+$/.test(text)||!Number.isSafeInteger(quantity)||quantity<1)){
+  status.textContent='Enter a positive whole quantity. Use Void Line to remove this line from the totals.';return;
+ }
+ if(activeSession()?.id!==edit.sessionId||focusedMapLocation!==edit.locationId){
+  status.textContent='The selected session or location changed. Close and reopen this editor.';return;
+ }
+ const fingerprint=JSON.stringify([reason,isVoid?null:quantity]);
+ if(edit.fingerprint!==fingerprint){edit.fingerprint=fingerprint;edit.operationId='ADMIN_'+crypto.randomUUID().replace(/-/g,'');}
+ const payload={sessionId:edit.sessionId,locationId:edit.locationId,target:edit.target,revision:edit.revision,
+  reason,operationId:edit.operationId,...(isVoid?{}:{quantity})};
+ lockAdminCountEditor(true);status.textContent=isVoid?'Voiding and recording history…':'Saving and recording history…';
+ const run=invRun().withSuccessHandler(r=>{
+  lockAdminCountEditor(false);
+  if(!r?.ok){status.textContent='Correction not confirmed. Try again with the same details.';return;}
+  closeAdminCountEditor();refreshLocationMap();
+ }).withFailureHandler(e=>{lockAdminCountEditor(false);status.textContent=e.message||String(e);});
+ if(isVoid)run.apiInventoryAdminVoidCountLine(payload);else run.apiInventoryAdminEditCountQty(payload);
+}
+el('adminCountForm').addEventListener('submit',saveAdminCountCorrection);
+el('adminCountCancel').addEventListener('click',closeAdminCountEditor);
+el('adminCountDialog').addEventListener('cancel',e=>{e.preventDefault();closeAdminCountEditor();});
 function adminMessage(t){el('adminStatus').textContent=t}
 let listedUsers=[],signedInAdmin='',usersReady=false,userEditing=null,userSaving=false;
 const userMessage=text=>{el('manageUserStatus').textContent=text;};
@@ -950,18 +1130,19 @@ function showInventoryMenu(menu,tab){
 }
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{
  showInventoryMenu(button.dataset.inventoryMenu);
- if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison'&&!locationMapData&&!el('refreshMap').disabled)refreshLocationMap();
+ if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
  window.scrollTo(0,0);
 });
 for(const button of document.querySelectorAll('[data-inventory-tab]'))button.addEventListener('click',()=>{
  showInventoryMenu(activeInventoryMenu,button.dataset.inventoryTab);
- if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison'&&!locationMapData&&!el('refreshMap').disabled)refreshLocationMap();
+ if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
  if(activeInventoryMenu==='admin'&&activeInventoryTab==='session')loadSessionSetup(activeSession()?.id||'',true);
 });
 if(google.script.url?.getLocation)google.script.url.getLocation(location=>{
  if(!location?.parameter?.section)return;
  [activeInventoryMenu,activeInventoryTab]=inventoryDestination(location.parameter.section);
  showInventoryMenu(activeInventoryMenu,activeInventoryTab);
+ if(data?.user?.role==='administrator'&&activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
 });
 el('openCountEntry').addEventListener('click',()=>{if(data?.countAccess!==true)return;google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url+'?view=entry';a.target='_top';a.click();}).withFailureHandler(e=>message(e.message||String(e),true)).apiInventoryEntryUrl();});
 bootstrap();

@@ -7,7 +7,7 @@ function invReconciliationPreview_(sessionId) {
   else{
     legacy=invWsVersionHistory_(session,registered);latest=legacy[0];grounded=latest;
   }
-  if(!grounded||!latest)throw new Error('WS Grounded Inventory has not been imported for this session.');
+  if(!grounded||!latest)throw new Error('WS Baseline Inventory has not been imported for this session.');
   const snapshotId=String(latest.SnapshotID),originalSnapshotId=String(grounded.SnapshotID);
   const products=new Map(invSessionProductRows_(session,legacy).map(p=>[String(p.WSItemID),p]));
   const ws=new Map(),originalWs=snapshotId===originalSnapshotId?ws:new Map(),invalid=[],physical={A:new Map(),B:new Map()};
@@ -19,7 +19,7 @@ function invReconciliationPreview_(sessionId) {
     if(versionId===snapshotId)officialRows++;
     if(versionId===originalSnapshotId)originalRows++;
     const isOfficial=versionId===snapshotId, target=isOfficial?ws:originalWs;
-    const problem=(id,reason)=>{if(isOfficial||split)invalid.push({id,reason,source:isOfficial?'Latest':'Grounded'});};
+    const problem=(id,reason)=>{if(isOfficial||split)invalid.push({id,reason,source:isOfficial?'Latest':'Baseline'});};
     const id=String(r.WSItemID),p=products.get(id);
     if(!p){problem(id,'WS product missing from catalog');continue;}
     const fg=String(p.ClassOfMaterial).toLowerCase()==='finished good';

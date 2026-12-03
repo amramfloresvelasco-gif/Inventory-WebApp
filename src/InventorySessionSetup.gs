@@ -68,7 +68,7 @@ function invSplitBalanceLinks_(row,registered){
  if(row.GroundedWSSnapshotID||row.LatestWSSnapshotID){
   const grounded=invSplitRegistered_(registered,row.GroundedWSSnapshotID,sessionId,'WS');
   const latest=invSplitRegistered_(registered,row.LatestWSSnapshotID,sessionId,'WS');
-  if(grounded.SnapshotType==='LATEST')throw Error('A follow-up snapshot cannot be a grounded baseline.');
+  if(grounded.SnapshotType==='LATEST')throw Error('A follow-up snapshot cannot be the WS Baseline Inventory.');
   return {grounded,latest};
  }
  if(!invCatalogPointer_(row)&&!row.OriginalWSSnapshotID)return {grounded:null,latest:null};
@@ -143,7 +143,7 @@ function invSplitPrepare_(admin,input){
   plan=invSplitCatalogPlan_();
  }else{
   if(!catalog&&!active)throw Error('Import Product Index before validating a WS snapshot.');
-  if(mode==='LATEST'&&(!active||!links.grounded))throw Error('An active session with a grounded WS baseline is required.');
+  if(mode==='LATEST'&&(!active||!links.grounded))throw Error('An active session with WS Baseline Inventory is required.');
   const fixed=invSessionProductRows_(row);
   if(!fixed.length)throw Error('No Product Index is available for this session.');
   plan=invFreshConnectedWsPlan_(fixed);
@@ -170,6 +170,7 @@ function apiInventoryAdminImportSessionUpload(input){
  try{
   const admin=invRequireAdmin_(),{mode,ctx,registered,links,plan,review}=invSplitPrepare_(admin,input);
   if(!review||review!==input.review)throw Error('Sources or session setup changed. Validate again.');
+  if(mode==='GROUNDED')invRequireBaselineReplacement_(links.grounded,input.replacementWord);
   const row={...ctx.row},sid=String(row.SessionID||'INV-'+Utilities.getUuid()),id=(mode==='CATALOG'?'PC-':'WS-')+Utilities.getUuid();
   row.SessionID=sid;
   const history=invSheet_('WSSnapshots');
@@ -177,7 +178,7 @@ function apiInventoryAdminImportSessionUpload(input){
    throw Error('Unexpected WS snapshot headers.');
   if(ctx.active)invSplitSessionSheet_();
   const meta={kind:INV_WS_UPLOAD_KIND,pipeline:INV_SPLIT_PIPE,reason:mode==='CATALOG'?'Validated Product Index':
-   mode==='GROUNDED'?'Grounded WS inventory upload':'Latest WS follow-up upload'};
+   mode==='GROUNDED'?'WS Baseline Inventory upload':'Latest WS follow-up upload'};
   const version=Math.max(0,...registered.filter(s=>String(s.SessionID)===sid&&s.SnapshotType!=='CATALOG').map(s=>Number(s.Version)||0))+1;
   if(mode==='CATALOG'){
    Object.assign(meta,invSplitStoreCatalog_(id,plan));row.CatalogSnapshotID=id;
@@ -215,13 +216,13 @@ function invCreatePreparedSession_(input){
  try{
   const admin=invRequireAdmin_(),ctx=invSplitContext_(admin,{draftId:input?.draftId}),draft=ctx.row;
   if(ctx.active||!draft.SessionID||!draft.CatalogSnapshotID||!draft.GroundedWSSnapshotID)
-   throw Error('Import Product Index and WS Grounded Inventory before creating the session.');
+   throw Error('Import Product Index and WS Baseline Inventory before creating the session.');
   const registered=invRows_('WSSnapshots'),{grounded,latest}=invSplitBalanceLinks_(draft,registered);
   const catalog=invSplitCatalogInfo_(draft,registered);
   if(!catalog||!grounded||!latest||grounded.SnapshotID!==latest.SnapshotID)throw Error('The prepared session is incomplete.');
   invVersionedCatalogRows_(invSplitCatalogTarget_(catalog));
   const count=invRows_('WSRows').filter(r=>String(r.SnapshotID)===String(grounded.SnapshotID)).length;
-  if(!count||count!==invWsVersionMeta_(grounded)?.rows)throw Error('The grounded balances did not verify.');
+  if(!count||count!==invWsVersionMeta_(grounded)?.rows)throw Error('The baseline balances did not verify.');
   const s=invSplitSessionSheet_(),now=new Date(),date=Utilities.formatDate(now,Session.getScriptTimeZone(),'yyyy-MM-dd');
   const slot=s.getLastRow()+1;invWsNeedRows_(s,slot);
   const values=[draft.SessionID,date,'OPEN',now,admin.email,'','','','',name,

@@ -194,6 +194,7 @@ function apiInventoryAdminImportConnectedSnapshot(input){
   const p=invFreshConnectedWsPlan_();
   if(p.issues.length||!p.fingerprint||invProductIndexSha256_(JSON.stringify([sessionId,baselineId,p.fingerprint]))!==input.review)
    throw Error('The validated source data changed or has issues. Run Validate shared catalog sources again.');
+  invRequireBaselineReplacement_(baselineId,input.replacementWord);
   const registered=invRows_('WSSnapshots'),versions=invWsVersionHistory_(row,registered);
   if(!baselineId&&registered.some(s=>String(s.SessionID)===sessionId&&!invWsVersionMeta_(s)))
    throw Error('An older unlinked WS snapshot needs administrator review before importing.');

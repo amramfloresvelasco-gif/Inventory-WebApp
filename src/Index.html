@@ -132,11 +132,11 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <button id="setupImportCATALOG" type="button" hidden disabled>Import Initial Product Catalog</button>
 <button id="sessionValidateOfficial" type="button" hidden>Validate Names</button>
 <p id="setupResultCATALOG" role="status"></p><ul id="setupIssuesCATALOG"></ul></section>
-<section><h3>WS Grounded Inventory</h3><p class="muted">Baseline for the original discrepancy. Saving it also updates Latest WS Snapshot.</p><p id="setupStampGROUNDED" role="status"></p>
+<section><h3>WS Baseline Inventory</h3><p class="muted">Baseline for the original discrepancy. Saving it also updates Latest WS Snapshot.</p><p id="setupStampGROUNDED" role="status"></p>
 <button id="setupValidateGROUNDED" type="button" disabled>Validate WS Baseline Inventory</button>
 <button id="setupImportGROUNDED" type="button" hidden disabled>Upload WS Baseline Inventory</button>
 <p id="setupResultGROUNDED" role="status"></p><ul id="setupIssuesGROUNDED"></ul></section>
-<section><h3>Latest WS Snapshot</h3><p class="muted">Follow-up for the remaining difference. It does not replace the grounded baseline.</p><p id="setupStampLATEST" role="status"></p>
+<section><h3>Latest WS Snapshot</h3><p class="muted">Follow-up for the remaining difference. It does not replace the WS Baseline Inventory.</p><p id="setupStampLATEST" role="status"></p>
 <button id="setupValidateLATEST" type="button" disabled>Validate Latest WS Snapshot</button>
 <button id="setupImportLATEST" type="button" hidden disabled>Upload Latest WS Snapshot</button>
 <p id="setupResultLATEST" role="status"></p><ul id="setupIssuesLATEST"></ul></section>
@@ -497,7 +497,7 @@ function changeSession(action,session){
  const active=activeSession(),canStart=data?.sessions?.length===0;
  if(action==='close'?!active:!canStart)return;
  const name=el('inventoryName').value.trim();
- if(action==='create'&&(!name||!sessionSetup?.catalog||!sessionSetup?.grounded||sessionSetup.sessionId)){adminMessage('Enter the name and import Product Index and WS Grounded Inventory first.');return;}
+ if(action==='create'&&(!name||!sessionSetup?.catalog||!sessionSetup?.grounded||sessionSetup.sessionId)){adminMessage('Enter the name and import Product Index and WS Baseline Inventory first.');return;}
  if(action==='close'&&!confirm('Close "'+(active.name||active.id)+'"? New counts and edits will stop until the session is reopened. Existing counts stay saved.'))return;
  if(action==='reopen'&&!confirm('Reopen "'+(session.name||session.id)+'" and resume counts in it?'))return;
  sessionSaving=true;renderAdminSession();
@@ -600,7 +600,7 @@ function loadSessionSetup(id,force=false){
 function renderSessionSetup(){
  const s=sessionSetup,active=!!s?.sessionId,readyCatalog=!!(s?.catalog||s?.legacyCatalog),name=el('inventoryName').value.trim();
  el('createSession').disabled=sessionSaving||setupBusy||setupLoading||!name||!s?.catalog||!s?.grounded||active;
- el('sessionCreateHint').textContent=s?.catalog&&s?.grounded?'Product Index and grounded snapshot are ready.':'Import Product Index and WS Grounded Inventory to enable Create New Session.';
+ el('sessionCreateHint').textContent=s?.catalog&&s?.grounded?'Product Index and WS Baseline Inventory are ready.':'Import Product Index and WS Baseline Inventory to enable Create New Session.';
  el('sessionValidateOfficial').hidden=!readyCatalog;
  el('sessionValidateOfficial').disabled=setupBusy||setupLoading||sessionSaving;
  el('setupValidateCATALOG').hidden=readyCatalog||active;
@@ -623,7 +623,7 @@ function renderRecentInventorySessions(canStart){
  const outer=document.createElement('div');outer.className='product-change-scroll';
  const table=document.createElement('table');table.className='setup-recent-table';
  const head=document.createElement('tr');
- for(const col of ['Session','Product Index','WS Grounded Inventory','Latest WS Snapshot','']){
+ for(const col of ['Session','Product Index','WS Baseline Inventory','Latest WS Snapshot','']){
   const th=document.createElement('th');th.scope='col';th.textContent=col;head.append(th);
  }
  const thead=document.createElement('thead');thead.append(head);table.append(thead);
@@ -673,14 +673,21 @@ function importSessionSetupUpload(mode){
  const review=setupReview[mode],payload=setupRequest(mode);
  if(!review||setupBusy||!sessionSetup||el('setupImport'+mode).disabled)return;
  const confirmText={CATALOG:'Import the validated Product Index for this session setup?',
-  GROUNDED:'Save this as WS Grounded Inventory and Latest WS Snapshot? Previous versions and physical counts will be kept.',
-  LATEST:'Save this as Latest WS Snapshot only? The grounded baseline and physical counts will not change.'};
- if(!confirm(confirmText[mode]))return;
+  GROUNDED:'Save this as WS Baseline Inventory and Latest WS Snapshot? Previous versions and physical counts will be kept.',
+  LATEST:'Save this as Latest WS Snapshot only? The WS Baseline Inventory and physical counts will not change.'};
+ if(mode==='GROUNDED'&&sessionSetup.grounded){
+  const word=prompt('Replacing WS Baseline Inventory also resets Latest WS Snapshot to this upload. Previous versions and physical counts will be kept. Type REPLACE to continue.');
+  if(word===null)return;
+  if(String(word).trim()!=='REPLACE'){
+   setupMessage(mode,'Baseline not replaced. Type REPLACE exactly to confirm.');return;
+  }
+  payload.replacementWord=word.trim();
+ }else if(!confirm(confirmText[mode]))return;
  delete setupReview[mode];setupLock(true);setupMessage(mode,'Saving and verifying…');
  invRun().withSuccessHandler(()=>{
   // Either balance pointer can change on a grounded upload; throw away all earlier reviews.
   for(const m of setupModes)delete setupReview[m];
-  setupLock(false);setupMessage(mode,mode==='GROUNDED'?'Saved as grounded and latest.':mode==='LATEST'?'Latest snapshot saved. Grounded inventory is unchanged.':'Product Index imported.');
+  setupLock(false);setupMessage(mode,mode==='GROUNDED'?'Saved as WS Baseline Inventory and Latest WS Snapshot.':mode==='LATEST'?'Latest snapshot saved. WS Baseline Inventory is unchanged.':'Product Index imported.');
   if(wsSelectedSession&&payload.sessionId===wsSelectedSession)loadWsVersions(wsSelectedSession);
   loadSessionSetup(payload.sessionId,true);
   if(mode!=='CATALOG')clearErpResults('Snapshot changed. Run the comparison again.');
@@ -727,12 +734,12 @@ function runErpComparison(){
   if(stamp!==erpReadVersion||r.sessionId!==sessionId)return;
   const target=el('erpComparisonResults');
   el('loadErpComparison').disabled=false;
-  el('erpComparisonStatus').textContent='Grounded: '+setupTime(r.grounded)+' · Latest: '+setupTime(r.latest)+
+  el('erpComparisonStatus').textContent='Baseline: '+setupTime(r.grounded)+' · Latest: '+setupTime(r.latest)+
    (r.invalid.length?' · '+r.invalid.length+' issues in this preview.':'')+(r.bothTeamsStarted===false?' · Waiting for both teams to start.':'');
   const scroller=document.createElement('div');scroller.className='product-change-scroll';
   const table=document.createElement('table');table.className='product-change-table';
   const header=document.createElement('tr');
-  for(const title of ['WS item','Unit','Physical count','WS Grounded Inventory','Original discrepancy','Latest WS Snapshot','Remaining difference']){
+  for(const title of ['WS item','Unit','Physical count','WS Baseline Inventory','Original discrepancy','Latest WS Snapshot','Remaining difference']){
    const th=document.createElement('th');th.scope='col';th.textContent=title;header.append(th);
   }
   const thead=document.createElement('thead');thead.append(header);table.append(thead);

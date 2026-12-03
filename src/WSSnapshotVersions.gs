@@ -1,3 +1,8 @@
+/** Existing baselines are never replaced on a generic approval alone. */
+function invRequireBaselineReplacement_(previous,word){
+ if(previous&&(typeof word!=='string'||word.trim()!=='REPLACE'))
+  throw Error('Type REPLACE to confirm replacing WS Baseline Inventory.');
+}
 /** Session-scoped WS replacement. Historical rows are immutable; the session pointer is the commit. */
 const INV_WS_UPLOAD_HEADERS=['WSItemID','Warehouse','UOM','Quantity','ItemName','ClassOfMaterial'];
 const INV_WS_UPLOAD_LIMIT=1500000;
@@ -66,7 +71,7 @@ function apiInventoryAdminWSSnapshotHistory(input){
  const pointers=isSplit?invSplitBalanceLinks_(row,registered):null;
  return {sessionId:String(row.SessionID),canUpload:versions.length>0||String(row.Status).trim().toUpperCase()==='OPEN',
   versions:versions.map((v,i)=>({...invWsVersionPublic_(v,isSplit?v.SnapshotID===pointers.latest.SnapshotID:i===0),
-   role:isSplit?v.SnapshotID===pointers.grounded.SnapshotID?(v.SnapshotID===pointers.latest.SnapshotID?'Grounded + Latest':'Grounded'):
+   role:isSplit?v.SnapshotID===pointers.grounded.SnapshotID?(v.SnapshotID===pointers.latest.SnapshotID?'Baseline + Latest':'Baseline'):
    v.SnapshotID===pointers.latest.SnapshotID?'Latest':'History':undefined}))};
 }
 /** Shared legacy report authorization hides uncommitted managed versions, never hides linked prior versions. */
@@ -242,6 +247,7 @@ function apiInventoryAdminConfirmSnapshotUpload(input){
  try{
   const admin=invRequireAdmin_(),p=invWsSnapshotUploadPlan_(input);
   if(p.issues.length||p.fingerprint!==input.fingerprint)throw Error('File, source rules, or official snapshot changed. Preview again.');
+  invRequireBaselineReplacement_(p.baselineId,input.replacementWord);
   if(p.diff.summary.removed>0&&input.acceptRemovals!==true)throw Error('Confirm that the missing balances should be removed from the official version.');
   const snapshots=invSheet_('WSSnapshots'),ws=invSheet_('WSRows'),sessions=invSheet_('InventorySessions');
   const sessionHeader=sessions.getRange(1,1,1,INV_HEADERS.InventorySessions.length).getDisplayValues()[0];

@@ -553,7 +553,7 @@ assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includ
 for(const id of ['setupValidateCATALOG','setupImportCATALOG','setupValidateGROUNDED','setupImportGROUNDED','setupValidateLATEST','setupImportLATEST','sessionValidateOfficial'])
  assert(adminSessionPanel.includes('id="'+id+'"'));
 assert(!html.includes('id="tab-product-index"'));
-assert.match(adminSessionPanel,/<div class="setup-grid">[\s\S]*?<h3>Session<\/h3>[\s\S]*?<h3>Product Index<\/h3>[\s\S]*?<h3>WS Grounded Inventory<\/h3>[\s\S]*?<h3>Latest WS Snapshot<\/h3>/);
+assert.match(adminSessionPanel,/<div class="setup-grid">[\s\S]*?<h3>Session<\/h3>[\s\S]*?<h3>Product Index<\/h3>[\s\S]*?<h3>WS Baseline Inventory<\/h3>[\s\S]*?<h3>Latest WS Snapshot<\/h3>/);
 assert.match(html,/id="view-erp-comparison"[\s\S]*?id="erpComparisonResults"/);
 
 // The CI entry for this suite also runs the server-side session lifecycle checks.
@@ -575,7 +575,7 @@ require('./product-index-name-refresh.test.js');
  const el=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(node){this.children.push(node);},
   replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
  const time='2026-12-03T11:00:00Z';
- let ready=false,catalog=null,grounded=null,latest=null,sessionId='';
+ let ready=false,catalog=null,grounded=null,latest=null,sessionId='',replacementWord=null,promptCount=0;
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
   apiInventoryAdminSessionSetupStatus(){this.success({sessionId,draftId:catalog&&!sessionId?'INV-1':'',catalog,grounded,latest,historical:[]});},
@@ -589,9 +589,9 @@ require('./product-index-name-refresh.test.js');
   },
  };
  const start=script[1].indexOf('let sessionSetup='),end=script[1].indexOf('let wsSelectedSession=',start);
- const ui=new Function('el','document','invRun','confirm','data',
+ const ui=new Function('el','document','invRun','confirm','prompt','data',
   'let wsSelectedSession="",sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload};')(
-  el,{createElement:()=>el('node-'+nodes.size)},()=>run,()=>true,{sessions:[]});
+  el,{createElement:()=>el('node-'+nodes.size)},()=>run,()=>true,()=>{promptCount++;return replacementWord;},{sessions:[]});
  ui.loadSessionSetup('');
  el('inventoryName').value='Test session';el('inventoryName').input();
  assert(el('createSession').disabled);assert(el('setupValidateGROUNDED').disabled);assert(el('setupValidateLATEST').disabled);
@@ -609,4 +609,15 @@ require('./product-index-name-refresh.test.js');
  assert(!el('setupValidateLATEST').disabled);
  ui.validateSessionSetupUpload('LATEST');ui.importSessionSetupUpload('LATEST');
  assert.notEqual(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
+ assert.equal(promptCount,0,'First baseline and latest never require a word');
+ ui.validateSessionSetupUpload('GROUNDED');
+ const beforeReplace=sent.length;
+ ui.importSessionSetupUpload('GROUNDED');
+ assert.equal(sent.length,beforeReplace,'Cancel cannot send the import');
+ replacementWord='no';ui.importSessionSetupUpload('GROUNDED');
+ assert.equal(sent.length,beforeReplace,'Wrong word cannot send the import');
+ assert.match(el('setupResultGROUNDED').textContent,/Type REPLACE exactly/);
+ replacementWord='REPLACE';ui.importSessionSetupUpload('GROUNDED');
+ assert.equal(sent.at(-1)[1].replacementWord,'REPLACE');
+ assert.equal(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
 }

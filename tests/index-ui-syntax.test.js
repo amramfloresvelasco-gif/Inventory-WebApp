@@ -85,7 +85,7 @@ assert(entryScript,'Count-entry script missing');
 const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
-  value:({empty:'COUNT',casesPerPallet:'0',pallets:'1',bottles:'0'})[id]||'',
+  value:({empty:'COUNT',pallets:'1',bottles:'0'})[id]||'',
   checked:false,style:{},dataset:{},events:{},addEventListener(name,fn){this.events[name]=fn;},
   setAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
@@ -110,7 +110,7 @@ const entryRpc={
  apiInventoryEntrySubmit(request){sentRequest=request;}
 };
 new Function('document','Option','google','sessionStorage','globalThis','crypto',entryScript[1])(
- countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){}},
+ countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){},removeItem(){}},
  {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'});
 entryEl('team').value='A';
 entryEl('team').events.change();
@@ -151,11 +151,36 @@ typeProduct('not in catalog');
 assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Editing a selected name clears the old selection');
 typeProduct('clear bottle');
 suggestions.firstElementChild.events.click();
-entryEl('casesPerPallet').value='3';
+assert.strictEqual(entryEl('casesPerPallet').value,'','Quantity starts blank');
+assert.strictEqual(entryEl('multipleFields').hidden,true);
 entryEl('stay').events.click();
+assert.strictEqual(sentRequest,undefined,'Blank count never submits');
+const setQty=(id,value)=>{entryEl(id).value=value;entryEl(id).events.input();};
+setQty('casesPerPallet','10');
+entryEl('multiple').checked=true;entryEl('multiple').events.change();
+assert.strictEqual(entryEl('multipleFields').hidden,false);
+entryEl('casesPerPallet').events.keydown({key:'Enter',preventDefault(){}});
+assert.strictEqual(focusedEntry,'pallets','Enter advances to multiplier without submitting');
+assert.strictEqual(sentRequest,undefined);
+setQty('pallets','5');setQty('partialQty','5');
+assert.match(entryEl('preview').textContent,/Total quantity: 55/);
+entryEl('multiple').checked=false;entryEl('multiple').events.change();
+assert.strictEqual(entryEl('multipleFields').hidden,true);
+assert.strictEqual(entryEl('partialQty').value,'');
+assert.match(entryEl('preview').textContent,/Total quantity: 10/);
+entryEl('multiple').checked=true;entryEl('multiple').events.change();
+setQty('partialQty','-5');entryEl('stay').events.click();
+assert.strictEqual(sentRequest,undefined,'An invalid partial never submits');
+setQty('partialQty','5');entryEl('stay').events.click();
+assert.strictEqual(sentRequest.quantity,10);
+assert.strictEqual(sentRequest.pallets,5);
+assert.strictEqual(sentRequest.partialQuantity,5);
 assert.strictEqual(sentRequest.locationId,'LRA-C1-L1','Submit must use the original stored location ID');
 assert.strictEqual(sentRequest.productId,'P-2','A product without a barcode submits its stable product ID');
 assert.strictEqual(sentRequest.entryMethod,'Manual');
+onSuccess({ok:true,elapsedMs:20});
+assert.strictEqual(entryEl('casesPerPallet').value,'','Saving resets Quantity to blank');
+assert.strictEqual(entryEl('partialQty').value,'','Saving clears partial for the next item');
 console.log('Count-entry location casing and manual name-search guards passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
@@ -172,3 +197,20 @@ adapter.submit({...request,productId:'F1'});assert.strictEqual(savedEntry.entryM
 adapter.submit({...request,entryMethod:undefined});assert.strictEqual(savedEntry.entryMethod,'Barcode','Old pending scanner requests retain their original entry method');
 assert.throws(()=>adapter.submit({...request,entryMethod:'other'}),/Invalid entry method/);
 console.log('Product bootstrap and entry-method compatibility passed');
+
+const splitRequest={...request,quantity:10,pallets:5,partialQuantity:5};
+adapter.submit(splitRequest);
+assert.strictEqual(savedEntry.quantity,55,'Packaging stores one combined count');
+adapter.submit({...splitRequest,productId:'F1',looseBottles:2});
+const planPallets=new Function(fs.readFileSync('src/PalletChildPlanner.gs','utf8')+'\nreturn invPlanPalletChildren_;')();
+const plan=planPallets(savedEntry);
+assert.strictEqual(plan.totalCases,55);
+assert.deepStrictEqual(plan.children.map(row=>[row.quantity,row.kind]),[
+ [10,'full-pallet'],[10,'full-pallet'],[10,'full-pallet'],[10,'full-pallet'],[10,'full-pallet'],[5,'partial-pallet'],[2,'loose-bottles']
+]);
+adapter.submit({...request,productId:'F1',quantity:0,looseBottles:2});
+assert.strictEqual(planPallets(savedEntry).childCount,1,'Finished goods can still be entered as loose bottles only');
+adapter.submit(request);
+assert.strictEqual(savedEntry.quantity,3,'Older pending requests still default to zero partial');
+for(const partialQuantity of [-1,1.5,'5',Number.MAX_SAFE_INTEGER])assert.throws(()=>adapter.submit({...splitRequest,partialQuantity}),/Invalid quantity/);
+console.log('Blank quantity and partial-pallet submission scenarios passed');

@@ -21,9 +21,12 @@ function apiInventoryEntrySubmit(request){
  const products=invReference_().products.filter(x=>String(x.WSItemID)===request.productId);
  if(products.length!==1)throw Error('Invalid product');
  const p=products[0],q=request.quantity,n=request.pallets,b=request.looseBottles;
- if(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||!Number.isSafeInteger(q*n+b)||q*n+b<=0)throw Error('Invalid quantity');
- if(String(p.ClassOfMaterial).trim().toLowerCase()==='finished good')result=invSavePalletFamilyPrivate_({...base,productId:request.productId,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:0,looseBottles:b});
- else {if(b!==0)throw Error('Loose bottles require finished goods');result=apiInventorySaveCount({...base,productId:request.productId,uom:String(p.DefaultUOM).trim(),quantity:q*n});}
+ const partial=request.partialQuantity===undefined?0:request.partialQuantity;
+ if(![q,n,b,partial].every(Number.isSafeInteger)||q<0||n<1||n>100||partial<0||b<0||(partial>0&&q===0))throw Error('Invalid quantity');
+ const total=q*n+partial;
+ if(!Number.isSafeInteger(total+b)||total+b<=0)throw Error('Invalid quantity');
+ if(String(p.ClassOfMaterial).trim().toLowerCase()==='finished good')result=invSavePalletFamilyPrivate_({...base,productId:request.productId,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:partial,looseBottles:b});
+ else {if(b!==0)throw Error('Loose bottles require finished goods');result=apiInventorySaveCount({...base,productId:request.productId,uom:String(p.DefaultUOM).trim(),quantity:total});}
  }
  if(!result||result.ok!==true)throw Error('Submission not acknowledged');
  return {ok:true,duplicate:!!result.duplicate,elapsedMs:Date.now()-started};

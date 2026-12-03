@@ -24,7 +24,7 @@ function invReconciliationPreview_(sessionId) {
     }
     add(ws,id,effective);
   }
-  for(const r of invRows_('CountEntries')) {
+  for(const r of invCorrectionSnapshot_(sessionId)) {
     if(String(r.SessionID)!==sessionId||String(r.Status).toUpperCase()!=='ACTIVE')continue;
     const team=String(r.Team).toUpperCase();
     if(!physical[team]){invalid.push({id:String(r.WSItemID),reason:'Unknown team'});continue;}

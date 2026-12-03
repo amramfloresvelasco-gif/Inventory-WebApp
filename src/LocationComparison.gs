@@ -17,7 +17,7 @@ function invLocationDifferences_(a,b,emptyA,emptyB,countA,countB) {
 /** Location comparison is session-scoped and read-only. Never infer EMPTY from missing entries. */
 function invLocationComparison_(sessionId) {
   invSession_(sessionId);
-  return invBuildLocationComparison_(sessionId,invRows_('Locations'),invRows_('ProductIndex'),invRows_('CountEntries'));
+  return invBuildLocationComparison_(sessionId,invRows_('Locations'),invRows_('ProductIndex'),invCorrectionSnapshot_(sessionId));
 }
 /** Pure builder for fixture tests; endpoint always validates session and reads live sheets. */
 function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRows) {

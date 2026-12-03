@@ -39,6 +39,7 @@ const code=fs.readFileSync(path.join(__dirname,'../src/Code.gs'),'utf8');
 vm.runInContext(code,context,{filename:'Code.gs'});
 // Code.gs declares real database helpers; replace them AFTER loading the source.
 Object.assign(context,mocks);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../src/InventoryEntryApi.gs'),'utf8'),context);
 const save=request=>vm.runInContext('apiInventorySaveCount',context)(request);
 const markEmpty=request=>vm.runInContext('apiInventoryMarkEmpty',context)(request);
 const remove=request=>vm.runInContext('apiInventoryDeleteEntry',context)(request);
@@ -158,3 +159,6 @@ reject('production duplicate session',()=>realSession('S-OPEN'));
 authSessions.pop();
 check('production authorization restored',()=>{assert.equal(realUser().role,'counter');assert.equal(realSelection({team:'A'}),'A');assert.equal(realSession('S-OPEN').Status,'OPEN');});
 console.log('Stage 36: production identity/count-selection/session helper checks passed');
+
+// Exercise the audited line workflow in both existing CI entry points.
+require('./count-line-corrections.test.js');

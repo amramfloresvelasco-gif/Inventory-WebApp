@@ -42,7 +42,9 @@ function invSavePalletFamilyPrivate_(request) {
     const journalDecision=invPalletJournalDecision_(intent,invPalletJournalRows_());
     if(journalDecision.action==='BLOCK')
       throw new Error('Pallet journal '+journalDecision.reason+'; administrator review required.');
-    const state=invClassifyPalletFamily_(family,existing,scope);
+    const original=existing.some(r=>String(r.ParentEntryID)===family.parentSubmissionId&&String(r.Status).toUpperCase()==='VOIDED')?
+      invOriginalPalletRows_(existing,invRows_('CountEntryAudit'),sessionId):existing;
+    const state=invClassifyPalletFamily_(family,original,scope);
     if(journalDecision.action==='WRITE_INTENT'&&state.state!=='EMPTY')
       throw new Error('Orphan pallet children without original intent; administrator review required.');
     if(state.state==='COMPLETE') {
@@ -50,7 +52,7 @@ function invSavePalletFamilyPrivate_(request) {
       // intent must still exist and match before acknowledging a retry.
       if(journalDecision.action!=='INSPECT_CHILDREN')
         throw new Error('Pallet journal missing original intent; administrator review required.');
-      const verifiedJournal=invPalletJournalStatus_(intent,existing,scope);
+      const verifiedJournal=invPalletJournalStatus_(intent,original,scope);
       if(verifiedJournal.status!=='COMPLETE')
         throw new Error('Pallet journal retry verification failed: '+verifiedJournal.status);
       return {ok:true,duplicate:true,parentSubmissionId:family.parentSubmissionId,

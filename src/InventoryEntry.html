@@ -23,6 +23,8 @@ small{color:#4a5870}a{color:#1755a5}
 #teamSquare{background:var(--team-color)}#navMyEntriesTop[hidden],#invPerfTop[hidden],#entryForm[hidden],#entryTopTabs button[hidden]{display:none}
 #entryTopTabs{margin-top:0;flex-wrap:wrap;align-items:center}#entryTopTabs button{padding-inline:clamp(8px,2vw,24px)}
 @media(max-width:600px){.count-workspace{--team-rail-size:9px}}
+
+.entry-action{padding:6px 9px;margin:2px;font-size:.9em;white-space:nowrap}.entry-action.danger,#entryCorrectionConfirm[data-danger="true"]{background:#a32f37}.entry-archived{background:#f1f3f6;color:#465368}.entry-history-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.entry-history-controls label{margin:0}.entry-dialog{box-sizing:border-box;width:min(520px,calc(100% - 24px));max-height:85vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:16px;color:#1a2940}.entry-dialog::backdrop{background:#14203999}.entry-dialog-status{white-space:pre-wrap}.entry-dialog label{margin-top:12px}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
 <header class="count-header"><h1>BMD Inventory — Count Entry</h1><span class="count-build" id="invBuild" title="GitHub commit deployed">Version: checking…</span></header>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
@@ -73,12 +75,12 @@ small{color:#4a5870}a{color:#1755a5}
  <h2>My Entries</h2>
  <p id="myEntriesSession"></p>
  <section>
-  <button id="myEntriesRefresh" type="button">Refresh</button>
+  <div class="entry-history-controls"><button id="myEntriesRefresh" type="button">Refresh</button><label class="manual-toggle"><input id="myEntriesIncludeVoided" type="checkbox"> Show voided lines</label></div>
   <p id="myEntriesStatus" role="status"></p>
   <div class="entries-scroll" role="region" aria-label="My inventory entries" tabindex="0">
    <table class="entries-table" aria-label="My inventory entries"><thead><tr>
-    <th scope="col">Location</th><th scope="col">Item</th><th scope="col">Class of material</th>
-    <th scope="col">Cases</th><th scope="col">Loose bottles</th><th scope="col">Other quantity</th><th scope="col">Notes</th>
+    <th scope="col">Location</th><th scope="col">Item</th><th scope="col">Class of material</th><th scope="col">Line type</th>
+    <th scope="col">Cases</th><th scope="col">Loose bottles</th><th scope="col">Other quantity</th><th scope="col">Notes</th><th scope="col">Actions</th>
    </tr></thead><tbody id="myEntriesRows"></tbody></table>
   </div>
   <p><button id="myEntriesMore" type="button" hidden>Load more</button></p>
@@ -90,6 +92,17 @@ small{color:#4a5870}a{color:#1755a5}
 <p>RPC durations include the network and Apps Script. Server time is listed separately when available.</p>
 <textarea id="invPerfLog" readonly aria-label="Performance events"></textarea>
 <div class="inv-perf-actions"><button id="invPerfCopy" type="button">Copy Results</button><button id="invPerfClear" type="button">Clear</button><button id="invPerfClose" type="button">Close</button></div></section>
+<dialog id="entryCorrection" class="entry-dialog" aria-labelledby="entryCorrectionTitle">
+<h2 id="entryCorrectionTitle"></h2><p id="entryCorrectionTarget"></p>
+<div id="entryCorrectionQtyField"><label for="entryCorrectionQty">New quantity</label><input id="entryCorrectionQty" type="number" min="1" step="1"></div>
+<label for="entryCorrectionReason">Reason for correction</label><textarea id="entryCorrectionReason" rows="2" maxlength="200" required></textarea>
+<p id="entryCorrectionPreview"></p><p id="entryCorrectionStatus" class="entry-dialog-status" role="status"></p>
+<div class="review-buttons"><button type="button" id="entryCorrectionCancel">Cancel</button><button type="button" id="entryCorrectionConfirm">Confirm</button></div>
+</dialog>
+<dialog id="entryLineHistory" class="entry-dialog" aria-labelledby="entryLineHistoryTitle">
+<h2 id="entryLineHistoryTitle">Line history</h2><p id="entryLineHistoryStatus" role="status"></p><ol id="entryLineHistoryEvents"></ol>
+<button type="button" id="entryLineHistoryClose">Close</button>
+</dialog>
 <dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p class="review-buttons"><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewAccept" type="button">Confirm &amp; Submit</button></p></dialog><script>
 
 const invPerfEvents=[];
@@ -189,6 +202,7 @@ document.getElementById('multiple').addEventListener('change',()=>{if(!el('multi
 let locations=[],locationIndex=new Map(),resolvedLocation=null;
 const el=id=>document.getElementById(id);
 let entriesVersion=0,entriesNextOffset=null;
+const entriesShownBatches=new Set();
 function showEntryHistory(expand){
  const panel=el('myEntriesView'),tab=el('navMyEntriesTop');
  if(expand&&(busy||pending)){el('saveStatus').textContent='Resolve the pending submission before opening My Entries.';return;}
@@ -214,7 +228,7 @@ function loadMyEntries(offset){
  const sessionId=el('session').value,body=el('myEntriesRows'),status=el('myEntriesStatus'),more=el('myEntriesMore');
  const refresh=el('myEntriesRefresh'),version=++entriesVersion;
  el('myEntriesSession').textContent=sessionId?'Session: '+el('sessionLabel').textContent:'No active inventory session.';
- if(offset===0){body.replaceChildren();entriesNextOffset=null;more.hidden=true;}
+ if(offset===0){entriesShownBatches.clear();body.replaceChildren();entriesNextOffset=null;more.hidden=true;}
  if(!sessionId){status.textContent='Open an inventory session before viewing entries.';refresh.disabled=false;return;}
  status.textContent='Loading your entries…';refresh.disabled=more.disabled=true;
  invRun().withSuccessHandler(result=>{
@@ -223,27 +237,120 @@ function loadMyEntries(offset){
   if(!result||!Array.isArray(result.rows)){status.textContent='Could not read your entries. Try Refresh.';return;}
   for(const entry of result.rows){
    const tr=document.createElement('tr');
-   const values=[entry.location,entry.item,entry.materialClass,entry.cases??'—',entry.bottles??'—',
+   const values=[entry.location,entry.item,entry.materialClass,entry.kind||'',entry.cases??'—',entry.bottles??'—',
     entry.other==null?'—':entry.other+' '+entry.otherUnit,entry.notes];
    values.forEach((value,i)=>{
     const td=document.createElement('td');td.textContent=String(value??'');
     if(i===1&&entry.needsReview){const flag=document.createElement('span');flag.className='entries-review';flag.textContent='Needs administrator review';td.append(flag);}
     tr.append(td);
    });
-   body.append(tr);
+   if(entry.status==='VOIDED')tr.className='entry-archived';
+   const actions=document.createElement('td');
+   if(entry.status==='VOIDED'){const badge=document.createElement('span');badge.textContent='Voided ';actions.append(badge);}
+   if(entry.entryId&&!entry.needsReview){
+    if(entry.canEdit)entryAction(actions,'Edit qty',()=>openEntryCorrection(entry,'EDIT_QTY'));
+    if(entry.canVoid)entryAction(actions,'Delete line',()=>openEntryCorrection(entry,'VOID_LINE'),true);
+    if(entry.canVoid&&entry.batchSize>1&&!entriesShownBatches.has(entry.parentId)){
+     entriesShownBatches.add(entry.parentId);
+     entryAction(actions,'Void submission',()=>openEntryCorrection(entry,'VOID_SUBMISSION'),true);
+    }
+    entryAction(actions,'View history',()=>openEntryLineHistory(entry));
+   }
+   tr.append(actions);body.append(tr);
   }
   entriesNextOffset=Number.isSafeInteger(result.nextOffset)?result.nextOffset:null;
   more.hidden=entriesNextOffset===null;
-  status.textContent=body.children.length?body.children.length+' of your submissions shown.':'You haven’t submitted any entries in this session.';
+  status.textContent=body.children.length?body.children.length+' of your count lines shown.':'You haven’t submitted any entries in this session.';
  }).withFailureHandler(error=>{
   if(version!==entriesVersion)return;
   refresh.disabled=more.disabled=false;status.textContent=error?.message||'Could not read your entries. Try Refresh.';
- }).apiInventoryEntryMyEntries({sessionId,offset});
+ }).apiInventoryEntryMyEntries({sessionId,offset,includeVoided:el('myEntriesIncludeVoided').checked});
 }
 el('navCounts').addEventListener('click',()=>{showEntryHistory(false);window.scrollTo(0,0);});
 for(const id of ['navMyEntries','navMyEntriesTop'])el(id).addEventListener('click',()=>showEntryHistory(true));
 el('myEntriesRefresh').addEventListener('click',()=>loadMyEntries(0));
 el('myEntriesMore').addEventListener('click',()=>{if(entriesNextOffset!==null)loadMyEntries(entriesNextOffset);});
+el('myEntriesIncludeVoided').addEventListener('change',()=>loadMyEntries(0));
+function entryAction(container,label,fn,danger){
+ const b=document.createElement('button');b.type='button';b.className='entry-action'+(danger?' danger':'');
+ b.textContent=label;b.addEventListener('click',fn);container.append(b);
+}
+let correction=null,correctionBusy=false;
+const qtyPreview=()=>{if(correction?.action==='EDIT_QTY')el('entryCorrectionPreview').textContent=
+ 'Quantity: '+correction.entry.quantity+' → '+(el('entryCorrectionQty').value||'—')+' '+correction.entry.otherUnit;};
+function openEntryCorrection(entry,action){
+ const edit=action==='EDIT_QTY',family=action==='VOID_SUBMISSION';
+ correction={entry,action,request:null};
+ el('entryCorrectionTitle').textContent=edit?'Edit quantity':family?'Void entire submission':'Delete count line';
+ el('entryCorrectionTarget').textContent=entry.location+' · '+entry.item+(family?'':' · '+entry.kind);
+ el('entryCorrectionQtyField').hidden=!edit;
+ el('entryCorrectionQty').value=edit?String(entry.quantity):'';
+ el('entryCorrectionReason').value='';
+ el('entryCorrectionStatus').textContent='';el('entryCorrectionCancel').textContent='Cancel';
+ el('entryCorrectionPreview').textContent=family?'Void all '+entry.batchSize+' active lines in this submission. All original lines will stay in the audit trail.':
+  edit?'':'Void this line only. It will no longer count toward inventory.';
+ qtyPreview();
+ for(const id of ['entryCorrectionQty','entryCorrectionReason','entryCorrectionConfirm','entryCorrectionCancel'])el(id).disabled=false;
+ el('entryCorrectionConfirm').dataset.danger=String(!edit);
+ el('entryCorrectionConfirm').textContent=edit?'Confirm quantity':'Confirm void';
+ el('entryCorrection').showModal();
+ (edit?el('entryCorrectionQty'):el('entryCorrectionReason')).focus();
+}
+function sendEntryCorrection(){
+ if(!correction||correctionBusy)return;
+ const {entry,action}=correction,edit=action==='EDIT_QTY',family=action==='VOID_SUBMISSION';
+ const status=el('entryCorrectionStatus'),confirm=el('entryCorrectionConfirm'),cancel=el('entryCorrectionCancel');
+ if(!correction.request){
+  const reason=el('entryCorrectionReason').value.trim(),quantity=Number(el('entryCorrectionQty').value);
+  if(!reason||reason.length>200){status.textContent='Enter a reason (1–200 characters).';return;}
+  if(edit&&(!Number.isSafeInteger(quantity)||quantity<1||quantity===entry.quantity)){status.textContent='Enter a different positive whole quantity, or use Delete.';return;}
+  if(!globalThis.crypto?.randomUUID){status.textContent='Secure correction ID unavailable.';return;}
+  correction.request={sessionId:el('session').value,operationId:crypto.randomUUID(),action,
+   target:family?entry.parentId:entry.entryId, revision:entry.revision,reason,
+   expectedCount:family?entry.batchSize:0, revisionKey:family?entry.revisionKey:'',quantity:edit?quantity:null};
+ }
+ correctionBusy=true;confirm.disabled=cancel.disabled=true;
+ el('entryCorrectionQty').disabled=el('entryCorrectionReason').disabled=true;
+ status.textContent='Saving…';
+ const failed=e=>{
+  correctionBusy=false;confirm.disabled=cancel.disabled=false;
+  const msg=e?.message||'Correction could not be confirmed.';
+  status.textContent=msg;
+  const reload=/refresh|newer correction|not editable/i.test(msg);
+  if(reload){confirm.disabled=true;cancel.textContent='Close and refresh';}
+  else confirm.textContent='Retry same correction';
+ };
+ invRun().withSuccessHandler(result=>{
+  if(result?.ok!==true){failed();return;}
+  correctionBusy=false;correction=null;el('entryCorrection').close();loadMyEntries(0);
+ }).withFailureHandler(failed).apiInventoryEntryCorrectLine(correction.request);
+}
+function closeEntryCorrection(){
+ if(correctionBusy)return;
+ const refresh=!!correction?.request;
+ correction=null;el('entryCorrection').close();if(refresh)loadMyEntries(0);
+}
+el('entryCorrectionCancel').addEventListener('click',closeEntryCorrection);
+el('entryCorrection').addEventListener('cancel',e=>{e.preventDefault();closeEntryCorrection();});
+el('entryCorrectionQty').addEventListener('input',qtyPreview);
+el('entryCorrectionConfirm').addEventListener('click',sendEntryCorrection);
+el('entryLineHistoryClose').addEventListener('click',()=>el('entryLineHistory').close());
+let entryHistoryVersion=0;
+function openEntryLineHistory(entry){
+ const version=++entryHistoryVersion,dialog=el('entryLineHistory'),list=el('entryLineHistoryEvents'),status=el('entryLineHistoryStatus');
+ list.replaceChildren();status.textContent='Loading history…';dialog.showModal();
+ const current=()=>version===entryHistoryVersion&&dialog.open;
+ const date=t=>t?new Date(t).toLocaleString():'Date unavailable';
+ const add=text=>{const li=document.createElement('li');li.textContent=text;list.append(li);};
+ invRun().withSuccessHandler(r=>{
+  if(!current())return;
+  status.textContent=entry.location+' · '+entry.item;
+  add(date(r.createdAt)+' · '+r.by+' · Original: '+r.originalQuantity+' '+r.unit);
+  for(const h of r.history)add(date(h.at)+' · '+h.by+' · '+(h.status==='VOIDED'?'Voided':h.oldQuantity+' → '+h.newQuantity+' '+r.unit)+' · '+h.reason);
+ }).withFailureHandler(e=>{if(current())status.textContent=e?.message||'Could not load history.';})
+  .apiInventoryEntryLineHistory({sessionId:el('session').value,entryId:entry.entryId});
+}
+
 const conditionIds=['locationEmpty','locationNoCount'];
 function locationCondition(){
  return el('locationEmpty').checked?'EMPTY':el('locationNoCount').checked?'NO_COUNT':'COUNT';

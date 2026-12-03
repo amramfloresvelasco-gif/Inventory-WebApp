@@ -65,7 +65,7 @@ function invInventoryFinishedGoodFilters_(products,releases,subtypes,brands){
 }
 
 
-/** One row per submission, scoped to the authenticated user even for administrators. */
+/** One row per count line, scoped to the authenticated user even for administrators. */
 function apiInventoryEntryMyEntries(input){
  const user=invRequireAdmin_();
  const sessionId=String(input&&input.sessionId||'').trim();
@@ -76,15 +76,20 @@ function apiInventoryEntryMyEntries(input){
  if(!email)throw Error('Authenticated identity required.');
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(1000))throw Error('Inventory is saving. Try refreshing My Entries in a moment.');
- let rows,journal=[];
+ let rows,audits,journal=[];
  try{
   rows=invRows_('CountEntries');
+  audits=invRows_('CountEntryAudit');
   if(rows.some(r=>String(r.SessionID)===sessionId&&String(r.EnteredBy).trim().toLowerCase()===email&&
-   String(r.Status).toUpperCase()==='ACTIVE'&&r.ParentEntryID))journal=invPalletJournalRows_();
+   r.ParentEntryID))journal=invPalletJournalRows_();
  }finally{lock.releaseLock();}
  const catalogue=invReference_().products;
- const own=invBuildMyEntries_(rows,journal,catalogue,sessionId,email);
+ const view=invEntryLines_(rows,audits,journal,catalogue,sessionId,email,input?.includeVoided===true);
+ const own=view.rows;
  const page=own.slice(offset,offset+50);
+ const byParent=new Map();
+ for(const row of own)if(row.parentId&&row.status==='ACTIVE'){if(!byParent.has(row.parentId))byParent.set(row.parentId,[]);byParent.get(row.parentId).push(view.state.lines.get(row.entryId).row);}
+ for(const row of page)if(row.parentId&&row.canVoid)row.revisionKey=invBatchRevisionKey_(byParent.get(row.parentId)||[],view.state);
  return {rows:page,nextOffset:offset+page.length<own.length?offset+page.length:null};
 }
 function invBuildMyEntries_(rows,journal,products,sessionId,email){
@@ -138,9 +143,201 @@ function invBuildMyEntries_(rows,journal,products,sessionId,email){
    }
   }
   const stamp=new Date(first.EnteredAt).getTime();
-  result.push({location:String(first.LocationID),item:declaration||String(product?.ItemName||productId),
+  result.push({key:parent?'P:'+parent:'E:'+String(first.EntryID),location:String(first.LocationID),item:declaration||String(product?.ItemName||productId),
    materialClass:declaration?'Location status':String(product?.ClassOfMaterial||(parent?'Finished Good':'')),cases,bottles,other,otherUnit,
    notes:String(first.Notes||''),needsReview,stamp:Number.isFinite(stamp)?stamp:0});
  }
  return result.sort((a,b)=>b.stamp-a.stamp||a.location.localeCompare(b.location)||a.item.localeCompare(b.item));
+}
+
+/** Count corrections are immutable audit revisions. The original count quantity is never rewritten. */
+function invCorrectionState_(rows,audits,sessionId){
+ const lines=new Map(),operations=new Map(),events=new Map();
+ for(const row of rows){
+  if(String(row.SessionID)!==sessionId)continue;
+  const id=String(row.EntryID);
+  if(lines.has(id))throw Error('Duplicate count line; administrator review required.');
+  lines.set(id,{row,quantity:Number(row.Quantity),status:String(row.Status).toUpperCase(),revision:0,history:[]});
+ }
+ for(const audit of audits){
+  const action=String(audit.Action);
+  if(String(audit.SessionID)!==sessionId||!['EDIT_QTY','VOID_LINE','VOID_SUBMISSION'].includes(action))continue;
+  let old,next;
+  try{old=JSON.parse(String(audit.OldValue));next=JSON.parse(String(audit.NewValue));}catch(_){throw Error('Invalid correction record; administrator review required.');}
+  const event={audit,old,next,action,id:String(audit.EntryID)};
+  if(!next||!old||!next.op||!Number.isSafeInteger(next.size)||next.size<1||next.size>102)throw Error('Invalid correction batch.');
+  if(!operations.has(next.op))operations.set(next.op,[]);
+  operations.get(next.op).push(event);
+ }
+ const used=new Set();
+ for(const group of operations.values()){
+  const first=group[0],{next,action,audit}=first;
+  if(group.length!==next.size||new Set(group.map(x=>x.id)).size!==group.length||
+     group.some(x=>x.action!==action||x.audit.ChangedBy!==audit.ChangedBy||x.audit.Reason!==audit.Reason||x.next.target!==next.target||x.next.size!==next.size))
+   throw Error('Incomplete or conflicting correction batch; administrator review required.');
+  const parent=action==='VOID_SUBMISSION';
+  if((!parent&&(group.length!==1||first.id!==next.target))||
+    (parent&&group.some(x=>String(lines.get(x.id)?.row.ParentEntryID)!==next.target)))throw Error('Incorrect correction target.');
+  for(const event of group){
+   const id=String(event.audit.AuditID);
+   if(!id||used.has(id)||!lines.has(event.id))throw Error('Duplicate or orphan correction.');
+   used.add(id);
+   if(!events.has(event.id))events.set(event.id,[]);
+   events.get(event.id).push(event);
+  }
+ }
+ for(const [id,line] of lines){
+  const history=(events.get(id)||[]).sort((a,b)=>a.next.revision-b.next.revision);
+  let status=history.length?'ACTIVE':line.status,quantity=line.quantity,revision=0;
+  for(const {audit,old,next,action} of history){
+   const edit=action==='EDIT_QTY';
+   if(old.revision!==revision||next.revision!==revision+1||old.quantity!==quantity||
+      old.status!=='ACTIVE'||status!=='ACTIVE'||next.status!==(edit?'ACTIVE':'VOIDED')||
+      !Number.isSafeInteger(next.quantity)||next.quantity<0||
+      (edit?next.quantity<1||next.quantity===quantity:next.quantity!==quantity)||
+      String(audit.ChangedBy).trim().toLowerCase()!==String(line.row.EnteredBy).trim().toLowerCase())
+    throw Error('Invalid correction history; administrator review required.');
+   quantity=next.quantity;status=next.status;revision=next.revision;
+   line.history.push({revision,action,oldQuantity:old.quantity,newQuantity:edit?quantity:null,
+    status,reason:String(audit.Reason).replace(/^Reason: /,''),by:String(audit.ChangedBy),at:invEntryStamp_(audit.ChangedAt)});
+  }
+  if((line.status==='VOIDED'&&(!history.length||status==='ACTIVE'))||(history.length&&!['ACTIVE','VOIDED'].includes(line.status)))
+   throw Error('Count status does not match its correction history.');
+  Object.assign(line,{quantity,status,revision});
+ }
+ return {lines,operations};
+}
+function invEntryStamp_(v){const n=new Date(v).getTime();return Number.isFinite(n)?n:0;}
+function invCorrectionSnapshot_(sessionId){
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(3000))throw Error('Inventory is saving. Try again shortly.');
+ try{return invEffectiveCountRows_(invRows_('CountEntries'),invRows_('CountEntryAudit'),sessionId);}
+ finally{lock.releaseLock();}
+}
+function invEffectiveCountRows_(rows,audits,sessionId){
+ const {lines}=invCorrectionState_(rows,audits,sessionId);
+ return [...lines.values()].map(x=>({...x.row,Quantity:x.quantity,Status:x.status}));
+}
+function invOriginalPalletRows_(rows,audits,sessionId){
+ if(!rows.some(r=>String(r.SessionID)===sessionId&&String(r.Status).toUpperCase()==='VOIDED'))return rows;
+ const {lines}=invCorrectionState_(rows,audits,sessionId);
+ return rows.map(r=>String(r.SessionID)===sessionId&&String(r.Status).toUpperCase()==='VOIDED'&&
+  lines.get(String(r.EntryID))?.revision?{...r,Status:'ACTIVE'}:r);
+}
+function invEntryLines_(raw,audits,journal,products,sessionId,email,includeVoided){
+ const state=invCorrectionState_(raw,audits,sessionId);
+ const originals=invOriginalPalletRows_(raw,audits,sessionId);
+ const check=invBuildMyEntries_(originals,journal,products,sessionId,email);
+ const byBatch=new Map(check.map(x=>[x.key,x]));
+ const byChild=new Map();
+ for(const j of journal){
+  if(String(j.SessionID)!==sessionId||String(j.CreatedBy).trim().toLowerCase()!==email)continue;
+  try{const i=JSON.parse(String(j.IntentJSON));i.children.forEach((c,index)=>byChild.set(c.entryId,{kind:c.kind,index}));}catch(_){}
+ }
+ const batches=new Map(),result=[];
+ for(const line of state.lines.values()){
+  if(String(line.row.EnteredBy).trim().toLowerCase()!==email)continue;
+  const parent=String(line.row.ParentEntryID||'');
+  if(parent&&line.status==='ACTIVE'){
+   if(!batches.has(parent))batches.set(parent,[]);
+   batches.get(parent).push({entryId:String(line.row.EntryID),revision:line.revision});
+  }
+ }
+ for(const [entryId,line] of state.lines){
+  const r=line.row,parentId=String(r.ParentEntryID||'');
+  if(String(r.EnteredBy).trim().toLowerCase()!==email||
+     (line.status!=='ACTIVE'&&!(includeVoided&&line.status==='VOIDED'&&line.revision)))continue;
+  const batch=byBatch.get(parentId?'P:'+parentId:'E:'+entryId);
+  const child=byChild.get(entryId),decl=['EMPTY','NO_COUNT'].includes(String(r.EntryMethod).toUpperCase());
+  const needsReview=!batch||batch.needsReview;
+  const kind=decl?'Location status':({'full-pallet':'Full pallet','partial-pallet':'Partial pallet','loose-bottles':'Loose bottles'})[child?.kind]||'Count';
+  const qty=needsReview?null:line.quantity,unit=String(r.UOM||'');
+  result.push({entryId,parentId,revision:line.revision,status:line.status,kind,childIndex:child?.index??0,
+   stamp:invEntryStamp_(r.EnteredAt),location:String(r.LocationID), item:batch?.item||String(r.WSItemID||r.EntryMethod),
+   materialClass:batch?.materialClass||'',cases:unit==='Case'?qty:null,bottles:unit==='Bottle'?qty:null,
+   other:!decl&&!['Case','Bottle'].includes(unit)?qty:null,otherUnit:unit,quantity:qty,
+   notes:String(r.Notes||''),needsReview,canEdit:!decl&&!needsReview&&line.status==='ACTIVE',
+   canVoid:!needsReview&&line.status==='ACTIVE',batchSize:parentId?(batches.get(parentId)||[]).length:0});
+ }
+ return {state,rows:result.sort((a,b)=>b.stamp-a.stamp||(a.parentId||a.entryId).localeCompare(b.parentId||b.entryId)||a.childIndex-b.childIndex)};
+}
+function apiInventoryEntryLineHistory(input){
+ const user=invRequireAdmin_(),sessionId=String(input?.sessionId||'').trim(),id=String(input?.entryId||'').trim();
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(3000))throw Error('Inventory is saving. Try again shortly.');
+ try{
+  invSession_(sessionId);
+  const line=invCorrectionState_(invRows_('CountEntries'),invRows_('CountEntryAudit'),sessionId).lines.get(id);
+  if(!line||String(line.row.EnteredBy).trim().toLowerCase()!==user.email)throw Error('Count line not found.');
+  return {originalQuantity:Number(line.row.Quantity),createdAt:invEntryStamp_(line.row.EnteredAt),by:String(line.row.EnteredBy),
+   unit:String(line.row.UOM),history:line.history};
+ }finally{lock.releaseLock();}
+}
+function apiInventoryEntryCorrectLine(input){
+ const user=invRequireAdmin_(),sessionId=String(input?.sessionId||'').trim(),target=String(input?.target||'').trim(),
+  action=String(input?.action||''),op=String(input?.operationId||''),reason=String(input?.reason||'').trim();
+ if(!sessionId||!target||!['EDIT_QTY','VOID_LINE','VOID_SUBMISSION'].includes(action)||
+    !/^[a-zA-Z0-9_-]{12,80}$/.test(op)||!reason||reason.length>200)throw Error('A correction reason is required (1–200 characters).');
+ if(action==='EDIT_QTY'&&(!Number.isSafeInteger(input.quantity)||input.quantity<1))throw Error('Enter a positive whole quantity, or use Delete.');
+ if(action!=='VOID_SUBMISSION'&&(!Number.isSafeInteger(input.revision)||input.revision<0))throw Error('Invalid line revision.');
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(15000))throw Error('Inventory busy. Retry the same correction.');
+ try{
+  invSession_(sessionId);
+  const raw=invRows_('CountEntries'),audits=invRows_('CountEntryAudit');
+  const state=invCorrectionState_(raw,audits,sessionId);
+  if(audits.some(a=>String(a.SessionID)!==sessionId&&String(a.AuditID).startsWith('COR-'+op+':')))
+    throw Error('Correction ID already used.');
+  const own=r=>String(r.EnteredBy).trim().toLowerCase()===user.email;
+  const scope=raw.filter(r=>String(r.SessionID)===sessionId&&
+   String(action==='VOID_SUBMISSION'?r.ParentEntryID:r.EntryID)===target);
+  if(!scope.length||scope.some(r=>!own(r)))throw Error('Count line or submission not found.');
+  const prior=state.operations.get(op);
+  if(prior){
+   if(prior.some(x=>x.action!==action||x.next.target!==target||x.audit.ChangedBy!==user.email||x.audit.Reason!=='Reason: '+reason||
+      (action!=='VOID_SUBMISSION'&&x.old.revision!==input.revision)||(action==='EDIT_QTY'&&x.next.quantity!==input.quantity))||
+      (action==='VOID_SUBMISSION'&&(prior.length!==input.expectedCount||prior[0].next.revisionKey!==input.revisionKey)))throw Error('Correction ID already used.');
+   invProjectVoidedLines_(raw,prior.map(x=>x.id),state);
+   return {ok:true,duplicate:true};
+  }
+  const live=scope.filter(r=>state.lines.get(String(r.EntryID)).status==='ACTIVE');
+  const view=invEntryLines_(raw,audits,scope.some(r=>r.ParentEntryID)?invPalletJournalRows_():[],invReference_().products,sessionId,user.email,false);
+  const allowed=new Map(view.rows.map(r=>[r.entryId,r]));
+  if(!live.length||live.some(r=>!(action==='EDIT_QTY'?allowed.get(String(r.EntryID))?.canEdit:allowed.get(String(r.EntryID))?.canVoid)))
+    throw Error('This count is not editable. Refresh My Entries or contact an administrator.');
+  if(action==='VOID_SUBMISSION'){
+   if(live.length!==input.expectedCount||invBatchRevisionKey_(live,state)!==input.revisionKey)
+    throw Error('The submission changed on another device. Refresh before deleting.');
+  }else if(state.lines.get(target).revision!==input.revision)throw Error('A newer correction exists. Refresh before saving.');
+  if(action==='EDIT_QTY'&&state.lines.get(target).quantity===input.quantity)throw Error('The quantity has not changed.');
+  const at=new Date(),out=live.map(r=>{
+   const id=String(r.EntryID),x=state.lines.get(id),edit=action==='EDIT_QTY';
+   return ['COR-'+op+':'+id,id,sessionId,action,
+    JSON.stringify({revision:x.revision,quantity:x.quantity,status:x.status}),
+    JSON.stringify({revision:x.revision+1,quantity:edit?input.quantity:x.quantity,status:edit?'ACTIVE':'VOIDED',op,target,size:live.length,revisionKey:input.revisionKey||''}),
+    'Reason: '+reason,user.email,at];
+  });
+  const sheet=invSheet_('CountEntryAudit');
+  sheet.getRange(sheet.getLastRow()+1,1,out.length,9).setValues(out);
+  SpreadsheetApp.flush();
+  const saved=invCorrectionState_(raw,invRows_('CountEntryAudit'),sessionId);
+  if((saved.operations.get(op)||[]).length!==out.length)throw Error('Correction not confirmed. Retry the same correction.');
+  invProjectVoidedLines_(raw,live.map(r=>String(r.EntryID)),saved);
+  return {ok:true,affected:live.length};
+ }finally{lock.releaseLock();}
+}
+function invBatchRevisionKey_(rows,state){
+ return rows.map(r=>String(r.EntryID)+':'+state.lines.get(String(r.EntryID)).revision).sort().join('|');
+}
+function invProjectVoidedLines_(raw,ids,state){
+ const selected=new Set(ids);
+ const cells=raw.flatMap((r,index)=>selected.has(String(r.EntryID))&&state.lines.get(String(r.EntryID))?.status==='VOIDED'&&
+  String(r.Status).toUpperCase()!=='VOIDED'?['N'+(index+2)]:[]);
+ if(cells.length){
+  invSheet_('CountEntries').getRangeList(cells).setValue('VOIDED');
+  SpreadsheetApp.flush();
+  const updated=invRows_('CountEntries');
+  if(cells.some(cell=>String(updated[Number(cell.slice(1))-2]?.Status).toUpperCase()!=='VOIDED'))
+   throw Error('Void recorded; status not confirmed. Retry the same correction.');
+ }
 }

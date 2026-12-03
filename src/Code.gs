@@ -202,7 +202,7 @@ function apiInventoryMyEntries(request) {
   const locationId=String(request&&request.locationId||'').trim();
   if(!sessionId||!locationId)throw new Error('Session and location required.');
   invSession_(sessionId);
-  const rows=invRows_('CountEntries').filter(r=>
+  const rows=invCorrectionSnapshot_(sessionId).filter(r=>
     String(r.SessionID)===sessionId&&String(r.LocationID)===locationId&&
     String(r.Status).toUpperCase()==='ACTIVE'&&
     (user.role==='administrator'||String(r.EnteredBy).trim().toLowerCase()===user.email));
@@ -227,6 +227,8 @@ function apiInventoryDeleteEntry(request) {
     const hit=hits[0],r=hit.r;
     if(user.role!=='administrator'&&String(r.EnteredBy).trim().toLowerCase()!==user.email)
       throw new Error('You can only remove your own entries.');
+    if(r.ParentEntryID||(invRows_('CountEntryAudit').some(a=>String(a.SessionID)===sessionId&&String(a.EntryID)===entryId&&String(a.AuditID).startsWith('COR-'))))
+      throw new Error('Use My Entries to correct this line.');
     if(String(r.Status).toUpperCase()==='DELETED')return {ok:true,alreadyDeleted:true};
     if(String(r.Status).toUpperCase()!=='ACTIVE')throw new Error('Entry is not active.');
     const audit=invSheet_('CountEntryAudit');

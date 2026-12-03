@@ -22,7 +22,7 @@ const ctx=vm.createContext({Date,Number,String,Error,Set,Map,Math,JSON,
  invSession_:id=>{assert.equal(id,'SESSION1');},
  invReference_:()=>({locations:[{LocationID:'L1'}],
  products:[{WSItemID:'FG1',ClassOfMaterial:'Finished Good',UnitsPerCase:12}]}),
- invRows_:name=>{assert.equal(name,'CountEntries');return counts;},
+ invRows_:name=>{if(name==='CountEntryAudit')return [];assert.equal(name,'CountEntries');return counts;},
  invSheet_:name=>name==='CountEntries'?countSheet:name==='PalletSubmissionJournal'?journalSheet:(()=>{throw Error('Unexpected sheet');})(),
  LockService:{getScriptLock:()=>({tryLock:()=>{if(held)return false;held=true;return true;},releaseLock:()=>{assert.equal(held,true);held=false;lockReleases++;}})}
 });
@@ -85,6 +85,8 @@ assert.equal(resultHistory[0].needsReview,false);
 assert.equal(history(counts,journalObjects(),catalogue,'OTHER',users[0]).length,0);
 ctx.invRequireAdmin_=()=>({email:users[0],role:'administrator'});
 const getMyEntries=vm.runInContext('apiInventoryEntryMyEntries',ctx);
-assert.equal(getMyEntries({sessionId:'SESSION1',email:users[2],offset:0}).rows[0].notes,'Own notes 0','Admin history ignores supplied identity');
+const ownLines=getMyEntries({sessionId:'SESSION1',email:users[2],offset:0}).rows;
+assert.equal(ownLines.length,11);assert.equal(ownLines[0].cases,24);assert.equal(ownLines[10].bottles,1);
+assert(ownLines.every(x=>x.notes==='Own notes 0'),'Admin history ignores supplied identity');
 assert.equal(held,false);
 console.log('Five-user contention simulation: 55 unique children, exact retries, and own-session history passed');

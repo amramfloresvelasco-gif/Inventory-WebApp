@@ -120,7 +120,8 @@ const entryRpc={
  ]});},
  apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
  apiInventoryEntrySubmit(request){writes++;sentRequest=request;},
- apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',materialClass:'Finished Good',cases:100,bottles:1,notes:'My count'}],nextOffset:null});}
+ apiInventoryEntryCorrectLine(input){assert.strictEqual(input.action,'EDIT_QTY');assert.strictEqual(input.target,'ENTRY-TEST-01');assert.strictEqual(input.revision,1);assert.strictEqual(input.quantity,95);assert.strictEqual(input.reason,'Recounted');onSuccess({ok:true});},
+ apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true}],nextOffset:null});}
 };
 new Function('document','Option','google','sessionStorage','globalThis','crypto','window',entryScript[1])(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
@@ -299,22 +300,29 @@ assert.strictEqual(entryEl('myEntriesView').hidden,false);
 assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntryMyEntries elapsedMs=\d+ status=OK/);
 assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntrySubmit elapsedMs=\d+ status=OK serverMs=20/);
 assert(!entryEl('invPerfLog').value.includes('My count'),'Timing never includes record content');
-assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.map(td=>td.textContent),
- ['LRA-C1-L1','Test Product','Finished Good','100','1','—','My count']);
+assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.slice(0,8).map(td=>td.textContent),
+ ['LRA-C1-L1','Test Product','Finished Good','Full pallet','100','—','—','My count']);
+assert.strictEqual(focusedEntry,'navMyEntriesTop');
+const actions=entryEl('myEntriesRows').firstElementChild.children[8];
+assert.deepStrictEqual(actions.children.map(b=>b.textContent),['Edit qty','Delete line','View history']);
+actions.children[0].events.click();
+assert.strictEqual(entryEl('entryCorrection').open,true);
+entryEl('entryCorrectionQty').value='95';entryEl('entryCorrectionReason').value='Recounted';
+entryEl('entryCorrectionConfirm').events.click();
+assert.strictEqual(entryEl('entryCorrection').open,false);
 assert.strictEqual(entryEl('location').value,draftLocation);
 assert.strictEqual(entryEl('entryForm').hidden,true);
 assert.strictEqual(entryEl('navMyEntriesTop').hidden,false);
 assert.strictEqual(entryEl('invPerfTop').hidden,false);
 assert.strictEqual(entryEl('quantitiesTab').hidden,true);
-assert.strictEqual(focusedEntry,'navMyEntriesTop');
 entryEl('productTab').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
 assert.strictEqual(entryEl('entryForm').hidden,false);
 assert.strictEqual(entryEl('quantitiesTab').hidden,false);
 assert.strictEqual(entryEl('invPerfTop').hidden,true);
-assert.strictEqual(myEntryReads,1,'Closing history does not reload it');
+assert.strictEqual(myEntryReads,2,'Only a successful correction, not closing history, reloads it');
 entryEl('navMyEntriesTop').events.click();
-assert.strictEqual(myEntryReads,2,'Reopening shows fresh entries');
+assert.strictEqual(myEntryReads,3,'Reopening shows fresh entries');
 entryEl('navCounts').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
 assert.strictEqual(entryEl('location').value,draftLocation);

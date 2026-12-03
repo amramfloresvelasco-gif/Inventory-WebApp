@@ -11,7 +11,9 @@ function apiInventoryAdminPalletFamilyInspect(request) {
   if(!lock.tryLock(15000))throw new Error('Inventory busy; retry inspection.');
   try {
     invSession_(sessionId);
-    const all=invRows_('CountEntries');
+    const raw=invRows_('CountEntries');
+    const all=raw.some(r=>String(r.ParentEntryID)===parent&&String(r.Status).toUpperCase()==='VOIDED')?
+      invOriginalPalletRows_(raw,invRows_('CountEntryAudit'),sessionId):raw;
     const rows=all.filter(r=>String(r.ParentEntryID)===parent||
       String(r.EntryID)===parent||String(r.EntryID).startsWith(parent+'-'));
     if(rows.length>200)throw new Error('Family exceeds inspection limit.');
@@ -105,10 +107,12 @@ function apiInventoryAdminPalletJournalInspect(request) {
     if(!invPalletIntentEqual_(canonical,intent))
       return {status:'REVIEW_REQUIRED',reason:'NONCANONICAL_INTENT',readOnly:true};
     const entries=invRows_('CountEntries');
+    const original=entries.some(r=>String(r.ParentEntryID)===parent&&String(r.Status).toUpperCase()==='VOIDED')?
+      invOriginalPalletRows_(entries,invRows_('CountEntryAudit'),sessionId):entries;
     const scope={sessionId:intent.sessionId,locationId:intent.locationId,
       productId:intent.productId,team:intent.team,email:intent.email,
       entryMethod:intent.entryMethod,notes:intent.notes};
-    const outcome=invClassifyPalletFamily_(intent,entries,scope);
+    const outcome=invClassifyPalletFamily_(intent,original,scope);
     return {status:outcome.state,readOnly:true,adminReviewRequired:outcome.state!=='COMPLETE',
       expectedChildren:intent.children.length,matchedChildren:outcome.matched.length,
       missingChildren:outcome.missing.length,issueCount:outcome.issues.length,

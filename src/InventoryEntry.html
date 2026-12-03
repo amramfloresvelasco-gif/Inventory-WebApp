@@ -25,6 +25,10 @@ small{color:#4a5870}a{color:#1755a5}
 @media(max-width:600px){.count-workspace{--team-rail-size:9px}}
 
 .entry-action{padding:6px 9px;margin:2px;font-size:.9em;white-space:nowrap}.entry-action.danger,#entryCorrectionConfirm[data-danger="true"]{background:#a32f37}.entry-archived{background:#f1f3f6;color:#465368}.entry-history-controls{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.entry-history-controls label{margin:0}.entry-dialog{box-sizing:border-box;width:min(520px,calc(100% - 24px));max-height:85vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:16px;color:#1a2940}.entry-dialog::backdrop{background:#14203999}.entry-dialog-status{white-space:pre-wrap}.entry-dialog label{margin-top:12px}
+
+.scan-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
+.scan-field button{padding:8px 10px;white-space:nowrap;min-height:42px}.scan-dialog{box-sizing:border-box;width:min(400px,calc(100% - 24px));border:1px solid #aebacc;border-radius:10px;padding:16px;color:#1a2940}.scan-dialog::backdrop{background:#14203999}
+@media(max-width:360px){.scan-field{grid-template-columns:minmax(0,1fr)}.scan-field button{justify-self:start}}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
 <header class="count-header"><h1>BMD Inventory — Count Entry</h1><span class="count-build" id="invBuild" title="GitHub commit deployed">Version: checking…</span></header>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
@@ -38,7 +42,7 @@ small{color:#4a5870}a{color:#1755a5}
 <div id="entryForm">
 <section data-count-panel="2">
 <div class="row"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><label for="team">Counting team</label><button id="teamSquare" type="button" hidden title="Change counting team"></button><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
-<label for="location">Location barcode / location ID</label><input id="location" autocomplete="off" placeholder="Scan or enter location ID">
+<label for="location">Location barcode / location ID</label><div class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or enter location ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button></div>
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><label for="warehouse">Warehouse</label><select id="warehouse" disabled><option value="">Choose warehouse</option></select></div><div><label for="bay">Bay</label><select id="bay" disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 <div class="compact-options" role="group" aria-labelledby="locationConditionLabel"><strong id="locationConditionLabel">Location</strong>
 <label class="manual-toggle"><input id="locationEmpty" type="checkbox" disabled> Empty</label>
@@ -46,7 +50,7 @@ small{color:#4a5870}a{color:#1755a5}
 <p id="conditionAction" hidden><button id="conditionChange" type="button" disabled>Submit &amp; Change Location</button></p>
 </section>
 <section data-count-panel="2" id="productPanel"><h2>Product</h2>
-<label for="product">Product barcode or name</label><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan a barcode or type a product name"><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
+<label for="product">Product barcode or name</label><div class="scan-field"><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan a barcode or type a product name"><button id="scanProduct" type="button" aria-label="Scan product with camera" disabled>Scan</button></div><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
 <p id="productStatus" role="status">Loading inventory products…</p><input id="category" type="hidden" value="">
 <strong id="productTypeLabel">Filter by product type</strong>
 <div class="compact-options" role="group" aria-labelledby="productTypeLabel">
@@ -92,6 +96,12 @@ small{color:#4a5870}a{color:#1755a5}
 <p>RPC durations include the network and Apps Script. Server time is listed separately when available.</p>
 <textarea id="invPerfLog" readonly aria-label="Performance events"></textarea>
 <div class="inv-perf-actions"><button id="invPerfCopy" type="button">Copy Results</button><button id="invPerfClear" type="button">Clear</button><button id="invPerfClose" type="button">Close</button></div></section>
+<dialog id="cameraScanDialog" class="scan-dialog" aria-labelledby="cameraScanTitle">
+<h2 id="cameraScanTitle">Scan a barcode</h2>
+<p id="cameraScanStatus" role="status">Fill the photo with one barcode or QR code.</p>
+<input id="cameraScanFile" type="file" accept="image/*" capture="environment" hidden>
+<div class="review-buttons"><button type="button" id="cameraScanChoose">Take or choose photo</button><button type="button" id="cameraScanCancel">Cancel</button></div>
+</dialog>
 <dialog id="entryCorrection" class="entry-dialog" aria-labelledby="entryCorrectionTitle">
 <h2 id="entryCorrectionTitle"></h2><p id="entryCorrectionTarget"></p>
 <div id="entryCorrectionQtyField"><label for="entryCorrectionQty">New quantity</label><input id="entryCorrectionQty" type="number" min="1" step="1"></div>
@@ -158,7 +168,7 @@ invRun().withSuccessHandler(info=>{
 }).apiInventoryBuildInfo();
 
 document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}invRun().withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
-let productIndex=new Map(),searchableProducts=[],resolvedProduct=null,selectedByName=null,productsReady=false;
+let productIndex=new Map(),searchableProducts=[],resolvedProduct=null,selectedByName=null,scannedProduct=null,cameraProductIds=new Map(),productsReady=false;
 let readiness=null,pending=null,reviewDraft=null,busy=false,storageBlocked=false;
 const facets=[["brand","filterBrand","All brands"],["subtype","filterSubtype","All subtypes"],["flavor","filterFlavor","All flavors"],["size","filterSize","All sizes"]];
 let facetState='idle',facetIndex=new Map();
@@ -185,7 +195,8 @@ function readQuantities(){
 function update(){
  const get=id=>el(id).value.trim();
  const value=get('product');
- const nextProduct=selectedByName&&selectedByName.name.trim()===value?selectedByName:productIndex.get(value)||null;
+ if(scannedProduct&&scannedProduct.value!==value)scannedProduct=null;
+ const nextProduct=scannedProduct?.product||(selectedByName&&selectedByName.name.trim()===value?selectedByName:productIndex.get(value)||null);
  if(nextProduct!==resolvedProduct)resetQuantities();
  resolvedProduct=nextProduct;
  document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
@@ -502,7 +513,7 @@ for(const id of conditionIds)el(id).addEventListener('change',()=>{
  update();setSaveButtons();
 });
 function openProductQuantities(){if(canEnterQuantities()){showCountTab(3);el('casesPerPallet').focus();}}
-el('product').addEventListener('input',()=>{selectedByName=null;update();setSaveButtons();});
+el('product').addEventListener('input',()=>{selectedByName=null;scannedProduct=null;update();setSaveButtons();});
 el('product').addEventListener('keydown',e=>{
  if(e.key==='ArrowDown'&&!el('productMatches').hidden){e.preventDefault();el('productMatches').firstElementChild.focus();}
  else if(e.key==='Escape'&&!el('productMatches').hidden){e.preventDefault();hideProductMatches();}
@@ -529,11 +540,118 @@ function setSaveButtons(){
  const mode=locationCondition(),count=mode==='COUNT',condition=['EMPTY','NO_COUNT'].includes(mode);
  const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;
+ el('scanLocation').disabled=!!pending||busy||el('location').disabled||!locations.length;
+ el('scanProduct').disabled=el('product').disabled;
  el('stay').disabled=el('change').disabled=!countReady;
  el('conditionChange').disabled=!(ready&&condition&&readiness.empty);
  el('retryPending').disabled=busy||storageBlocked||!readiness||!pending;
 }
 function lockInputs(locked){for(const e of document.querySelectorAll('#countView input,#countView select,#countView textarea')){if(locked){e.dataset.wasDisabled=String(e.disabled);e.disabled=true;}else if(e.dataset.wasDisabled!==undefined){e.disabled=e.dataset.wasDisabled==='true';delete e.dataset.wasDisabled;}}}
+function buildCameraIdIndex(products){
+ const index=new Map();
+ for(const p of products){const id=String(p.id??'').trim();if(id)index.set(id,index.has(id)?null:p);}
+ return index;
+}
+let cameraTarget='',cameraAttempt=0;
+const cameraHint='Fill the photo with one sharp, well-lit barcode or QR code.';
+function openCameraScan(target){
+ if((target!=='location'&&target!=='product')||el(target).disabled||(target==='location'?!locations.length:!contextReady())||busy||pending)return;
+ cameraTarget=target;cameraAttempt++;
+ el('cameraScanTitle').textContent=target==='location'?'Scan location':'Scan product';
+ el('cameraScanStatus').textContent=cameraHint;
+ el('cameraScanChoose').disabled=false;
+ if(!el('cameraScanDialog').open)el('cameraScanDialog').showModal();
+ chooseCameraPhoto();
+}
+function chooseCameraPhoto(){
+ const field=el('cameraScanFile');
+ field.value='';
+ field.click(); // Must run in the tap event so the operating system can open its camera/picker.
+}
+function closeCameraScan(){
+ cameraAttempt++;cameraTarget='';
+ el('cameraScanFile').value='';
+ if(el('cameraScanDialog').open)el('cameraScanDialog').close();
+}
+function cameraScanMatch(target,value){
+ if(target==='location'){
+  const found=locationIndex.get(locationLookupKey(value));
+  if(!found)throw Error(found===null?'That location code is ambiguous. Select the location manually.':'That code does not match an active location.');
+  return found;
+ }
+ const barcode=productIndex.get(value),item=cameraProductIds.get(value);
+ if(item===null||(barcode&&item&&barcode!==item))throw Error('This code matches more than one product. Use product name search.');
+ if(!barcode&&!item)throw Error('That code does not match an active product barcode or item ID.');
+ return barcode||item;
+}
+function acceptCameraCode(target,text){
+ const value=String(text??'').trim();
+ if(!value||value.length>512)throw Error('That barcode is not a valid inventory code.');
+ if(el(target).disabled||busy||pending||!el('myEntriesView').hidden)throw Error('The count form is no longer ready for this scan.');
+ const match=cameraScanMatch(target,value); // Never replace a working selection with a failed scan.
+ closeCameraScan();
+ if(target==='location'){
+  el('manualLocation').checked=false;el('manualFields').hidden=true;
+  el('location').value=match.locationId;resolveLocation();
+  (contextReady()?el('product'):el('team').hidden?el('location'):el('team')).focus();
+ }else{
+  selectedByName=null;scannedProduct={value,product:match};
+  el('product').value=value;update();setSaveButtons();openProductQuantities();
+ }
+}
+function decodeInventoryCameraPixels(z,pixels,width,height){
+ const hints=new Map([[z.DecodeHintType.TRY_HARDER,true],[z.DecodeHintType.POSSIBLE_FORMATS,[
+  'QR_CODE','DATA_MATRIX','CODE_128','ITF','CODE_39','CODE_93','EAN_13','EAN_8','UPC_A','UPC_E','PDF_417','AZTEC'
+ ].map(k=>z.BarcodeFormat[k]).filter(v=>v!==undefined)]]);
+ const gray=new Uint8ClampedArray(width*height);
+ for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(pixels[j]+2*pixels[j+1]+pixels[j+2])>>2;
+ const reader=new z.MultiFormatReader();
+ const source=new z.RGBLuminanceSource(gray,width,height);
+ const decode=l=>reader.decode(new z.BinaryBitmap(new z.HybridBinarizer(l)),hints).getText();
+ try{return decode(source);}catch(error){return decode(source.invert());}
+}
+async function decodeInventoryPhoto(file){
+ if(!file||file.size>30*1024*1024||!/^image\//.test(file.type||'image/unknown'))throw Error('Choose a photo smaller than 30 MB.');
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(Error('This photo could not be opened. Take a new photo.'));img.src=url;});
+  if(!img.naturalWidth||!img.naturalHeight)throw Error('This photo could not be opened.');
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)throw Error('Photo scanning is not available in this browser.');
+  const z=globalThis.ZXing;
+  if(!z)throw Error('Barcode reader did not load. Refresh and try again.');
+  const w=img.naturalWidth,h=img.naturalHeight;
+  for(const [portion,rotate] of [[1,false],[0.62,false],[1,true],[0.62,true]]){
+   const sw=Math.max(1,Math.round(w*portion)),sh=Math.max(1,Math.round(h*portion));
+   const scale=Math.min(1,1600/Math.max(sw,sh)),dw=Math.max(1,Math.round(sw*scale)),dh=Math.max(1,Math.round(sh*scale));
+   canvas.width=rotate?dh:dw;canvas.height=rotate?dw:dh;
+   if(rotate){ctx.translate(dh,0);ctx.rotate(Math.PI/2);}
+   ctx.drawImage(img,(w-sw)/2,(h-sh)/2,sw,sh,0,0,dw,dh);
+   const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+   try{return decodeInventoryCameraPixels(z,data.data,data.width,data.height);}catch(_){}
+  }
+  throw Error('No barcode found. Move closer, avoid glare, and try one code at a time.');
+ }finally{URL.revokeObjectURL(url);}
+}
+async function readCameraFile(){
+ const file=el('cameraScanFile').files?.[0],target=cameraTarget;
+ if(!file||!target)return;
+ const attempt=++cameraAttempt,status=el('cameraScanStatus');
+ status.textContent='Reading photo…';el('cameraScanChoose').disabled=true;
+ try{
+  const value=await decodeInventoryPhoto(file);
+  if(attempt===cameraAttempt)acceptCameraCode(target,value);
+ }catch(e){
+  if(attempt===cameraAttempt){status.textContent=e?.message||'Could not read this barcode. Try another photo.';el('cameraScanChoose').disabled=false;}
+ }
+}
+el('scanLocation').addEventListener('click',()=>openCameraScan('location'));
+el('scanProduct').addEventListener('click',()=>openCameraScan('product'));
+el('cameraScanChoose').addEventListener('click',chooseCameraPhoto);
+el('cameraScanFile').addEventListener('change',readCameraFile);
+el('cameraScanCancel').addEventListener('click',closeCameraScan);
+el('cameraScanDialog').addEventListener('cancel',e=>{e.preventDefault();closeCameraScan();});
 function collectSubmission(change){
  const mode=locationCondition(),count=mode==='COUNT';
  if(!contextReady()||!['COUNT','EMPTY','NO_COUNT'].includes(mode))return null;
@@ -605,6 +723,8 @@ el('reviewEdit').addEventListener('click',dismissReview);
 el('reviewAccept').addEventListener('click',confirmReview);
 el('reviewDialog').addEventListener('cancel',()=>{reviewDraft=null;});
 document.addEventListener('input',e=>{if(e.target!==el('product'))setSaveButtons();});document.addEventListener('change',setSaveButtons);
-invRun().withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+invRun().withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
-</script></body></html>
+</script>
+<?!= HtmlService.createHtmlOutputFromFile('InventoryBarcodeDecoder').getContent(); ?>
+</body></html>

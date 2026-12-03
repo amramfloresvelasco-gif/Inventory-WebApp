@@ -303,6 +303,6 @@ function apiInventoryAdminCreateSession(input) {
 function doGet(e) {
   const entry=!!(e&&e.parameter&&e.parameter.view==='entry');
   if(entry)invRequireAdmin_();
-  return HtmlService.createHtmlOutputFromFile(entry?'InventoryEntry':'Index')
+  return (entry?HtmlService.createTemplateFromFile('InventoryEntry').evaluate():HtmlService.createHtmlOutputFromFile('Index'))
     .setTitle('BMD Inventory');
 }

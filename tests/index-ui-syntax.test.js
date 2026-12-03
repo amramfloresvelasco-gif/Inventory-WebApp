@@ -123,7 +123,7 @@ const entryRpc={
  apiInventoryEntryCorrectLine(input){assert.strictEqual(input.action,'EDIT_QTY');assert.strictEqual(input.target,'ENTRY-TEST-01');assert.strictEqual(input.revision,1);assert.strictEqual(input.quantity,95);assert.strictEqual(input.reason,'Recounted');onSuccess({ok:true});},
  apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
 };
-new Function('document','Option','google','sessionStorage','globalThis','crypto','window',entryScript[1])(
+const cameraUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch};')(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
  {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'},{scrollTo(){}});
 assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"'));
@@ -326,6 +326,19 @@ assert.strictEqual(myEntryReads,3,'Reopening shows fresh entries');
 entryEl('navCounts').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
 assert.strictEqual(entryEl('location').value,draftLocation);
+assert.strictEqual(entryEl('scanLocation').disabled,false);
+assert.strictEqual(entryEl('scanProduct').disabled,false);
+assert.throws(()=>cameraUi.acceptCameraCode('location','invalid-location'),/active location/);
+const writesBeforeCamera=writes;
+cameraUi.acceptCameraCode('location','lra-c1-l1');
+assert.strictEqual(entryEl('location').value,'LRA-C1-L1');
+cameraUi.acceptCameraCode('product','P-3');
+assert.strictEqual(entryEl('category').value,'Finished Good');
+assert.strictEqual(focusedEntry,'casesPerPallet');
+assert.strictEqual(writes,writesBeforeCamera,'Camera scanning must not submit a count.');
+assert.throws(()=>cameraUi.acceptCameraCode('product','unrecognized-product'),/active product/);
+assert.strictEqual(entryEl('product').value,'P-3','Failed photo preserves draft selection.');
+require('./camera-barcode.test.js');
 console.log('Count entry filters, no-write review, and location conditions passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');

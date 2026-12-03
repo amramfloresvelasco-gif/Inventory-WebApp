@@ -1683,3 +1683,6 @@ My Entries now lists count lines newest-first, keeping pallet children in journa
 
 ## 2026-12-03 — My Entries per-line actions only
 Removed the confusing Void submission button and the bulk-confirmation UI. Edit qty, Delete line and View history remain. This is a UI-only change; individual void behavior and historical audit records are unchanged.
+
+## 2026-12-03 — Phone camera scans
+Counts has Scan buttons next to Location and Product. Apps Script's iframe restricts a continuous camera stream, so the device's rear-camera photo picker supplies one image. It is decoded locally with pinned ZXing JS (license in docs/ZXING-LICENSE.txt); neither the image nor a camera stream is sent to Apps Script. Location scans use the existing case-independent location lookup. Product camera scans accept an exact catalog barcode or an exact WS item ID and reject collisions; typing and handheld scanner behavior were not changed. A successful product scan opens Quantities, not a save. For live acceptance, test a location label and one packaging / finished-good label on the phone, reject an unknown label, and verify submission still needs explicit confirmation.

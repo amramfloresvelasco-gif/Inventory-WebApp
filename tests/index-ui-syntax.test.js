@@ -87,14 +87,14 @@ const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
   id,checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
-  setAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
+  setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
 };
 let elementNumber=0;
 const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
-let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0;
+let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
  apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[
@@ -110,11 +110,12 @@ const entryRpc={
   {locationId:'ONLY-01',barcode:'ONLY-01',warehouse:'Other Warehouse',bay:'Only Bay'}
  ]});},
  apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
- apiInventoryEntrySubmit(request){writes++;sentRequest=request;}
+ apiInventoryEntrySubmit(request){writes++;sentRequest=request;},
+ apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',materialClass:'Finished Good',cases:100,bottles:1,notes:'My count'}],nextOffset:null});}
 };
-new Function('document','Option','google','sessionStorage','globalThis','crypto',entryScript[1])(
+new Function('document','Option','google','sessionStorage','globalThis','crypto','window',entryScript[1])(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
- {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'});
+ {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'},{scrollTo(){}});
 entryEl('team').value='A';
 entryEl('team').events.change();
 const lookupLocation=scan=>{entryEl('location').value=scan;entryEl('location').events.input();return entryEl('locationStatus').textContent;};
@@ -267,6 +268,16 @@ for(const [condition,label,id] of [['EMPTY','Empty','locationEmpty'],['NO_COUNT'
  assert.strictEqual(entryEl('locationNoCount').checked,false);
  lookupLocation('lra-c1-l1');
 }
+assert.strictEqual(myEntryReads,0,'Opening Count Entry makes no history request');
+entryEl('navMyEntries').events.click();
+assert.strictEqual(myEntryReads,1);
+assert.strictEqual(entryEl('countView').hidden,true);
+assert.strictEqual(entryEl('myEntriesView').hidden,false);
+assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.map(td=>td.textContent),
+ ['LRA-C1-L1','Test Product','Finished Good','100','1','—','My count']);
+entryEl('navCounts').events.click();
+assert.strictEqual(entryEl('myEntriesView').hidden,true);
+assert.strictEqual(entryEl('countView').hidden,false);
 console.log('Count entry filters, no-write review, and location conditions passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');

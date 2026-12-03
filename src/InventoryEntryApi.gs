@@ -63,3 +63,84 @@ function invInventoryFinishedGoodFilters_(products,releases,subtypes,brands){
  }
  return rows;
 }
+
+
+/** One row per submission, scoped to the authenticated user even for administrators. */
+function apiInventoryEntryMyEntries(input){
+ const user=invRequireAdmin_();
+ const sessionId=String(input&&input.sessionId||'').trim();
+ const offset=input&&input.offset!==undefined?input.offset:0;
+ if(!sessionId||!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid session or page.');
+ invSession_(sessionId);
+ const email=String(user.email||'').trim().toLowerCase();
+ if(!email)throw Error('Authenticated identity required.');
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(1000))throw Error('Inventory is saving. Try refreshing My Entries in a moment.');
+ let rows,journal=[];
+ try{
+  rows=invRows_('CountEntries');
+  if(rows.some(r=>String(r.SessionID)===sessionId&&String(r.EnteredBy).trim().toLowerCase()===email&&
+   String(r.Status).toUpperCase()==='ACTIVE'&&r.ParentEntryID))journal=invPalletJournalRows_();
+ }finally{lock.releaseLock();}
+ const catalogue=invReference_().products;
+ const own=invBuildMyEntries_(rows,journal,catalogue,sessionId,email);
+ const page=own.slice(offset,offset+50);
+ return {rows:page,nextOffset:offset+page.length<own.length?offset+page.length:null};
+}
+function invBuildMyEntries_(rows,journal,products,sessionId,email){
+ const groups=new Map(),byParent=new Map(),byEntry=new Map(),byJournal=new Map();
+ const catalog=new Map(products.map(p=>[String(p.WSItemID),p]));
+ const add=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
+ for(const record of journal)add(byJournal,String(record.ParentSubmissionID),record);
+ for(const row of rows){
+  const entry=String(row.EntryID||''),parent=String(row.ParentEntryID||'');
+  if(parent)add(byParent,parent,row);
+  if(entry)add(byEntry,entry,row);
+  if(String(row.SessionID)!==sessionId||String(row.Status).toUpperCase()!=='ACTIVE'||
+     String(row.EnteredBy).trim().toLowerCase()!==email)continue;
+  add(groups,parent?'P:'+parent:'E:'+entry,row);
+ }
+ const result=[];
+ for(const own of groups.values()){
+  const first=own[0],parent=String(first.ParentEntryID||''),productId=String(first.WSItemID||'');
+  const product=catalog.get(productId),method=String(first.EntryMethod||'').toUpperCase();
+  const declaration=method==='EMPTY'?'Empty':method==='NO_COUNT'?'No Count':'';
+  let cases=null,bottles=null,other=null,otherUnit='',needsReview=false;
+  if(parent){
+   const scope={sessionId,locationId:String(first.LocationID),productId,team:String(first.Team).toUpperCase(),
+    email,entryMethod:String(first.EntryMethod),notes:String(first.Notes||'')};
+   try{
+    const records=byJournal.get(parent)||[],record=records[0],intent=JSON.parse(String(record.IntentJSON));
+    if(!intent||intent.version!==1||intent.parentSubmissionId!==parent||String(record.SessionID)!==sessionId||
+       String(record.CreatedBy).trim().toLowerCase()!==email||
+       !Object.keys(scope).every(k=>intent[k]===scope[k])||!Array.isArray(intent.children)||
+       !intent.children.length||intent.children.length>102||intent.childCount!==intent.children.length||
+       new Set(intent.children.map(c=>c.entryId)).size!==intent.children.length||
+       !intent.children.every(c=>c.entryId&&['Case','Bottle'].includes(c.uom)&&Number.isSafeInteger(c.quantity)&&c.quantity>0)||
+       invPalletJournalDecision_(intent,records).action!=='INSPECT_CHILDREN')throw Error('Unverified family intent');
+    const related=new Set(byParent.get(parent)||[]);
+    for(const child of intent.children)for(const row of byEntry.get(child.entryId)||[])related.add(row);
+    if(invPalletJournalReconcile_(intent,[...related],scope).state!=='COMPLETE')throw Error('Unverified family rows');
+    cases=intent.children.filter(c=>c.uom==='Case').reduce((total,c)=>total+c.quantity,0);
+    bottles=intent.children.filter(c=>c.uom==='Bottle').reduce((total,c)=>total+c.quantity,0);
+    if(!Number.isSafeInteger(cases)||!Number.isSafeInteger(bottles)||
+       cases!==intent.totalCases||bottles!==intent.totalLooseBottles)throw Error('Unverified totals');
+   }catch(_){needsReview=true;cases=null;bottles=null;}
+  }else {
+   const qty=Number(first.Quantity),unit=String(first.UOM||'');
+   if(!first.EntryID||(byEntry.get(String(first.EntryID))||[]).length!==1||first.Quantity===''||
+      first.Quantity==null||!Number.isSafeInteger(qty)||qty<0||
+      (declaration?(productId||unit||qty!==0):(!productId||!unit)))needsReview=true;
+   else if(!declaration){
+    if(unit==='Case')cases=qty;
+    else if(unit==='Bottle')bottles=qty;
+    else {other=qty;otherUnit=unit;}
+   }
+  }
+  const stamp=new Date(first.EnteredAt).getTime();
+  result.push({location:String(first.LocationID),item:declaration||String(product?.ItemName||productId),
+   materialClass:declaration?'Location status':String(product?.ClassOfMaterial||(parent?'Finished Good':'')),cases,bottles,other,otherUnit,
+   notes:String(first.Notes||''),needsReview,stamp:Number.isFinite(stamp)?stamp:0});
+ }
+ return result.sort((a,b)=>b.stamp-a.stamp||a.location.localeCompare(b.location)||a.item.localeCompare(b.item));
+}

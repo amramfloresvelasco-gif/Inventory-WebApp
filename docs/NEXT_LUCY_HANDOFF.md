@@ -1810,3 +1810,7 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 ### ERP Comparison review
 - Filter by Class of material; sort every column in either direction by clicking its header. Status and Note appear immediately after the baseline Difference. Status starts blank and is entered by an administrator (Match green, Explained yellow, Unexplained red). Add or edit a note independently.
 - Reviews are saved by session, baseline snapshot and WS item ID in ERPComparisonReview with actor and timestamp. The sheet is created only on the first save. Latest-only uploads preserve reviews; replacing the baseline starts a fresh review and retains the old one. Status and notes never change counts or WS balances.
+
+### ERP Comparison active session and location detail
+- The ERP Comparison header displays the one active inventory session as plain text. It will not run or accept edits for a closed session. The preview warns if the shared Location Comparison result is not all green, shows the number of not-started, in-progress and review locations, and links to Location Comparison. It warns without hiding the ERP figures or adding background polling.
+- Item rows show names only; internal WS IDs still key the reviews and expanded state. Click a row or its accessible toggle to open the item's physical quantities by location, with both teams shown separately when they disagree or a team has not counted. The ERP totals and WS balances stay on the summary. Location readiness and quantities come from the same effective count read.

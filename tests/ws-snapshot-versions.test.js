@@ -5,13 +5,14 @@ const snapshotHeaders=['SnapshotID','SessionID','SnapshotType','UploadedAt','Upl
 const balanceHeaders=['SnapshotID','WSItemID','Warehouse','UOM','Quantity','ItemName','ClassOfMaterial'];
 const sessions=[inventoryHeaders,['S1','2026-12-03','OPEN','','','','','','','December 2026'],
  ['S2','2026-12-03','CLOSED','','','','','','','Older']];
-const grid={InventorySessions:sessions,WSSnapshots:[snapshotHeaders],WSRows:[balanceHeaders]};
+const grid={InventorySessions:sessions,WSSnapshots:[snapshotHeaders],WSRows:[balanceHeaders],
+ Locations:[['LocationID','Warehouse','Bay','Active'],['L1','Berlin','1',true],['L2','Berlin','2',true],['L3','Berlin','3',true]]};
 const products=[
- {WSItemID:'001',ItemName:'Cap',ClassOfMaterial:'Packaging',DefaultUOM:'Each'},
- {WSItemID:'002',ItemName:'Box',ClassOfMaterial:'Packaging',DefaultUOM:'Each'},
- {WSItemID:'003',ItemName:'Bottle',ClassOfMaterial:'Finished Good',DefaultUOM:'Case',UnitsPerCase:12}
+ {WSItemID:'001',ItemName:'Cap',ClassOfMaterial:'Packaging',DefaultUOM:'Each',Active:true},
+ {WSItemID:'002',ItemName:'Box',ClassOfMaterial:'Packaging',DefaultUOM:'Each',Active:true},
+ {WSItemID:'003',ItemName:'Bottle',ClassOfMaterial:'Finished Good',DefaultUOM:'Case',UnitsPerCase:12,Active:true}
 ];
-const physical=['A','B'].map(Team=>({SessionID:'S1',Team,WSItemID:'001',UOM:'Each',Quantity:12,EntryMethod:'Manual',Status:'ACTIVE'}));
+const physical=['A','B'].map(Team=>({SessionID:'S1',Team,WSItemID:'001',UOM:'Each',Quantity:12,EntryMethod:'Manual',Status:'ACTIVE',LocationID:'L1'}));
 let authorized=true,locked=false,id=0,failWrite=false,failPromote=false,misread=false;
 const reviewDb={
  getSheetByName:name=>grid[name]?mocks.invSheet_(name):null,
@@ -23,9 +24,13 @@ const mocks={
  INV_HEADERS:{InventorySessions:inventoryHeaders,WSSnapshots:snapshotHeaders,WSRows:balanceHeaders},
  invProductIndexSha256_:v=>crypto.createHash('sha256').update(v).digest('hex'),
  invRequireAdmin_:()=>{if(!authorized)throw Error('Administrator required');return {email:'admin@example.com'};},
- invRows_:name=>name==='ProductIndex'?products:grid[name].slice(1).map(r=>Object.fromEntries(grid[name][0].map((key,i)=>[key,r[i]??'']))),
+ invRows_:name=>{
+  if(name==='ProductIndex')return products;
+  if(name==='CountEntryAudit')return [];
+  if(name==='CountEntries')return physical.map((r,i)=>({EntryID:'count-'+i,LocationID:'L1',...r}));
+  return grid[name].slice(1).map(r=>Object.fromEntries(grid[name][0].map((key,i)=>[key,r[i]??''])));
+ },
  invCountingWarehouseIds_:()=>new Set(['1610']),
- invCorrectionSnapshot_:sessionId=>physical.filter(r=>r.SessionID===sessionId),
  Utilities:{getUuid:()=>String(++id),parseCsv:csv=>csv.trim().split(/\r?\n/).map(x=>x.split(','))},
  SpreadsheetApp:{openById:id=>{assert.equal(id,'test-db');return reviewDb;},flush:()=>assert(locked)},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{assert(locked);locked=false;}})},
@@ -44,7 +49,7 @@ const mocks={
  }
 };
 const ctx=vm.createContext(mocks);
-for(const file of ['Catalog.gs','WSSnapshots.gs','WSSnapshotVersions.gs','Reconciliation.gs','ErpReview.gs'])
+for(const file of ['Catalog.gs','WSSnapshots.gs','WSSnapshotVersions.gs','Reconciliation.gs','ErpReview.gs','LocationComparison.gs','InventoryEntryApi.gs'])
  vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
 vm.runInContext("invCountingWarehouseIds_=()=>new Set(['1610']);",ctx);
 const preview=ctx.apiInventoryAdminPreviewSnapshotUpload,commit=ctx.apiInventoryAdminConfirmSnapshotUpload,history=ctx.apiInventoryAdminWSSnapshotHistory,check=ctx.apiInventoryAdminValidateOfficialSnapshot;
@@ -103,6 +108,7 @@ assert.equal(history(input).versions[1].id,original.snapshotId);
 assert.throws(()=>commit(confirm),/official snapshot changed/);
 assert.throws(()=>check(currentCheck),/official import changed/);
 assert.equal(check({...currentCheck,snapshotId:applied.snapshotId}).version,2);
+sessions[1][2]='OPEN';
 const comparison=ctx.apiInventoryAdminReconciliationPreview({sessionId:'S1'});
 const cap=comparison.items.find(x=>x.id==='001'),fg=comparison.items.find(x=>x.id==='003');
 assert.equal(comparison.snapshotId,applied.snapshotId);assert.equal(comparison.originalSnapshotId,applied.snapshotId);
@@ -110,6 +116,13 @@ assert.equal(cap.originalWS,11);assert.equal(cap.officialWS,11);assert.equal(cap
 assert.equal(cap.originalDifference,1);assert.equal(fg.officialWS,0.5);
 assert.equal(cap.materialClass,products.find(p=>p.WSItemID===cap.id).ClassOfMaterial);
 assert.equal(fg.materialClass,'Finished Good');
+assert.equal(cap.locationCounts[0].locationId,'L1');
+assert.equal(cap.locationCounts[0].physical,12);
+assert.equal(comparison.locationReadiness.neutral,2);
+assert.equal(comparison.locationReadiness.green,1);
+assert.equal(comparison.locationReadiness.allGreen,false);
+assert.throws(()=>ctx.apiInventoryAdminReconciliationPreview({sessionId:'S2'}),/active session/);
+sessions[1][2]='FROZEN';
 const correction3={...correction,baselineId:applied.snapshotId,csv:correction.csv.replace(',11,',',12,')};
 assert.equal(commit(approved(correction3,preview(correction3),{reason:'Verified final cap balance'})).version,3);
 assert.equal(history(input).versions.length,3);
@@ -229,8 +242,18 @@ const newSession=ctx.invCreatePreparedSession_({name:'December',draftId:splitSta
 assert.equal(splitStatus().sessionId,newSession.id);
 assert.equal(splitStatus().catalog.id,pc.snapshotId);
 assert.equal(splitStatus().grounded.id,g1.snapshotId);
-physical.push(...['A','B'].map(Team=>({SessionID:newSession.id,Team,WSItemID:'001',UOM:'Each',Quantity:2,EntryMethod:'Manual',Status:'ACTIVE'})));
-const report=()=>ctx.apiInventoryAdminReconciliationPreview({sessionId:newSession.id}).items.find(r=>r.id==='001');
+const splitEntry=(Team,LocationID,Quantity)=>({SessionID:newSession.id,Team,LocationID,WSItemID:'001',UOM:'Each',Quantity,EntryMethod:'Manual',Status:'ACTIVE'});
+physical.push(splitEntry('A','L1',1),splitEntry('B','L1',1),splitEntry('A','L2',1),splitEntry('B','L2',1));
+const previewReport=()=>ctx.apiInventoryAdminReconciliationPreview({sessionId:newSession.id});
+const report=()=>previewReport().items.find(r=>r.id==='001');
+assert.deepEqual(Array.from(report().locationCounts,r=>[r.locationId,r.physical]),[['L1',1],['L2',1]]);
+physical.push(splitEntry('B','L1',2),splitEntry('A','L2',2),splitEntry('A','L3',1));
+const conflict=previewReport();
+assert.equal(conflict.locationReadiness.red,2);
+assert.equal(conflict.locationReadiness.yellow,1);
+assert.deepEqual(Array.from(conflict.items.find(r=>r.id==='001').locationCounts,r=>[r.locationId,r.teamA,r.teamB,r.physical]),
+ [['L1',1,3,null],['L2',3,1,null],['L3',1,null,null]]);
+physical.splice(-3);
 assert.deepEqual([report().physical,report().originalWS,report().originalDifference,report().officialWS,report().difference],[2,5,-3,5,-3]);
 assert.equal(report().review.status,'');assert.equal(grid.ERPComparisonReview,undefined,'Reading does not create the review sheet');
 const reviewIn={sessionId:newSession.id,baselineId:g1.snapshotId,itemId:'001',field:'status',value:'Explained',revision:''};

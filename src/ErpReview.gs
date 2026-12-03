@@ -50,6 +50,7 @@ function apiInventoryAdminSaveErpReview(input){
  if(!lock.tryLock(10000))throw Error('Inventory is busy. Try saving again.');
  try{
   const {row:session}=invWsSnapshotSession_(sessionId);
+  if(String(session.Status).trim().toUpperCase()!=='OPEN')throw Error('The inventory session is no longer active.');
   const {grounded,legacy}=invErpComparisonSnapshots_(session,invRows_('WSSnapshots'));
   if(!grounded||String(grounded.SnapshotID)!==baselineId)throw Error('The WS baseline changed. Run ERP Comparison again before saving.');
   if(invSessionProductRows_(session,legacy).filter(p=>String(p.WSItemID)===itemId).length!==1)

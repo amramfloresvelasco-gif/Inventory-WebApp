@@ -862,9 +862,9 @@ require('./location-admin.test.js');
    showModal(){this.open=true;},close(){this.open=false;},focus(){}});
   return nodes.get(id);
  };
- const report={sessionId:'S',originalSnapshotId:'BASE',grounded:{},latest:{},bothTeamsStarted:true,invalid:[],items:[
-  {id:'100',name:'Water Bottles',materialClass:'Packaging',unit:'Each',teamsMatch:true,physical:2,originalWS:5,originalDifference:-3,officialWS:2,difference:0},
-  {id:'200',name:'Sample FG',materialClass:'Finished Good',unit:'Case',teamsMatch:false,teamA:3,teamB:2,originalWS:1,originalDifference:null,officialWS:2,difference:null}
+ const report={sessionId:'S',originalSnapshotId:'BASE',grounded:{},latest:{},bothTeamsStarted:true,invalid:[],locationReadiness:{total:3,allGreen:false,neutral:1,yellow:1,red:1,issues:0},items:[
+  {id:'100',name:'Water Bottles',materialClass:'Packaging',unit:'Each',teamsMatch:true,physical:2,originalWS:5,originalDifference:-3,officialWS:2,difference:0,locationCounts:[{locationId:'Location 1',physical:1},{locationId:'Location 2',physical:1}]},
+  {id:'200',name:'Sample FG',materialClass:'Finished Good',unit:'Case',teamsMatch:false,teamA:3,teamB:2,originalWS:1,originalDifference:null,officialWS:2,difference:null,locationCounts:[{locationId:'Location 1',physical:null,teamA:3,teamB:2}]}
  ]};
  const writes=[];
  const run={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},
@@ -876,24 +876,44 @@ require('./location-admin.test.js');
    this.success({status:'',note:'',...item.review,[req.field]:req.value,revision:'r'+writes.length});
   }};
  const start=script[1].indexOf('const erpStatusChoices='),end=script[1].indexOf('let extendedRows=',start);
- new Function('el','document','invRun','setupTime','let erpReadVersion=0;'+script[1].slice(start,end))(
+ const erp=new Function('el','document','invRun','setupTime','let erpReadVersion=0;'+script[1].slice(start,end)+'\nreturn {syncErpActiveSession};')(
   node,{createElement:()=>node('erp-'+nodes.size)},()=>run,()=>'snapshot time');
+ erp.syncErpActiveSession(null);
+ assert.equal(node('erpSessionName').textContent,'No active session');
+ assert(node('loadErpComparison').disabled);
+ assert(!html.includes('id="erpSession"'));
+ erp.syncErpActiveSession({id:'S',name:'Test1'});
+ assert.equal(node('erpSessionName').textContent,'Active session: Test1');
  node('loadErpComparison').click();
+ assert(!node('erpLocationWarning').hidden);assert.match(node('erpLocationWarningText').textContent,/1 not started, 1 in progress, 1 need review/);
+ let opened=false;node('tab-location-comparison').click=()=>{opened=true;};
+ node('erpOpenLocationComparison').click();assert(opened);
  const getTable=()=>node('erpComparisonResults').children[0].children[0];
  const [head,body]=getTable().children;
  assert.deepEqual(head.children[0].children.map(n=>n.children[0].textContent),
   ['Item','Class of material','Count','WS Baseline','Difference','Status','Note','WS Latest Snapshot','Difference']);
  assert.equal(head.children[0].children[4].title,'Count minus WS Baseline');
  assert.equal(head.children[0].children[8].title,'Count minus WS Latest Snapshot');
- const rowValues=row=>row.children.filter((_,i)=>i!==5&&i!==6).map(n=>n.textContent);
- assert.deepEqual(rowValues(body.children[0]),['100 · Water Bottles','Packaging','2 Each','5','-3','2','0']);
- assert.deepEqual(rowValues(body.children[1]),['200 · Sample FG','Finished Good','A 3 / B 2 Case','1','—','2','—']);
+ const rowValues=row=>row.children.filter((_,i)=>i!==5&&i!==6).map((n,i)=>i===0?n.children[0].textContent:n.textContent);
+ assert.deepEqual(rowValues(body.children[0]),['+ Water Bottles','Packaging','2 Each','5','-3','2','0']);
+ assert.deepEqual(rowValues(body.children[1]),['+ Sample FG','Finished Good','A 3 / B 2 Case','1','—','2','—']);
  const rows=()=>getTable().children[1].children;
  const header=i=>getTable().children[0].children[0].children[i];
- header(3).children[0].click();assert.equal(rows()[0].children[0].textContent,'200 · Sample FG');
+ header(3).children[0].click();assert.equal(rows()[0].children[0].children[0].textContent,'+ Sample FG');
  assert.equal(header(3)['aria-sort'],'ascending');
- header(3).children[0].click();assert.equal(rows()[0].children[0].textContent,'100 · Water Bottles');
+ header(3).children[0].click();assert.equal(rows()[0].children[0].children[0].textContent,'+ Water Bottles');
  assert.equal(header(3)['aria-sort'],'descending');
+ const toggle=()=>rows()[0].children[0].children[0].click({stopPropagation(){}});
+ assert.equal(rows().length,2);
+ rows()[0].click({target:{closest:()=>null}});
+ assert.equal(rows().length,3);
+ assert.equal(rows()[0].children[0].children[0]['aria-expanded'],'true');
+ const detail=rows()[1].children[0].children[0].children[1].children;
+ assert.deepEqual(detail.map(row=>row.children.map(c=>c.textContent)),[['Location 1','1 Each'],['Location 2','1 Each']]);
+ toggle();assert.equal(rows().length,2);
+ rows()[1].children[0].children[0].click({stopPropagation(){}});
+ assert.equal(rows()[2].children[0].children[0].children[1].children[0].children[1].textContent,'A 3 Case / B 2 Case');
+ rows()[1].children[0].children[0].click({stopPropagation(){}});
  const filter=node('erpMaterialFilter');
  assert.deepEqual(filter.children.map(x=>x.value),['','Finished Good','Packaging']);
  filter.value='Packaging';filter.change();assert.equal(rows().length,1);
@@ -914,7 +934,8 @@ require('./location-admin.test.js');
  assert.equal(writes.at(-1).field,'note');assert.equal(writes.at(-1).revision,'r3');
  assert.equal(rows()[0].children[6].children[0].textContent,'Adjusted in WS');
  filter.value='';filter.change();
- report.bothTeamsStarted=false;node('loadErpComparison').click();
+ report.bothTeamsStarted=false;report.locationReadiness={allGreen:true,total:3};node('loadErpComparison').click();
+ assert(node('erpLocationWarning').hidden);
  assert.equal(rows()[1].children[2].textContent,'Waiting for both teams');
  console.log('PASS: ERP filter, bidirectional sort, independent differences and all review statuses and notes');
 }

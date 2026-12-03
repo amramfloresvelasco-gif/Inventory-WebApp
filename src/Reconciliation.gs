@@ -4,13 +4,20 @@ function invErpComparisonSnapshots_(session,registered){
   const legacy=invWsVersionHistory_(session,registered),latest=legacy[0];
   return {grounded:latest,latest,legacy};
 }
+function invErpLocationReadiness_(map){
+  const counts={neutral:0,yellow:0,red:0,green:0};
+  for(const loc of map.locations)counts[loc.color]++;
+  return {...counts,allGreen:map.allGreen,total:map.locations.length,issues:map.invalid.length};
+}
 function invReconciliationPreview_(sessionId) {
   const {row:session}=invWsSnapshotSession_(sessionId);
+  if(String(session.Status).trim().toUpperCase()!=='OPEN')throw Error('There is no active session for this comparison.');
   const split=!!session.GroundedWSSnapshotID;
   const {grounded,latest,legacy}=invErpComparisonSnapshots_(session,invRows_('WSSnapshots'));
   if(!grounded||!latest)throw new Error('WS Baseline Inventory has not been imported for this session.');
   const snapshotId=String(latest.SnapshotID),originalSnapshotId=String(grounded.SnapshotID);
-  const products=new Map(invSessionProductRows_(session,legacy).map(p=>[String(p.WSItemID),p]));
+  const productRows=invSessionProductRows_(session,legacy);
+  const products=new Map(productRows.map(p=>[String(p.WSItemID),p]));
   const ws=new Map(),originalWs=snapshotId===originalSnapshotId?ws:new Map(),invalid=[],physical={A:new Map(),B:new Map()};
   function add(map,id,amount) {map.set(id,(map.get(id)||0)+amount);}
   let officialRows=0,originalRows=0;
@@ -37,8 +44,12 @@ function invReconciliationPreview_(sessionId) {
   const officialMeta=invWsVersionMeta_(latest),originalMeta=invWsVersionMeta_(grounded);
   if(!officialRows||!originalRows||(officialMeta&&officialMeta.rows!==officialRows)||(originalMeta&&originalMeta.rows!==originalRows))
     throw Error('A linked WS snapshot has missing or unexpected saved balances.');
-  const startedTeams=new Set();
-  for(const r of invCorrectionSnapshot_(sessionId)) {
+  const view=invLocationEntryView_(sessionId,productRows);
+  const entries=invLocationEffectiveRows_(view);
+  const locationMap=invBuildLocationComparison_(sessionId,invLocationRowsWithHistory_(invRows_('Locations'),view.rows),productRows,entries);
+  const locations=new Map(locationMap.locations.map(x=>[x.locationId,x]));
+  const startedTeams=new Set(),byItemLocation=new Map();
+  for(const r of entries) {
     if(String(r.SessionID)!==sessionId||String(r.Status).toUpperCase()!=='ACTIVE')continue;
     const team=String(r.Team).toUpperCase();
     if(!physical[team]){invalid.push({id:String(r.WSItemID),reason:'Unknown team'});continue;}
@@ -62,19 +73,31 @@ function invReconciliationPreview_(sessionId) {
       invalid.push({id,reason:'Invalid raw material count UOM'});continue;
     }
     add(physical[team],id,amount);startedTeams.add(team);
+    const locationId=String(r.LocationID||'');
+    if(!byItemLocation.has(id))byItemLocation.set(id,new Map());
+    const atItem=byItemLocation.get(id);
+    if(!atItem.has(locationId))atItem.set(locationId,{locationId,teamA:null,teamB:null});
+    const quantities=atItem.get(locationId),key='team'+team;
+    quantities[key]=(quantities[key]??0)+amount;
   }
   const ids=new Set([...originalWs.keys(),...ws.keys(),...physical.A.keys(),...physical.B.keys()]);
   const items=[...ids].map(id=>{
     const a=physical.A.get(id)||0,b=physical.B.get(id)||0,original=originalWs.get(id)||0,official=ws.get(id)||0;
     const matched=startedTeams.size===2&&Math.abs(a-b)<1e-8;
     const product=products.get(id),materialClass=String(product?.ClassOfMaterial||'');
-    return {id,name:String(product?.ItemName||''),materialClass,
+    const locationCounts=[...(byItemLocation.get(id)?.values()||[])].map(row=>{
+      const location=locations.get(row.locationId);
+      const matchedAtLocation=row.teamA!==null&&row.teamB!==null&&Math.abs(row.teamA-row.teamB)<1e-8;
+      return {...row,physical:matchedAtLocation?row.teamA:null,
+        needsReview:!location||location.invalidCount>0||location.duplicateLocation||location.blankLocation};
+    }).sort((a,b)=>a.locationId.localeCompare(b.locationId,undefined,{numeric:true}));
+    return {id,name:String(product?.ItemName||''),materialClass,locationCounts,
       unit:materialClass.toLowerCase()==='finished good'?'Case':String(product?.DefaultUOM||''),
       teamA:a,teamB:b,teamsMatch:matched,originalWS:original,officialWS:official,
       physical:matched?a:null,originalDifference:matched?a-original:null,difference:matched?a-official:null};
   });
-  return {sessionId,snapshotId,originalSnapshotId,snapshotVersion:Number(latest.Version),
-    grounded:invWsVersionPublic_(grounded,true),latest:invWsVersionPublic_(latest,true),items,invalid,bothTeamsStarted:startedTeams.size===2,readyForReview:invalid.length===0&&items.every(x=>x.teamsMatch),
+  return {sessionId,snapshotId,originalSnapshotId,locationReadiness:invErpLocationReadiness_(locationMap),snapshotVersion:Number(latest.Version),
+    grounded:invWsVersionPublic_(grounded,true),latest:invWsVersionPublic_(latest,true),items,invalid,bothTeamsStarted:startedTeams.size===2,readyForReview:locationMap.allGreen&&invalid.length===0&&items.every(x=>x.teamsMatch),
     note:'Preview only; zero counts are not proof of a completed location. Location map completion gate is pending.'};
 }
 function apiInventoryAdminReconciliationPreview(input) {

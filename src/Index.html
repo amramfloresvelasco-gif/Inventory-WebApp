@@ -169,6 +169,14 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 #erpNoteDialog{width:min(32rem,calc(100% - 2rem));max-height:90vh;overflow:auto;box-sizing:border-box;border:1px solid #bac8db;border-radius:12px;padding:1rem}
 #erpNoteDialog::backdrop{background:#0f172a80}
 #erpNoteText{display:block;width:100%;min-height:6rem;resize:vertical;box-sizing:border-box}
+.erp-location-warning{background:#fff4d5;border:1px solid #e8c771;border-radius:8px;padding:.65rem;margin:.6rem 0;color:#5e4600}
+.erp-location-warning p{margin:0 0 .45rem}
+.erp-summary-row{cursor:pointer}
+.erp-item-toggle{padding:4px 0;margin:0;width:auto;min-height:36px;background:transparent;color:#144e91;text-align:left;font:inherit;font-weight:600}
+.erp-item-toggle:hover,.erp-item-toggle:focus-visible{text-decoration:underline}
+.erp-location-breakdown>td{background:#f1f5fa;padding-left:1.5rem}
+.erp-location-breakdown table{width:auto;border-collapse:collapse}
+.erp-location-breakdown table td,.erp-location-breakdown table th{padding:.3rem 1rem .3rem .4rem}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
@@ -264,9 +272,11 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <tbody id="mapEntriesRows"></tbody></table></div><button id="mapEntriesMore" type="button" hidden>Load more entries</button></section>
 </section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Team A/B totals must agree for an item to show a physical count. Status and notes are for reviewing the baseline difference; they do not change counts or WS snapshots.</p>
 <div class="erp-toolbar">
-<label for="erpSession">Inventory session<select id="erpSession"></select></label>
+<p id="erpSessionName" role="status">Checking active session…</p>
 <label for="erpMaterialFilter">Class of material<select id="erpMaterialFilter" disabled><option value="">All classes</option></select></label>
 <button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button></div>
+<div id="erpLocationWarning" class="erp-location-warning" hidden><p id="erpLocationWarningText" role="alert"></p>
+<button id="erpOpenLocationComparison" class="inventory-link" type="button">Open Location Comparison</button></div>
 <p id="erpComparisonStatus" role="status"></p><p id="erpReviewStatus" role="status"></p><div id="erpComparisonResults"></div>
 <dialog id="erpNoteDialog" aria-labelledby="erpNoteTitle"><form id="erpNoteForm">
 <h3 id="erpNoteTitle">Edit Note</h3><p id="erpNoteItem"></p>
@@ -823,9 +833,7 @@ function loadAdmin(){
   el('employeeCountsState').textContent=r.employeeCountsEnabled===true?'Employee counting is on for active Counters.':'Employee counting is off. Adding a Counter does not turn it on.';
   listedUsers=Array.isArray(r.users)?r.users:[];signedInAdmin=String(r.currentUserEmail||'').trim().toLowerCase();usersReady=true;
   renderInventoryUsers();if(firstLoad)userMessage('');
-  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();refreshErpSessionOptions(
-   adminSessionHistory.filter(r=>r.id&&['OPEN','CLOSED','FROZEN'].includes(String(r.status).toUpperCase())).slice().reverse(),
-   activeSession()?.id||'');
+  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();
  }).withFailureHandler(e=>{
   usersReady=false;renderInventoryUsers();userMessage('Could not refresh users. '+(e.message||String(e)));
  }).apiInventoryAdminOverview();
@@ -898,6 +906,7 @@ function activeSession(){
 function renderAdminSession(){
  const active=activeSession(),known=data?.user?.role==='administrator',openCount=data?.sessions?.length;
  const canStart=known&&openCount===0;
+ syncErpActiveSession(active);
  el('activeSessionName').textContent=active?'Active session: '+(active.name||active.id):
   !known?'Active session unavailable.':openCount>1?'Multiple open sessions need administrator review.':'No active session';
  el('closeSession').hidden=!known||!active;el('closeSession').disabled=sessionSaving||setupBusy;
@@ -920,7 +929,7 @@ function changeSession(action,session){
   clearSetupState();
   const verb=action==='close'?'Closed':action==='reopen'?'Reopened':'Created';
   adminMessage(verb+' session '+r.name+'.');el('entryList').replaceChildren();
-  resetLocationComparison();
+  resetLocationComparison();syncErpActiveSession(null);
   bootstrap();
  }).withFailureHandler(e=>{adminMessage(e.message||String(e));bootstrap();});
  if(action==='close')run.apiInventoryAdminCloseSession({sessionId:active.id});
@@ -1142,27 +1151,37 @@ el('inventoryName').addEventListener('input',renderSessionSetup);
 
 const erpStatusChoices=['Match','Explained','Unexplained'];
 const erpColumns=[
- ['item','Item',x=>x.name||x.id],['material','Class of material',x=>x.materialClass],['count','Count',x=>x.physical],
+ ['item','Item',x=>x.name],['material','Class of material',x=>x.materialClass],['count','Count',x=>x.physical],
  ['baseline','WS Baseline',x=>x.originalWS],['baselineDiff','Difference',x=>x.originalDifference,'Count minus WS Baseline'],
  ['status','Status',x=>x.review?.status],['note','Note',x=>x.review?.note],['latest','WS Latest Snapshot',x=>x.officialWS],
  ['latestDiff','Difference',x=>x.difference,'Count minus WS Latest Snapshot']
 ];
-let erpReport=null,erpNoteEdit=null,erpSort={key:'',direction:1};
+let erpReport=null,erpNoteEdit=null,erpSort={key:'',direction:1},erpSessionId='';
+const erpExpandedItems=new Set();
 const erpReviewPending=new Set();
 const erpCompareText=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-function refreshErpSessionOptions(rows,active){
- const select=el('erpSession'),old=select.value;
- select.replaceChildren();
- for(const r of rows){const option=document.createElement('option');option.value=r.id;option.textContent=r.name||r.id;select.append(option);}
- select.value=rows.some(r=>r.id===old)?old:active||rows[0]?.id||'';
- if(erpReport&&erpReport.sessionId!==select.value)clearErpResults();
- el('loadErpComparison').disabled=!select.value;
+function syncErpActiveSession(session){
+ const next=session?.id||'';
+ el('erpSessionName').textContent=next?'Active session: '+(session.name||session.id):'No active session';
+ if(next!==erpSessionId){erpSessionId=next;erpExpandedItems.clear();clearErpResults();}
+ if(!next)el('loadErpComparison').disabled=true;
 }
 function clearErpResults(text=''){
  ++erpReadVersion;erpReport=null;
  el('erpComparisonResults').replaceChildren();el('erpComparisonStatus').textContent=text;
+ el('erpLocationWarning').hidden=true;el('erpLocationWarningText').textContent='';
  el('erpReviewStatus').textContent='';el('erpMaterialFilter').disabled=true;
- el('loadErpComparison').disabled=!el('erpSession').value;
+ el('loadErpComparison').disabled=!erpSessionId;
+}
+function showErpLocationWarning(ready){
+ const panel=el('erpLocationWarning'),message=el('erpLocationWarningText');
+ if(ready?.allGreen){panel.hidden=true;message.textContent='';return;}
+ const details=ready?.total?[
+  ready.neutral?ready.neutral+' not started':null,ready.yellow?ready.yellow+' in progress':null,
+  ready.red?ready.red+' need review':null,ready.issues?ready.issues+' count entries need review':null
+ ].filter(Boolean).join(', '):'No count locations are available.';
+ message.textContent='Location Comparison is not all green. Treat these ERP figures as a preview.'+(details?' '+details:'');
+ panel.hidden=false;
 }
 function erpClass(x){return String(x.materialClass||'').trim()||'Unclassified';}
 function erpRefreshClassOptions(){
@@ -1188,7 +1207,29 @@ function erpVisibleItems(){
   return cmp*erpSort.direction||erpCompareText.compare(a.id,b.id);
  });
 }
-function erpItemLabel(x){return x.name?x.id+' · '+x.name:x.id;}
+function erpItemLabel(x){return String(x.name||'').trim()||'Unnamed item';}
+function renderErpLocationBreakdown(item,show,detailId){
+ const row=document.createElement('tr');row.className='erp-location-breakdown';row.id=detailId;
+ const cell=document.createElement('td');cell.colSpan=erpColumns.length;row.append(cell);
+ const locations=item.locationCounts||[];
+ if(!locations.length){cell.textContent='No physical counts were recorded for this item.';return row;}
+ const table=document.createElement('table'),head=document.createElement('thead'),labels=document.createElement('tr');
+ table.setAttribute('aria-label','Counts by location for '+erpItemLabel(item));
+ for(const title of ['Location','Physical Count']){
+  const th=document.createElement('th');th.scope='col';th.textContent=title;labels.append(th);
+ }
+ head.append(labels);table.append(head);
+ const body=document.createElement('tbody'),unit=item.unit?' '+item.unit:'';
+ for(const location of locations){
+  const line=document.createElement('tr'),name=document.createElement('th'),count=document.createElement('td');
+  name.scope='row';name.textContent=location.locationId||'Unknown location';
+  const team=v=>v==null?'Not counted':show(v)+unit;
+  count.textContent=location.physical==null?'A '+team(location.teamA)+' / B '+team(location.teamB):show(location.physical)+unit;
+  if(location.needsReview)count.textContent+=' (needs review)';
+  line.append(name);line.append(count);body.append(line);
+ }
+ table.append(body);cell.append(table);return row;
+}
 function renderErpComparison(){
  if(!erpReport)return;
  const target=el('erpComparisonResults'),left=target.firstElementChild?.scrollLeft||0;
@@ -1216,11 +1257,22 @@ function renderErpComparison(){
   const row=document.createElement('tr'),cell=document.createElement('td');
   cell.colSpan=erpColumns.length;cell.textContent='No items match this filter.';row.append(cell);tbody.append(row);
  }
- for(const x of items){
-  const row=document.createElement('tr');
+ for(const [index,x] of items.entries()){
+  const row=document.createElement('tr');row.className='erp-summary-row';
+  const expanded=erpExpandedItems.has(x.id),buttonId='erp-item-toggle-'+index,detailId='erp-item-detail-'+index;
+  const toggle=document.createElement('button');toggle.id=buttonId;toggle.type='button';toggle.className='erp-item-toggle';
+  toggle.textContent=(expanded?'− ':'+ ')+erpItemLabel(x);
+  toggle.setAttribute('aria-expanded',String(expanded));if(expanded)toggle.setAttribute('aria-controls',detailId);
+  const toggleDetails=()=>{
+   if(expanded)erpExpandedItems.delete(x.id);else erpExpandedItems.add(x.id);
+   renderErpComparison();el(buttonId)?.focus();
+  };
+  toggle.addEventListener('click',e=>{e.stopPropagation();toggleDetails();});
+  row.addEventListener('click',e=>{if(!e.target.closest('button, select, input, a'))toggleDetails();});
+  const itemCell=document.createElement('td');itemCell.append(toggle);row.append(itemCell);
   const unit=x.unit?' '+x.unit:'',count=x.teamsMatch?show(x.physical)+unit:erpReport.bothTeamsStarted===false?'Waiting for both teams':
    'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
-  const values=[erpItemLabel(x),x.materialClass||'—',count,show(x.originalWS),show(x.originalDifference)];
+  const values=[x.materialClass||'—',count,show(x.originalWS),show(x.originalDifference)];
   for(const v of values){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
   const status=x.review?.status||'',statusCell=document.createElement('td');
   statusCell.className='erp-review-status'+(erpStatusChoices.includes(status)?' erp-status-'+status.toLowerCase():'');
@@ -1240,6 +1292,7 @@ function renderErpComparison(){
   noteButton.addEventListener('click',()=>openErpNote(x));noteCell.append(noteButton);row.append(noteCell);
   for(const v of [show(x.officialWS),show(x.difference)]){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
   tbody.append(row);
+  if(expanded)tbody.append(renderErpLocationBreakdown(x,show,detailId));
  }
  table.append(tbody);scroller.append(table);target.replaceChildren();target.append(scroller);scroller.scrollLeft=left;
  if(erpReport.invalid.length){
@@ -1286,7 +1339,7 @@ function saveErpReview(item,field,value){
  }catch(e){failed(e);}
 }
 function runErpComparison(){
- const sessionId=el('erpSession').value;
+ const sessionId=erpSessionId;
  if(!sessionId)return;
  clearErpResults('Loading both WS snapshots and physical counts…');
  const stamp=erpReadVersion;
@@ -1297,12 +1350,12 @@ function runErpComparison(){
   el('loadErpComparison').disabled=false;
   el('erpComparisonStatus').textContent='Baseline: '+setupTime(r.grounded)+' · Latest: '+setupTime(r.latest)+
    (r.invalid.length?' · '+r.invalid.length+' issues in this preview.':'')+(r.bothTeamsStarted===false?' · Waiting for both teams to start.':'');
-  erpRefreshClassOptions();renderErpComparison();
+  showErpLocationWarning(r.locationReadiness);erpRefreshClassOptions();renderErpComparison();
  }).withFailureHandler(e=>{
   if(stamp!==erpReadVersion)return;el('loadErpComparison').disabled=false;el('erpComparisonStatus').textContent=e.message||String(e);
  }).apiInventoryAdminReconciliationPreview({sessionId});
 }
-el('erpSession').addEventListener('change',()=>clearErpResults());
+el('erpOpenLocationComparison').addEventListener('click',()=>el('tab-location-comparison').click());
 el('loadErpComparison').addEventListener('click',runErpComparison);
 el('erpMaterialFilter').addEventListener('change',renderErpComparison);
 el('erpNoteCancel').addEventListener('click',closeErpNote);

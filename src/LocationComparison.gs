@@ -128,3 +128,32 @@ function apiInventoryAdminLocationComparison(input) {
   if(!id)throw new Error('Session required.');
   return invLocationComparison_(id);
 }
+
+
+/** Read-only, administrator-only lines for both teams; no correction credentials are returned. */
+function apiInventoryAdminLocationEntries(input){
+ invRequireAdmin_();
+ if(typeof input?.sessionId!=='string'||!input.sessionId.trim()||
+    ['warehouse','bay','after'].some(k=>input[k]!=null&&(typeof input[k]!=='string'||input[k].length>150)))
+  throw Error('Invalid count entry filters.');
+ const sessionId=input.sessionId.trim(),warehouse=input.warehouse||'',bay=input.bay||'',after=input.after||'';
+ const session=invSession_(sessionId),lock=LockService.getScriptLock();
+ if(!lock.tryLock(4000))throw Error('Inventory is saving. Refresh the location entries in a moment.');
+ let raw,audits,journal=[];
+ try{
+  raw=invRows_('CountEntries');
+  audits=invRows_('CountEntryAudit');
+  if(raw.some(r=>String(r.SessionID)===sessionId&&r.ParentEntryID))journal=invPalletJournalRows_();
+ }finally{lock.releaseLock();}
+ const products=invSessionProductRows_(session);
+ const view=invEntryLines_(raw,audits,journal,products,sessionId,null,true);
+ const allowed=warehouse||bay?new Set(invRows_('Locations').filter(r=>String(r.Active).toLowerCase()==='true'&&
+  (!warehouse||String(r.Warehouse)===warehouse)&&(!bay||String(r.Bay)===bay)).map(r=>String(r.LocationID))):null;
+ const selected=allowed?view.rows.filter(r=>allowed.has(r.location)):view.rows;
+ const position=after?selected.findIndex(r=>r.entryId===after):-1;
+ if(after&&position<0)throw Error('Count entries changed. Refresh the map to start again.');
+ const start=position+1,page=selected.slice(start,start+75);
+ const rows=page.map(({entryId,stamp,user,team,location,item,materialClass,kind,cases,bottles,other,otherUnit,notes,status,needsReview})=>
+  ({entryId,stamp,user,team,location,item,materialClass,kind,cases,bottles,other,otherUnit,notes,status,needsReview}));
+ return {sessionId,rows,total:selected.length,next:rows.length&&start+rows.length<selected.length?rows.at(-1).entryId:null};
+}

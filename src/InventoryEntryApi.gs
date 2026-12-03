@@ -93,6 +93,7 @@ function apiInventoryEntryMyEntries(input){
  return {rows:page,nextOffset:offset+page.length<own.length?offset+page.length:null};
 }
 function invBuildMyEntries_(rows,journal,products,sessionId,email){
+ const allOwners=email===null;
  const groups=new Map(),byParent=new Map(),byEntry=new Map(),byJournal=new Map();
  const catalog=new Map(products.map(p=>[String(p.WSItemID),p]));
  const add=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
@@ -102,7 +103,7 @@ function invBuildMyEntries_(rows,journal,products,sessionId,email){
   if(parent)add(byParent,parent,row);
   if(entry)add(byEntry,entry,row);
   if(String(row.SessionID)!==sessionId||String(row.Status).toUpperCase()!=='ACTIVE'||
-     String(row.EnteredBy).trim().toLowerCase()!==email)continue;
+     (!allOwners&&String(row.EnteredBy).trim().toLowerCase()!==email))continue;
   add(groups,parent?'P:'+parent:'E:'+entry,row);
  }
  const result=[];
@@ -112,12 +113,13 @@ function invBuildMyEntries_(rows,journal,products,sessionId,email){
   const declaration=method==='EMPTY'?'Empty':method==='NO_COUNT'?'No Count':'';
   let cases=null,bottles=null,other=null,otherUnit='',needsReview=false;
   if(parent){
+   const owner=String(first.EnteredBy).trim().toLowerCase();
    const scope={sessionId,locationId:String(first.LocationID),productId,team:String(first.Team).toUpperCase(),
-    email,entryMethod:String(first.EntryMethod),notes:String(first.Notes||'')};
+    email:owner,entryMethod:String(first.EntryMethod),notes:String(first.Notes||'')};
    try{
     const records=byJournal.get(parent)||[],record=records[0],intent=JSON.parse(String(record.IntentJSON));
     if(!intent||intent.version!==1||intent.parentSubmissionId!==parent||String(record.SessionID)!==sessionId||
-       String(record.CreatedBy).trim().toLowerCase()!==email||
+       String(record.CreatedBy).trim().toLowerCase()!==owner||
        !Object.keys(scope).every(k=>intent[k]===scope[k])||!Array.isArray(intent.children)||
        !intent.children.length||intent.children.length>102||intent.childCount!==intent.children.length||
        new Set(intent.children.map(c=>c.entryId)).size!==intent.children.length||
@@ -225,18 +227,19 @@ function invOriginalPalletRows_(rows,audits,sessionId){
   lines.get(String(r.EntryID))?.revision?{...r,Status:'ACTIVE'}:r);
 }
 function invEntryLines_(raw,audits,journal,products,sessionId,email,includeVoided){
+ const allOwners=email===null;
  const state=invCorrectionState_(raw,audits,sessionId);
  const originals=invOriginalPalletRows_(raw,audits,sessionId);
  const check=invBuildMyEntries_(originals,journal,products,sessionId,email);
  const byBatch=new Map(check.map(x=>[x.key,x]));
  const byChild=new Map();
  for(const j of journal){
-  if(String(j.SessionID)!==sessionId||String(j.CreatedBy).trim().toLowerCase()!==email)continue;
+  if(String(j.SessionID)!==sessionId||(!allOwners&&String(j.CreatedBy).trim().toLowerCase()!==email))continue;
   try{const i=JSON.parse(String(j.IntentJSON));i.children.forEach((c,index)=>byChild.set(c.entryId,{kind:c.kind,index}));}catch(_){}
  }
  const batches=new Map(),result=[];
  for(const line of state.lines.values()){
-  if(String(line.row.EnteredBy).trim().toLowerCase()!==email)continue;
+  if(!allOwners&&String(line.row.EnteredBy).trim().toLowerCase()!==email)continue;
   const parent=String(line.row.ParentEntryID||'');
   if(parent&&line.status==='ACTIVE'){
    if(!batches.has(parent))batches.set(parent,[]);
@@ -245,7 +248,7 @@ function invEntryLines_(raw,audits,journal,products,sessionId,email,includeVoide
  }
  for(const [entryId,line] of state.lines){
   const r=line.row,parentId=String(r.ParentEntryID||'');
-  if(String(r.EnteredBy).trim().toLowerCase()!==email||
+  if((!allOwners&&String(r.EnteredBy).trim().toLowerCase()!==email)||
      (line.status!=='ACTIVE'&&!(includeVoided&&line.status==='VOIDED'&&line.revision)))continue;
   const batch=byBatch.get(parentId?'P:'+parentId:'E:'+entryId);
   const child=byChild.get(entryId),decl=['EMPTY','NO_COUNT'].includes(String(r.EntryMethod).toUpperCase());
@@ -253,11 +256,12 @@ function invEntryLines_(raw,audits,journal,products,sessionId,email,includeVoide
   const kind=decl?'Location status':({'full-pallet':'Full pallet','partial-pallet':'Partial pallet','loose-bottles':'Loose bottles'})[child?.kind]||'Count';
   const qty=needsReview?null:line.quantity,unit=String(r.UOM||'');
   result.push({entryId,parentId,revision:line.revision,status:line.status,kind,childIndex:child?.index??0,
-   stamp:invEntryStamp_(r.EnteredAt),location:String(r.LocationID), item:batch?.item||String(r.WSItemID||r.EntryMethod),
+   stamp:invEntryStamp_(r.EnteredAt),...(allOwners?{team:String(r.Team||''),user:String(r.EnteredBy||'')}:{}),
+   location:String(r.LocationID), item:batch?.item||String(r.WSItemID||r.EntryMethod),
    materialClass:batch?.materialClass||'',cases:unit==='Case'?qty:null,bottles:unit==='Bottle'?qty:null,
    other:!decl&&!['Case','Bottle'].includes(unit)?qty:null,otherUnit:unit,quantity:qty,
-   notes:String(r.Notes||''),needsReview,canEdit:!decl&&!needsReview&&line.status==='ACTIVE',
-   canVoid:!needsReview&&line.status==='ACTIVE',batchSize:parentId?(batches.get(parentId)||[]).length:0});
+   notes:String(r.Notes||''),needsReview,canEdit:!allOwners&&!decl&&!needsReview&&line.status==='ACTIVE',
+   canVoid:!allOwners&&!needsReview&&line.status==='ACTIVE',batchSize:parentId?(batches.get(parentId)||[]).length:0});
  }
  return {state,rows:result.sort((a,b)=>b.stamp-a.stamp||(a.parentId||a.entryId).localeCompare(b.parentId||b.entryId)||a.childIndex-b.childIndex)};
 }

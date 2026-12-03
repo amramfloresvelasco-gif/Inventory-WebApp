@@ -53,6 +53,18 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inventory-tabs button,.inventory-link{width:auto;margin:0;min-height:44px;max-width:100%;padding:8px 12px;background:#edf2f9;color:#17243b;overflow-wrap:anywhere}
 .inventory-tabs button[aria-pressed="true"]{background:#1755a5;color:#fff}
 .inventory-view h3{margin-top:0}
+.location-comparison-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:8px 16px}
+.location-comparison-toolbar h3{margin:0}
+.location-map-filter{flex:0 1 190px;min-width:min(140px,100%);max-width:100%}
+.location-map-filter label{margin:0 0 4px}
+.location-map-filter select{padding:8px 10px;min-height:38px}
+.location-entry-section{margin-top:18px}
+.location-entry-section h4{margin-bottom:6px}
+.location-entry-section .product-change-table{min-width:970px}
+.location-entry-section td:first-child,.location-entry-section td:nth-child(2){white-space:nowrap}
+.location-entry-section .location-entry-voided{background:#eff2f6}
+#mapEntriesMore{width:auto}
+#mapEntriesMore[hidden]{display:none}
 .inventory-view{min-width:0;overflow-wrap:anywhere}
 .inv-perf-button,.inv-perf-panel{left:calc(var(--inventory-rail) + 8px)}
 .inv-perf-panel{width:min(420px,calc(100% - var(--inventory-rail) - 16px))}
@@ -153,7 +165,17 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
 <div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
 <h4>Users</h4><div id="users"></div></section></div>
-<div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Read-only comparison. Team A/B totals must agree for an item to show a physical count. This preview does not finalize or freeze counts.</p>
+<div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><div class="location-comparison-toolbar"><h3>Location Comparison</h3>
+<div class="location-map-filter"><label for="mapWarehouse">Warehouse</label><select id="mapWarehouse" disabled><option value="">All warehouses</option></select></div>
+<div class="location-map-filter"><label for="mapBay">Bay</label><select id="mapBay" disabled><option value="">All bays</option></select></div>
+</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div>
+<section class="location-entry-section" aria-labelledby="mapEntriesTitle"><h4 id="mapEntriesTitle">Count entries</h4>
+<p id="mapEntriesStatus" role="status"></p>
+<div class="product-change-scroll" role="region" aria-label="Location count entries" tabindex="0">
+<table class="product-change-table"><thead><tr><th scope="col">Timestamp</th><th scope="col">User</th><th scope="col">Count</th>
+<th scope="col">Location</th><th scope="col">Item</th><th scope="col">Class of material</th><th scope="col">Line type</th><th scope="col">Cases</th><th scope="col">Loose bottles</th><th scope="col">Other quantity</th><th scope="col">Notes</th><th scope="col">Status</th></tr></thead>
+<tbody id="mapEntriesRows"></tbody></table></div><button id="mapEntriesMore" type="button" hidden>Load more entries</button></section>
+</section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Read-only comparison. Team A/B totals must agree for an item to show a physical count. This preview does not finalize or freeze counts.</p>
 <label for="erpSession">Inventory session</label><select id="erpSession"></select>
 <button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button>
 <p id="erpComparisonStatus" role="status"></p><div id="erpComparisonResults"></div></section></div>
@@ -367,36 +389,110 @@ el('markEmpty').addEventListener('click',()=>{
   message((e.message||String(e))+' — retry EMPTY with the same submission ID.',true);
  }).apiInventoryMarkEmpty({team:el('myTeam').value,entryId:pendingEmptyId,sessionId,locationId});
 });
-function refreshLocationMap(){
- const sessionId=activeSession()?.id;
- if(!sessionId){el('mapSummary').textContent='No open session.';el('locationMap').replaceChildren();return;}
- const btn=el('refreshMap');btn.disabled=true;el('mapSummary').textContent='Loading locations…';
- invRun().withSuccessHandler(r=>{
-  btn.disabled=false;if(activeSession()?.id!==sessionId)return;
-  const counts={neutral:0,yellow:0,red:0,green:0};
-  r.locations.forEach(x=>counts[x.color]++);
-  el('mapSummary').textContent='Neutral '+counts.neutral+' · Yellow '+counts.yellow+
-   ' · Red '+counts.red+' · Green '+counts.green+(r.invalid.length?' · Invalid entries '+r.invalid.length:'');
-  const grid=el('locationMap');grid.replaceChildren();el('mapDetail').hidden=true;
-  for(const x of r.locations){
-   const cell=document.createElement('button');cell.type='button';
-   cell.className='map-cell '+x.color;
-   cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase();
-   cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId;
-   cell.addEventListener('click',()=>{
-    const d=el('mapDetail');d.hidden=false;
-    d.textContent=x.warehouse+' / '+x.bay+' / '+x.locationId+
-     '\nStatus: '+x.color.toUpperCase()+
-     '\nTeam A: '+(x.emptyA?'EMPTY':x.noCountA?'NO COUNT':x.entryCountA+' entries')+
-     '\nTeam B: '+(x.emptyB?'EMPTY':x.noCountB?'NO COUNT':x.entryCountB+' entries')+
-     '\nMismatches: '+x.mismatchCount+
-     (x.differences.length?'\n'+x.differences.join('\n'):'');
-   });
-   grid.appendChild(cell);
-  }
- }).withFailureHandler(e=>{btn.disabled=false;el('mapSummary').textContent=e.message||String(e)})
- .apiInventoryAdminLocationComparison({sessionId});
+let locationMapData=null,locationMapVersion=0,locationEntriesVersion=0,locationEntriesNext=null;
+function mapFilters(){return {warehouse:el('mapWarehouse').value,bay:el('mapBay').value};}
+function setLocationMapOptions(id,values,allLabel,preferred){
+ const select=el(id);select.replaceChildren();
+ const options=[...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+ for(const value of ['',...options]){
+  const option=document.createElement('option');option.value=value;option.textContent=value||allLabel;select.append(option);
+ }
+ select.value=options.includes(preferred)?preferred:'';
+ select.disabled=!options.length;
 }
+function updateLocationBayOptions(preferred){
+ const warehouse=el('mapWarehouse').value;
+ const locations=locationMapData?.locations||[];
+ setLocationMapOptions('mapBay',locations.filter(r=>!warehouse||r.warehouse===warehouse).map(r=>r.bay),'All bays',preferred);
+}
+function renderLocationMap(){
+ if(!locationMapData)return;
+ const {warehouse,bay}=mapFilters(),r=locationMapData;
+ const locations=r.locations.filter(x=>(!warehouse||x.warehouse===warehouse)&&(!bay||x.bay===bay));
+ const counts={neutral:0,yellow:0,red:0,green:0};
+ locations.forEach(x=>counts[x.color]++);
+ const matchingIds=new Set(locations.map(x=>x.locationId));
+ const invalid=warehouse||bay?r.invalid.filter(x=>matchingIds.has(x.locationId)).length:r.invalid.length;
+ el('mapSummary').textContent=locations.length?
+  'Neutral '+counts.neutral+' · Yellow '+counts.yellow+' · Red '+counts.red+' · Green '+counts.green+(invalid?' · Invalid entries '+invalid:''):
+  'No locations match these filters.';
+ const grid=el('locationMap');grid.replaceChildren();el('mapDetail').hidden=true;
+ for(const x of locations){
+  const cell=document.createElement('button');cell.type='button';
+  cell.className='map-cell '+x.color;
+  cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase();
+  cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId;
+  cell.addEventListener('click',()=>{
+   const d=el('mapDetail');d.hidden=false;
+   d.textContent=x.warehouse+' / '+x.bay+' / '+x.locationId+
+    '\nStatus: '+x.color.toUpperCase()+
+    '\nCount 1: '+(x.emptyA?'EMPTY':x.noCountA?'NO COUNT':x.entryCountA+' entries')+
+    '\nCount 2: '+(x.emptyB?'EMPTY':x.noCountB?'NO COUNT':x.entryCountB+' entries')+
+    '\nMismatches: '+x.mismatchCount+
+    (x.differences.length?'\n'+x.differences.join('\n'):'');
+  });
+  grid.appendChild(cell);
+ }
+}
+function countLineTimestamp(value){
+ const n=Number(value);
+ return Number.isFinite(n)&&n>0?new Date(n).toLocaleString():'—';
+}
+function loadLocationEntries(after=''){
+ const sessionId=activeSession()?.id,token=++locationEntriesVersion;
+ const body=el('mapEntriesRows'),status=el('mapEntriesStatus'),more=el('mapEntriesMore');
+ if(!after){body.replaceChildren();locationEntriesNext=null;more.hidden=true;}
+ more.disabled=true;
+ if(!sessionId){status.textContent='No open session.';return;}
+ status.textContent='Loading count entries…';
+ invRun().withSuccessHandler(r=>{
+  if(token!==locationEntriesVersion||activeSession()?.id!==sessionId)return;
+  for(const entry of r.rows){
+   const tr=document.createElement('tr');
+   if(entry.status==='VOIDED')tr.className='location-entry-voided';
+   const team=entry.team==='A'?'Count 1':entry.team==='B'?'Count 2':entry.team;
+   const state=entry.status==='VOIDED'?'Voided':entry.needsReview?'Needs administrator review':'Active';
+   const values=[countLineTimestamp(entry.stamp),entry.user||'—',team||'—',entry.location,entry.item,entry.materialClass,entry.kind,
+    entry.cases??'—',entry.bottles??'—',entry.other==null?'—':entry.other+' '+entry.otherUnit,entry.notes,state];
+   for(const value of values){const td=document.createElement('td');td.textContent=String(value??'');tr.append(td);}
+   body.append(tr);
+  }
+  locationEntriesNext=r.next||null;more.hidden=!locationEntriesNext;more.disabled=false;
+  status.textContent=r.total?body.children.length+' of '+r.total+' count lines shown.':'No count entries match these filters.';
+ }).withFailureHandler(e=>{
+  if(token!==locationEntriesVersion)return;
+  more.disabled=false;status.textContent=e.message||String(e);
+ }).apiInventoryAdminLocationEntries({sessionId,...mapFilters(),after});
+}
+function resetLocationComparison(){
+ locationMapData=null;++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
+ for(const id of ['mapSummary','mapEntriesStatus'])el(id).textContent='';
+ el('locationMap').replaceChildren();el('mapDetail').hidden=true;
+ el('mapEntriesRows').replaceChildren();el('mapEntriesMore').hidden=true;el('refreshMap').disabled=false;
+ setLocationMapOptions('mapWarehouse',[],'All warehouses','');updateLocationBayOptions('');
+}
+function refreshLocationMap(){
+ const sessionId=activeSession()?.id,btn=el('refreshMap');
+ if(!sessionId){resetLocationComparison();el('mapSummary').textContent='No open session.';return;}
+ const token=++locationMapVersion;
+ ++locationEntriesVersion;
+ btn.disabled=true;el('mapSummary').textContent='Loading locations…';el('mapEntriesMore').disabled=true;
+ invRun().withSuccessHandler(r=>{
+  if(token!==locationMapVersion||activeSession()?.id!==sessionId)return;
+  const prior=mapFilters();btn.disabled=false;locationMapData=r;
+  setLocationMapOptions('mapWarehouse',r.locations.map(x=>x.warehouse),'All warehouses',prior.warehouse);
+  updateLocationBayOptions(prior.bay);
+  renderLocationMap();loadLocationEntries();
+ }).withFailureHandler(e=>{
+  if(token!==locationMapVersion)return;
+  btn.disabled=false;el('mapEntriesMore').disabled=false;el('mapSummary').textContent=e.message||String(e);
+ }).apiInventoryAdminLocationComparison({sessionId});
+}
+el('mapWarehouse').addEventListener('change',()=>{
+ updateLocationBayOptions(el('mapBay').value);renderLocationMap();loadLocationEntries();
+});
+el('mapBay').addEventListener('change',()=>{renderLocationMap();loadLocationEntries();});
+el('mapEntriesMore').addEventListener('click',()=>{if(locationEntriesNext)loadLocationEntries(locationEntriesNext);});
 el('refreshMap').addEventListener('click',refreshLocationMap);
 function adminMessage(t){el('adminStatus').textContent=t}
 let listedUsers=[],signedInAdmin='',usersReady=false,userEditing=null,userSaving=false;
@@ -504,7 +600,7 @@ function changeSession(action,session){
   clearSetupState();
   const verb=action==='close'?'Closed':action==='reopen'?'Reopened':'Created';
   adminMessage(verb+' session '+r.name+'.');el('entryList').replaceChildren();
-  el('mapSummary').textContent='';el('locationMap').replaceChildren();el('mapDetail').hidden=true;
+  resetLocationComparison();
   bootstrap();
  }).withFailureHandler(e=>{adminMessage(e.message||String(e));bootstrap();});
  if(action==='close')run.apiInventoryAdminCloseSession({sessionId:active.id});
@@ -853,10 +949,13 @@ function showInventoryMenu(menu,tab){
  }
 }
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{
- showInventoryMenu(button.dataset.inventoryMenu);window.scrollTo(0,0);
+ showInventoryMenu(button.dataset.inventoryMenu);
+ if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison'&&!locationMapData&&!el('refreshMap').disabled)refreshLocationMap();
+ window.scrollTo(0,0);
 });
 for(const button of document.querySelectorAll('[data-inventory-tab]'))button.addEventListener('click',()=>{
  showInventoryMenu(activeInventoryMenu,button.dataset.inventoryTab);
+ if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison'&&!locationMapData&&!el('refreshMap').disabled)refreshLocationMap();
  if(activeInventoryMenu==='admin'&&activeInventoryTab==='session')loadSessionSetup(activeSession()?.id||'',true);
 });
 if(google.script.url?.getLocation)google.script.url.getLocation(location=>{

@@ -190,7 +190,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
   <div class="entries-scroll" role="region" aria-label="My inventory entries" tabindex="0">
    <table class="entries-table" role="table" aria-label="My inventory entries"><thead role="rowgroup"><tr role="row">
     <th scope="col" role="columnheader">Location</th><th scope="col" role="columnheader">Item</th><th scope="col" role="columnheader">Class of material</th><th scope="col" role="columnheader">Line type</th>
-    <th scope="col" role="columnheader">Cases</th><th scope="col" role="columnheader">Loose bottles</th><th scope="col" role="columnheader">Other quantity</th><th scope="col" role="columnheader">Notes</th><th scope="col" role="columnheader">Actions</th>
+    <th scope="col" role="columnheader">Cases</th><th scope="col" role="columnheader">Loose bottles</th><th scope="col" role="columnheader">Other quantity</th><th scope="col" role="columnheader">Notes</th><th scope="col" role="columnheader">Timestamp</th><th scope="col" role="columnheader">Actions</th>
    </tr></thead><tbody id="myEntriesRows" role="rowgroup"></tbody></table>
   </div>
   <p><button id="myEntriesMore" type="button" hidden>Load more</button></p>
@@ -321,7 +321,7 @@ function showEntryHistory(expand){
  }
 }
 const entryFields=[['location','Location'],['item','Item'],['class','Class of material'],['kind','Line type'],
- ['cases','Cases'],['bottles','Loose bottles'],['other','Other quantity'],['notes','Notes']];
+ ['cases','Cases'],['bottles','Loose bottles'],['other','Other quantity'],['notes','Notes'],['stamp','Timestamp']];
 function loadMyEntries(offset){
  const sessionId=el('session').value,body=el('myEntriesRows'),status=el('myEntriesStatus'),more=el('myEntriesMore');
  const refresh=el('myEntriesRefresh'),version=++entriesVersion;
@@ -336,7 +336,8 @@ function loadMyEntries(offset){
   for(const entry of result.rows){
    const tr=document.createElement('tr');tr.setAttribute('role','row');
    const values=[entry.location,entry.item,entry.materialClass,entry.kind||'',entry.cases??'—',entry.bottles??'—',
-    entry.other==null?'—':entry.other+' '+entry.otherUnit,entry.notes];
+    entry.other==null?'—':entry.other+' '+entry.otherUnit,entry.notes,
+    Number.isFinite(entry.stamp)&&entry.stamp>0?new Date(entry.stamp).toLocaleString():'—'];
    values.forEach((value,i)=>{
     const td=document.createElement('td'),[field,label]=entryFields[i];
     td.setAttribute('role','cell');td.dataset.field=field;td.dataset.empty=String((value==null||value===''||value==='—')&&!(field==='item'&&entry.needsReview));

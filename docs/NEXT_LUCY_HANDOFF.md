@@ -1781,3 +1781,6 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### WS History tab removed
 - Admin now has Session and Manage Users. Tools → Extended Report 2 · Legacy UOM contains its own Load snapshots button and WS snapshot picker; the report and CSV export still use the selected saved version. No saved history was deleted. Discrepancies navigation and comparison logic are unchanged.
+
+### Location Comparison filters and entry audit columns
+- Discrepancies → Location Comparison now offers Warehouse and dependent Bay filters above the map. They also scope the read-only, newest-first paged count lines beneath it. The administrator-only table uses the same per-line projection as My Entries, shows both teams separately, includes Timestamp/User and marks voided or unverified lines. My Entries adds the submission timestamp and remains restricted to its existing owner scope. No count, ERP, or release changes.

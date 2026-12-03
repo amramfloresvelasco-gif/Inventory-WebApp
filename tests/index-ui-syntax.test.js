@@ -121,7 +121,7 @@ const entryRpc={
  apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
  apiInventoryEntrySubmit(request){writes++;sentRequest=request;},
  apiInventoryEntryCorrectLine(input){assert.strictEqual(input.action,'EDIT_QTY');assert.strictEqual(input.target,'ENTRY-TEST-01');assert.strictEqual(input.revision,1);assert.strictEqual(input.quantity,95);assert.strictEqual(input.reason,'Recounted');onSuccess({ok:true});},
- apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
+ apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',stamp:Date.UTC(2026,11,3,21),materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
 };
 const openedScanners=[];
 let blockPopup=false;
@@ -310,7 +310,9 @@ assert.strictEqual(focusedEntry,'navMyEntriesTop');
 const activeRow=entryEl('myEntriesRows').firstElementChild;
 assert.strictEqual(activeRow.children[0].children[0].textContent,'Location');
 assert.strictEqual(activeRow.children[4].children[0].textContent,'Cases');
-const actions=activeRow.children[8].firstElementChild;
+assert.strictEqual(activeRow.children[8].children[0].textContent,'Timestamp');
+assert.strictEqual(activeRow.children[8].textContent,new Date(Date.UTC(2026,11,3,21)).toLocaleString());
+const actions=activeRow.children[9].firstElementChild;
 assert.deepStrictEqual(actions.children.map(b=>b.textContent),['Edit qty','Delete line','View history']);
 actions.children[0].events.click();
 assert.strictEqual(entryEl('entryCorrection').open,true);
@@ -628,4 +630,52 @@ require('./product-index-name-refresh.test.js');
  replacementWord='REPLACE';ui.importSessionSetupUpload('GROUNDED');
  assert.equal(sent.at(-1)[1].replacementWord,'REPLACE');
  assert.equal(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
+}
+
+
+require('./location-entries.test.js');
+{
+ const nodes=new Map(),requests=[];
+ const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(x){this.children.push(x);},
+   appendChild(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});
+  return nodes.get(id);};
+ const data={locations:[
+  {warehouse:'Pulaski',bay:'Bay 1',locationId:'PRA',color:'red',differences:['P1|Each']},
+  {warehouse:'Lynnville',bay:'Bay 1',locationId:'LRA',color:'yellow',differences:[]},
+  {warehouse:'Lynnville',bay:'Bay 2',locationId:'LRB',color:'green',differences:[]}
+ ],invalid:[]};
+ const savedAt=Date.UTC(2026,11,3,21);
+ const makeEntry=(entryId,user,team,location)=>({entryId,stamp:savedAt,user,team,location,item:'Sample',materialClass:'Packaging',
+  kind:'Count',other:2,otherUnit:'Each',notes:'Verified',status:'ACTIVE'});
+ const run={
+  withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
+  apiInventoryAdminLocationComparison(input){requests.push(['map',input]);this.success(data);},
+  apiInventoryAdminLocationEntries(input){
+   requests.push(['entries',input]);
+   const entry=input.warehouse==='Lynnville'?makeEntry('L1','b@example.com','B',input.bay==='Bay 2'?'LRB':'LRA'):
+    makeEntry(input.after?'P2':'P1','a@example.com','A','PRA');
+   this.success({sessionId:'S',rows:[entry],total:input.warehouse?1:2,next:input.warehouse||input.after?null:'P1'});
+  }
+ };
+ const start=script[1].indexOf('let locationMapData='),end=script[1].indexOf('function adminMessage',start);
+ const ui=new Function('el','document','activeSession','invRun',script[1].slice(start,end)+'\nreturn {refreshLocationMap};')(
+  node,{createElement:()=>node('generated-'+nodes.size)},()=>({id:'S'}),()=>run);
+ ui.refreshLocationMap();
+ assert.equal(node('locationMap').children.length,3);
+ assert.equal(node('mapEntriesRows').children[0].children[0].textContent,new Date(savedAt).toLocaleString());
+ assert.equal(node('mapEntriesRows').children[0].children[1].textContent,'a@example.com');
+ assert.equal(node('mapEntriesRows').children[0].children[2].textContent,'Count 1');
+ node('mapEntriesMore').click();
+ assert.equal(requests.at(-1)[1].after,'P1');
+ assert.equal(node('mapEntriesRows').children.length,2);
+ node('mapWarehouse').value='Lynnville';node('mapWarehouse').change();
+ assert.equal(node('locationMap').children.length,2);
+ assert.deepEqual(node('mapBay').children.map(x=>x.value),['','Bay 1','Bay 2']);
+ node('mapBay').value='Bay 2';node('mapBay').change();
+ assert.equal(node('locationMap').children.length,1);
+ assert.deepEqual(requests.at(-1)[1],{sessionId:'S',warehouse:'Lynnville',bay:'Bay 2',after:''});
+ const cells=node('mapEntriesRows').children[0].children;
+ assert.equal(cells[1].textContent,'b@example.com');assert.equal(cells[2].textContent,'Count 2');assert.equal(cells[3].textContent,'LRB');
+ node('mapWarehouse').value='Pulaski';node('mapWarehouse').change();
+ assert.equal(node('mapBay').value,'','Changing warehouse clears a bay outside the new warehouse');
 }

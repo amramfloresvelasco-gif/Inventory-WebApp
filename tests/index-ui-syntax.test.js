@@ -95,7 +95,7 @@ const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
   id,hidden:['myEntriesView','invPerfPanel','navMyEntriesTop','invPerfTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
-  click(){this.events.click?.();},setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
+  prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
@@ -310,7 +310,10 @@ assert(!entryEl('invPerfLog').value.includes('My count'),'Timing never includes 
 assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.slice(0,8).map(td=>td.textContent),
  ['LRA-C1-L1','Test Product','Finished Good','Full pallet','100','—','—','My count']);
 assert.strictEqual(focusedEntry,'navMyEntriesTop');
-const actions=entryEl('myEntriesRows').firstElementChild.children[8];
+const activeRow=entryEl('myEntriesRows').firstElementChild;
+assert.strictEqual(activeRow.children[0].children[0].textContent,'Location');
+assert.strictEqual(activeRow.children[4].children[0].textContent,'Cases');
+const actions=activeRow.children[8].firstElementChild;
 assert.deepStrictEqual(actions.children.map(b=>b.textContent),['Edit qty','Delete line','View history']);
 actions.children[0].events.click();
 assert.strictEqual(entryEl('entryCorrection').open,true);

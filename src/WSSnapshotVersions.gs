@@ -119,6 +119,47 @@ function invWsCorrectionDiff_(prior,next){
  changes.sort((a,b)=>order[a.type]-order[b.type]||a.id.localeCompare(b.id));
  return {summary,changes};
 }
+/** Check only the products used by this version, never against live WS/SPIRITS feeds. */
+function invWsCheckProductIndex_(balances,products){
+ const byId=new Map();
+ for(const item of products){
+  const id=String(item.WSItemID);
+  byId.set(id,byId.has(id)?null:item);
+ }
+ const group=v=>String(v||'').toLowerCase().replace(/[^a-z]/g,'').replace(/^finishedgoods$/,'finishedgood');
+ const issues=[],matched=new Map();
+ for(const r of balances){
+  const id=String(r.WSItemID||''),item=byId.get(id),cls=group(r.ClassOfMaterial),uom=String(r.UOM||'');
+  let reason='';
+  if(!item)reason='Item missing or duplicated in ProductIndex. Fix the catalog separately.';
+  else if(!cls||group(item.ClassOfMaterial)!==cls)reason='Material class does not match ProductIndex.';
+  else if(cls==='finishedgood'){
+   if(!['Case','Bottle'].includes(uom))reason='Finished goods must use Case or Bottle.';
+   else if(!Number.isSafeInteger(Number(item.UnitsPerCase))||Number(item.UnitsPerCase)<=0)
+    reason='Finished goods need a verified case pack.';
+  }else if(!uom||(INV_RAW_UOMS.includes(uom)&&uom!==String(item.DefaultUOM)))
+   reason='Raw material UOM does not match ProductIndex.';
+  if(!reason&&(r.Quantity==null||r.Quantity===''||!Number.isFinite(Number(r.Quantity))||Number(r.Quantity)<0))
+   reason='Missing or invalid saved quantity.';
+  if(reason)issues.push({row:r.line,id,reason});
+  else matched.set(id,[id,cls,String(item.DefaultUOM||''),cls==='finishedgood'?Number(item.UnitsPerCase):null]);
+ }
+ return {issues,facts:[...matched.values()].sort((a,b)=>a[0].localeCompare(b[0]))};
+}
+function apiInventoryAdminValidateOfficialSnapshot(input){
+ invRequireAdmin_();
+ const {row}=invWsSnapshotSession_(input?.sessionId);
+ const latest=invWsVersionHistory_(row,invRows_('WSSnapshots'))[0];
+ if(!latest||typeof input.snapshotId!=='string'||String(latest.SnapshotID)!==input.snapshotId)
+  throw Error('The official import changed or no import exists. Refresh the session and try again.');
+ const balances=invRows_('WSRows').filter(r=>String(r.SnapshotID)===input.snapshotId);
+ const recorded=invWsVersionMeta_(latest);
+ if(!balances.length||(recorded&&recorded.rows!==balances.length))
+  throw Error('The official import has missing or unexpected saved balances.');
+ const report=invWsCheckProductIndex_(balances,invRows_('ProductIndex'));
+ return {sessionId:String(row.SessionID),snapshotId:input.snapshotId,version:Number(latest.Version),
+  rows:balances.length,products:report.facts.length,issueCount:report.issues.length,issues:report.issues.slice(0,150)};
+}
 function invWsSnapshotUploadPlan_(input){
  const {row,index}=invWsSnapshotSession_(input?.sessionId);
  const id=String(row.SessionID),snapshots=invRows_('WSSnapshots'),versions=invWsVersionHistory_(row,snapshots),baseline=versions[0];
@@ -141,35 +182,27 @@ function invWsSnapshotUploadPlan_(input){
    throw Error('Enter the inventory cutoff with a time zone, for example 2026-12-03T06:00:00-06:00.');
  }
  const inputRows=invWsUploadCsv_(input.csv),p=invWsSnapshotPreview_(inputRows);
- const products=new Map();
- for(const item of invRows_('ProductIndex')){
-  const key=String(item.WSItemID);
-  products.set(key,products.has(key)?null:item);
- }
  const issues=p.rejected.map(x=>({row:inputRows[x.row-1]?.line,id:x.id,reason:x.reason}));
- const candidate=[],seen=new Set();
- const group=v=>String(v||'').toLowerCase().replace(/[^a-z]/g,'').replace(/^finishedgoods$/,'finishedgood');
- const sourceLines=new Map();
- for(const r of inputRows){const key=invWsDiffKey_(r);if(!sourceLines.has(key))sourceLines.set(key,r.line);}
+ const candidate=[],seen=new Set(),sourceLines=new Map();
+ for(const r of inputRows){
+  const key=invWsDiffKey_(r),lines=sourceLines.get(key)||[];
+  lines.push(r.line);sourceLines.set(key,lines);
+ }
  for(const x of p.accepted){
   const r={WSItemID:x.id,Warehouse:x.warehouse,UOM:x.uom,Quantity:x.originalQuantity,ItemName:x.itemName,ClassOfMaterial:x.classOfMaterial};
-  const key=invWsDiffKey_(r),item=products.get(x.id),line=sourceLines.get(key);
-  if(seen.has(key))issues.push({row:line,id:x.id,reason:'Duplicate item / warehouse / UOM. Combine these balances before importing.'});
-  else if(!item)issues.push({row:line,id:x.id,reason:'Item missing or duplicated in ProductIndex. Fix the catalog separately.'});
-  else if(group(item.ClassOfMaterial)!==group(x.classOfMaterial))issues.push({row:line,id:x.id,reason:'Material class does not match ProductIndex.'});
-  else if(group(item.ClassOfMaterial)==='finishedgood'&&(!Number.isSafeInteger(Number(item.UnitsPerCase))||Number(item.UnitsPerCase)<=0))
-   issues.push({row:line,id:x.id,reason:'Finished goods need a verified case pack.'});
-  else if(INV_RAW_UOMS.includes(x.uom)&&x.uom!==String(item.DefaultUOM))
-   issues.push({row:line,id:x.id,reason:'Raw material UOM does not match ProductIndex.'});
+  const key=invWsDiffKey_(r);r.line=sourceLines.get(key)?.shift();
+  if(seen.has(key))issues.push({row:r.line,id:x.id,reason:'Duplicate item / warehouse / UOM. Combine these balances before importing.'});
   seen.add(key);candidate.push(r);
  }
+ const catalogCheck=invWsCheckProductIndex_(candidate,invRows_('ProductIndex'));
+ issues.push(...catalogCheck.issues);
  if(!candidate.length)issues.push({reason:'No eligible warehouse balances in the file.'});
  const prior=baselineId?invRows_('WSRows').filter(r=>String(r.SnapshotID)===baselineId):[];
  if(baselineId&&!prior.length)throw Error('The official snapshot has no saved balances; administrator review required.');
- const diff=invWsCorrectionDiff_(prior,candidate);
+ const diff=issues.length?{summary:{added:0,removed:0,changed:0},changes:[]}:invWsCorrectionDiff_(prior,candidate);
  if(baselineId&&!diff.changes.length&&!issues.length)issues.push({reason:'This file has no changes from the current official snapshot.'});
  const fingerprint=issues.length?'':invProductIndexSha256_(JSON.stringify([
-  id,baselineId,cutoff,p.excluded,p.legacyZeroCount,
+  id,baselineId,cutoff,p.excluded,p.legacyZeroCount,catalogCheck.facts,
   prior.map(r=>INV_WS_UPLOAD_HEADERS.map(k=>r[k])),
   candidate.map(r=>INV_WS_UPLOAD_HEADERS.map(k=>r[k]))
  ]));

@@ -553,6 +553,7 @@ assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includ
 assert(adminSessionPanel.indexOf('id="createSession"')<adminSessionPanel.indexOf('id="sessionProductIndex"'));
 assert(adminSessionPanel.indexOf('id="sessionProductIndex"')<adminSessionPanel.indexOf('id="recentSessions"'));
 assert(!html.includes('id="tab-product-index"'));
+assert(adminSessionPanel.includes('id="sessionValidateOfficial"')&&adminSessionPanel.includes('id="sessionOpenImport"'));
 
 // The CI entry for this suite also runs the server-side session lifecycle checks.
 require('./admin-session-lifecycle.test.js');
@@ -657,12 +658,16 @@ require('./ws-snapshot-versions.test.js');
   return nodes.get(id);
  };
  const csv='WSItemID,Warehouse,UOM,Quantity,ItemName,ClassOfMaterial\n166656,1610,Each,4,Cap,Packaging';
- let version=1;
+ let version=1,locationTab='';
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
   apiInventoryAdminWSSnapshotHistory(p){
    const mk=v=>({id:'ws'+v,version:v,current:v===version,cutoff:'2026-12-03T06:00:00-06:00',reason:v===2?'Corrected balance':''});
    this.success({sessionId:p.sessionId,canUpload:true,versions:version===1?[mk(1)]:[mk(2),mk(1)]});
+  },
+  apiInventoryAdminValidateOfficialSnapshot(req){
+   sent.push(['check-current',req]);
+   this.success({sessionId:req.sessionId,snapshotId:req.snapshotId,version:1,rows:2,products:1,issueCount:0,issues:[]});
   },
   apiInventoryAdminPreviewSnapshotUpload(req){
    sent.push(['preview',req]);
@@ -674,24 +679,39 @@ require('./ws-snapshot-versions.test.js');
    sent.push(['confirm',req]);version=2;this.success({sessionId:req.sessionId,version:2});
   }
  };
- const wsStart=script[1].indexOf('let wsSelectedSession='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
- const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus',
-  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta;return {loadWsVersions,previewWsUpload,commitWsUpload};')(
-  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{});
- ui.loadWsVersions('DEC');
+ const wsStart=script[1].indexOf('let sessionOfficialId='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
+ const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','showInventoryMenu','activeSession',
+  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta;return {loadWsVersions,previewWsUpload,commitWsUpload,beginWsUpload,cancelWsUpload,syncSessionOfficialImport,validateSessionOfficialImport,openSessionWsImport};')(
+  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},(_,tab)=>{locationTab=tab;},()=>({id:'DEC'}));
+ for(const id of ['wsUploadFile','wsUploadCutoff','wsBeginUpload','tab-ws-snapshot'])node(id).focus=()=>{};
+ ui.syncSessionOfficialImport({id:'DEC'});
+ assert.match(node('sessionOfficialImportStatus').textContent,/Imported · Official version 1/);
+ assert.equal(node('sessionOpenImport').textContent,'Upload replacement');
+ ui.validateSessionOfficialImport();
+ assert.deepEqual(sent[0],['check-current',{sessionId:'DEC',snapshotId:'ws1'}]);
+ assert.match(node('sessionOfficialCheck').textContent,/No errors.*2 balances/);
+ ui.openSessionWsImport();
+ assert.equal(locationTab,'ws-snapshot');
  assert.match(node('wsVersionStatus').textContent,/Official version 1/);
  assert(node('wsUploadCutoff').readOnly);
+ assert.equal(node('wsUploadForm').hidden,false);
  node('wsUploadFile').files=[{size:csv.length,text:async()=>csv}];
- ui.previewWsUpload().then(()=>{
-  assert.equal(sent[0][1].baselineId,'ws1');
-  assert.equal(sent[0][1].sessionId,'DEC');
-  assert.match(node('wsPreviewStatus').textContent,/1 removed/);
+ ui.previewWsUpload().then(async()=>{
+  assert.equal(sent[1][1].baselineId,'ws1');
+  assert.equal(sent[1][1].sessionId,'DEC');
+  assert.match(node('wsPreviewStatus').textContent,/1 removed.*passed ProductIndex/);
   assert.equal(node('wsUploadConfirmation').hidden,false);
+  ui.cancelWsUpload();
+  assert.match(node('wsVersionStatus').textContent,/Version 1 remains official/);
+  assert.equal(node('wsUploadForm').hidden,true);
+  ui.commitWsUpload();assert.equal(sent.length,2);
+  ui.beginWsUpload();await ui.previewWsUpload();
   node('wsConfirmCutoff').checked=true;node('wsUploadReason').value='Corrected balance';
-  ui.commitWsUpload();assert.equal(sent.length,1);
+  ui.commitWsUpload();assert.equal(sent.length,3);
   node('wsConfirmRemovals').checked=true;ui.commitWsUpload();
-  assert.equal(sent[1][1].fingerprint,'test-hash');
-  assert.equal(sent[1][1].reason,'Corrected balance');
+  assert.equal(sent[3][1].fingerprint,'test-hash');
+  assert.equal(sent[3][1].reason,'Corrected balance');
+  assert.match(node('sessionOfficialImportStatus').textContent,/Official version 2/);
   assert.match(node('wsVersionStatus').textContent,/Official version 2/);
   assert.match(node('wsVersionHistory').children[1].textContent,/Superseded/);
  }).catch(e=>{console.error(e);process.exitCode=1;});

@@ -526,7 +526,7 @@ const getNav=id=>{
  return navEls.get(id);
 };
 const buttons=Object.keys(moduleTabs).map(key=>Object.assign(getNav(key),{dataset:{inventoryMenu:key}}));
-const loadNav=new Function('el','document','data',script[1].slice(navStart,navEnd)+'\nreturn {showInventoryMenu,inventoryDestination};');
+const loadNav=new Function('el','document','data','let wsInlineUpload=false;'+script[1].slice(navStart,navEnd)+'\nreturn {showInventoryMenu,inventoryDestination};');
 const fakeNavDoc={querySelectorAll:()=>buttons};
 const adminNav=loadNav(getNav,fakeNavDoc,{user:{role:'administrator'}});
 assert.deepStrictEqual(adminNav.inventoryDestination('constructor','erp-comparison'),['admin','session']);
@@ -598,7 +598,7 @@ require('./session-product-index.test.js');
 {
  const nodes=new Map(),requests=[];
  let rpcSuccess,refreshes=0,confirmAction=false,isEmpty=false,loadStatus;
- const get=id=>{if(!nodes.has(id))nodes.set(id,{id,children:[],append(node){this.children.push(node);},
+ const get=id=>{if(!nodes.has(id))nodes.set(id,{id,hidden:id==='sessionProductIndex',children:[],append(node){this.children.push(node);},
   replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
  const run={
   withSuccessHandler(fn){rpcSuccess=fn;return this;},
@@ -615,7 +615,7 @@ require('./session-product-index.test.js');
  ui.syncSessionCatalogPanel(null);
  assert(get('sessionProductIndex').hidden);
  ui.syncSessionCatalogPanel({id:'INV-DECEMBER'});
- assert(!get('sessionProductIndex').hidden);
+ assert(get('sessionProductIndex').hidden);
  assert(get('importProductIndex').hidden);
  assert.deepEqual(requests[0],['status',{sessionId:'INV-DECEMBER'}]);
  const oldCallback=loadStatus;
@@ -658,16 +658,17 @@ require('./ws-snapshot-versions.test.js');
   return nodes.get(id);
  };
  const csv='WSItemID,Warehouse,UOM,Quantity,ItemName,ClassOfMaterial\n166656,1610,Each,4,Cap,Packaging';
- let version=1,locationTab='';
+ let version=1;
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
   apiInventoryAdminWSSnapshotHistory(p){
    const mk=v=>({id:'ws'+v,version:v,current:v===version,cutoff:'2026-12-03T06:00:00-06:00',reason:v===2?'Corrected balance':''});
    this.success({sessionId:p.sessionId,canUpload:true,versions:version===1?[mk(1)]:[mk(2),mk(1)]});
   },
-  apiInventoryAdminValidateOfficialSnapshot(req){
-   sent.push(['check-current',req]);
-   this.success({sessionId:req.sessionId,snapshotId:req.snapshotId,version:1,rows:2,products:1,issueCount:0,issues:[]});
+  apiInventoryAdminRefreshSharedCatalogNames(req){
+   sent.push(['refresh-names',req]);
+   this.success({sessionId:req.sessionId,empty:false,updated:1,issueCount:0,
+    changes:[{id:'166656',before:'Old cap',after:'New cap'}],issues:[]});
   },
   apiInventoryAdminPreviewSnapshotUpload(req){
    sent.push(['preview',req]);
@@ -680,18 +681,19 @@ require('./ws-snapshot-versions.test.js');
   }
  };
  const wsStart=script[1].indexOf('let sessionOfficialId='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
- const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','showInventoryMenu','activeSession',
-  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta;return {loadWsVersions,previewWsUpload,commitWsUpload,beginWsUpload,cancelWsUpload,syncSessionOfficialImport,validateSessionOfficialImport,openSessionWsImport};')(
-  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},(_,tab)=>{locationTab=tab;},()=>({id:'DEC'}));
- for(const id of ['wsUploadFile','wsUploadCutoff','wsBeginUpload','tab-ws-snapshot'])node(id).focus=()=>{};
+ const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','activeSession',
+  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta,sessionSaving=false,sessionCatalogBusy=false;return {loadWsVersions,previewWsUpload,commitWsUpload,beginWsUpload,cancelWsUpload,syncSessionOfficialImport,validateSessionSharedCatalog,openSessionWsImport};')(
+  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},()=>({id:'DEC'}));
+ for(const id of ['wsUploadFile','wsUploadCutoff','wsBeginUpload','tab-ws-snapshot','sessionOpenImport'])node(id).focus=()=>{};
  ui.syncSessionOfficialImport({id:'DEC'});
  assert.match(node('sessionOfficialImportStatus').textContent,/Imported · Official version 1/);
- assert.equal(node('sessionOpenImport').textContent,'Upload replacement');
- ui.validateSessionOfficialImport();
- assert.deepEqual(sent[0],['check-current',{sessionId:'DEC',snapshotId:'ws1'}]);
- assert.match(node('sessionOfficialCheck').textContent,/No errors.*2 balances/);
+ assert.equal(node('sessionOpenImport').textContent,'Upload New Snapshot');
+ ui.validateSessionSharedCatalog();
+ assert.deepEqual(sent[0],['refresh-names',{sessionId:'DEC'}]);
+ assert.match(node('sessionOfficialCheck').textContent,/1 product name updated.*No other fields changed/);
+ assert(node('sessionProductIndex').hidden);
  ui.openSessionWsImport();
- assert.equal(locationTab,'ws-snapshot');
+ assert.equal(node('sessionWsUploadHost').children[0],node('wsUploadForm'));
  assert.match(node('wsVersionStatus').textContent,/Official version 1/);
  assert(node('wsUploadCutoff').readOnly);
  assert.equal(node('wsUploadForm').hidden,false);
@@ -701,6 +703,7 @@ require('./ws-snapshot-versions.test.js');
   assert.equal(sent[1][1].sessionId,'DEC');
   assert.match(node('wsPreviewStatus').textContent,/1 removed.*passed ProductIndex/);
   assert.equal(node('wsUploadConfirmation').hidden,false);
+  assert.equal(node('wsCommitUpload').textContent,'Import new data');
   ui.cancelWsUpload();
   assert.match(node('wsVersionStatus').textContent,/Version 1 remains official/);
   assert.equal(node('wsUploadForm').hidden,true);
@@ -716,3 +719,5 @@ require('./ws-snapshot-versions.test.js');
   assert.match(node('wsVersionHistory').children[1].textContent,/Superseded/);
  }).catch(e=>{console.error(e);process.exitCode=1;});
 }
+
+require('./product-index-name-refresh.test.js');

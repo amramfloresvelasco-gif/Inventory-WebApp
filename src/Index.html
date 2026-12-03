@@ -105,9 +105,10 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <section id="sessionOfficialImport" aria-labelledby="sessionOfficialImportTitle" hidden>
 <h4 id="sessionOfficialImportTitle">WS snapshot import</h4>
 <p id="sessionOfficialImportStatus" role="status"></p>
-<div class="ws-action-row"><button id="sessionValidateOfficial" type="button" hidden>Validate current import against ProductIndex</button>
-<button id="sessionOpenImport" type="button" hidden>Upload WS snapshot</button></div>
+<div class="ws-action-row"><button id="sessionValidateOfficial" type="button" hidden>Validate shared catalog</button>
+<button id="sessionOpenImport" type="button" hidden>Upload New Snapshot</button></div>
 <p id="sessionOfficialCheck" role="status"></p><ul id="sessionOfficialIssues"></ul>
+<div id="sessionWsUploadHost"></div>
 </section>
 <details id="sessionProductIndex" hidden>
 <summary id="sessionProductIndexTitle">Shared ProductIndex catalog setup</summary>
@@ -140,7 +141,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <p id="wsVersionStatus" role="status">Loading sessions…</p>
 <ol id="wsVersionHistory" aria-label="WS snapshot history"></ol>
 <button id="wsBeginUpload" type="button" hidden>Upload WS snapshot</button>
-<fieldset id="wsUploadForm" hidden>
+<div id="wsSnapshotUploadHost"><fieldset id="wsUploadForm" hidden>
 <legend>Upload a complete WS snapshot</legend>
 <p class="muted">Use the full balance file, not just the rows being fixed. Use the original inventory cutoff when replacing a snapshot.</p>
 <label for="wsUploadCutoff">Inventory cutoff</label>
@@ -149,17 +150,17 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <input id="wsUploadFile" type="file" accept=".csv,text/csv">
 <p class="muted">Required columns: WSItemID, Warehouse, UOM, Quantity, ItemName, ClassOfMaterial. One row per item, warehouse and unit.</p>
 <a id="wsCsvTemplate" download="ws-snapshot-template.csv" href="data:text/csv;charset=utf-8,WSItemID%2CWarehouse%2CUOM%2CQuantity%2CItemName%2CClassOfMaterial%0D%0A">Download CSV template</a>
-<button id="wsPreviewUpload" type="button">Validate file against ProductIndex and compare</button>
+<button id="wsPreviewUpload" type="button">Validate shared catalog</button>
 <p id="wsPreviewStatus" role="status"></p>
 <div id="wsPreviewDetails"></div>
 <div id="wsUploadConfirmation" hidden>
 <div id="wsCorrectionReason" hidden><label for="wsUploadReason">Reason for correction</label><textarea id="wsUploadReason" maxlength="300" rows="2"></textarea></div>
 <label class="ws-confirm"><input id="wsConfirmCutoff" type="checkbox"> This file contains all balances for the inventory cutoff shown above.</label>
 <label class="ws-confirm" id="wsRemoveBalances" hidden><input id="wsConfirmRemovals" type="checkbox"> Remove the balances that are absent from this file.</label>
-<button id="wsCommitUpload" type="button">Accept import</button>
+<button id="wsCommitUpload" type="button">Import new data</button>
 </div>
 <button id="wsCancelUpload" type="button" class="inventory-link">Cancel upload</button>
-</fieldset>
+</fieldset></div>
 <h4>Legacy UOM report</h4><p class="muted">Choose a saved version for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">ERP Comparison is not available yet.</p></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
@@ -610,8 +611,8 @@ function showSessionCatalogRecord(record,readStatus=false){
 }
 function syncSessionCatalogPanel(active){
  const id=active?.id||null;
- el('sessionProductIndex').hidden=!id;
  if(id===sessionCatalogId)return;
+ el('sessionProductIndex').hidden=true;el('sessionProductIndex').open=false;
  sessionCatalogId=id;invLastProductPreview=null;invLastProductPreviewError=null;sessionCatalogBusy=false;
  renderProductIndexChanges(null);el('importProductIndex').hidden=true;el('importProductIndex').disabled=true;
  el('previewProductIndex').disabled=!id;el('productIndexStatus').textContent='';
@@ -680,6 +681,8 @@ function importSessionCatalog(){
  invRun().withSuccessHandler(result=>{
   if(!endSessionCatalogAction(id))return;
   showSessionCatalogRecord(result.record);
+  el('sessionProductIndex').hidden=true;el('sessionProductIndex').open=false;
+  el('sessionOfficialCheck').textContent='Shared ProductIndex catalog created.';
   el('productIndexStatus').textContent='Imported '+result.imported+' products. Catalog ready for this session.';
   bootstrap();
  }).withFailureHandler(e=>sessionCatalogFailure(id,'Import not confirmed: ',e))
@@ -741,9 +744,14 @@ function syncSessionOfficialImport(active,force=false){
  const id=active?.id||'';
  el('sessionOfficialImport').hidden=!id;
  if(id===sessionOfficialId&&!force)return;
+ if(id!==sessionOfficialId&&wsInlineUpload){
+  el('wsUploadForm').hidden=true;
+  if(!wsUploadBusy)wsResetUpload(true);
+  el('sessionOpenImport').disabled=false;
+ }
  sessionOfficialId=id;sessionOfficial=null;
  const epoch=++sessionOfficialEpoch,status=el('sessionOfficialImportStatus');
- el('sessionValidateOfficial').hidden=true;el('sessionOpenImport').hidden=true;
+ el('sessionValidateOfficial').hidden=!id;el('sessionValidateOfficial').disabled=false;el('sessionOpenImport').hidden=true;
  el('sessionOfficialCheck').textContent='';el('sessionOfficialIssues').replaceChildren();
  if(!id){status.textContent='';return;}
  status.textContent='Checking for an official import…';
@@ -753,41 +761,52 @@ function syncSessionOfficialImport(active,force=false){
   const when=v?.uploadedAt?new Date(v.uploadedAt).toLocaleString():'';
   status.textContent=v?'Imported · Official version '+v.version+' · Cutoff '+v.cutoff+
    (v.rows!=null?' · '+v.rows+' balances':'')+(when?' · Uploaded '+when:''):'No WS snapshot imported for this session.';
-  el('sessionValidateOfficial').hidden=!v;el('sessionValidateOfficial').disabled=false;
   el('sessionOpenImport').hidden=!r.canUpload;
-  el('sessionOpenImport').textContent=v?'Upload replacement':'Upload first snapshot';
+  el('sessionOpenImport').textContent='Upload New Snapshot';
  }).withFailureHandler(e=>{
   if(epoch!==sessionOfficialEpoch)return;
   status.textContent='Could not check the official import: '+(e.message||String(e));
  }).apiInventoryAdminWSSnapshotHistory({sessionId:id});
 }
-function validateSessionOfficialImport(){
- const snapshotId=sessionOfficial?.versions[0]?.id,id=sessionOfficialId,epoch=sessionOfficialEpoch;
+function validateSessionSharedCatalog(){
+ const id=sessionOfficialId,epoch=sessionOfficialEpoch;
  const button=el('sessionValidateOfficial'),status=el('sessionOfficialCheck'),list=el('sessionOfficialIssues');
- if(!snapshotId||button.disabled)return;
- button.disabled=true;list.replaceChildren();status.textContent='Checking the saved import against ProductIndex…';
+ if(!id||button.disabled||sessionSaving||sessionCatalogBusy)return;
+ button.disabled=true;list.replaceChildren();status.textContent='Checking product names against Whiskey Systems…';
  invRun().withSuccessHandler(r=>{
-  if(epoch!==sessionOfficialEpoch||r.sessionId!==id||r.snapshotId!==snapshotId)return;
+  if(epoch!==sessionOfficialEpoch||r.sessionId!==id)return;
   button.disabled=false;
-  status.textContent='Version '+r.version+' · '+(r.issueCount?r.issueCount+' issues to review':
-   'No errors. '+r.rows+' balances match '+r.products+' ProductIndex items.')+' No changes saved.';
-  for(const issue of r.issues){const li=document.createElement('li');li.textContent=issue.id+' · '+issue.reason;list.append(li);}
+  if(r.empty){
+   el('sessionProductIndex').hidden=false;el('sessionProductIndex').open=true;
+   status.textContent='The shared catalog is empty. Use initial catalog setup before uploading a WS snapshot.';
+   return;
+  }
+  el('sessionProductIndex').hidden=true;el('sessionProductIndex').open=false;
+  status.textContent=(r.updated?r.updated+' product '+(r.updated===1?'name updated.':'names updated.'):'No product names changed.')+
+   (r.issueCount?' '+r.issueCount+' items could not be checked.':'')+' No other fields changed.';
+  for(const x of r.changes){
+   const li=document.createElement('li');li.textContent=x.id+' · '+x.before+' → '+x.after;list.append(li);
+  }
+  for(const issue of r.issues){
+   const li=document.createElement('li');li.textContent=issue.id+' · '+issue.reason;list.append(li);
+  }
  }).withFailureHandler(e=>{
   if(epoch!==sessionOfficialEpoch)return;
   button.disabled=false;status.textContent=e.message||String(e);
- }).apiInventoryAdminValidateOfficialSnapshot({sessionId:id,snapshotId});
+ }).apiInventoryAdminRefreshSharedCatalogNames({sessionId:id});
 }
 function openSessionWsImport(){
  const id=sessionOfficialId;
  if(!id||!sessionOfficial?.canUpload||wsUploadBusy)return;
- showInventoryMenu('admin','ws-snapshot');
+ el('sessionWsUploadHost').append(el('wsUploadForm'));
+ wsInlineUpload=true;
+ el('sessionOpenImport').disabled=true;
  el('wsUploadSession').value=id;
  loadWsVersions(id,'',true);
- el('tab-ws-snapshot').focus();
 }
-el('sessionValidateOfficial').addEventListener('click',validateSessionOfficialImport);
+el('sessionValidateOfficial').addEventListener('click',validateSessionSharedCatalog);
 el('sessionOpenImport').addEventListener('click',openSessionWsImport);
-let wsSelectedSession='',wsHistory=null,wsPending=null,wsUploadBusy=false,wsUploadRevision=0;
+let wsSelectedSession='',wsHistory=null,wsPending=null,wsUploadBusy=false,wsUploadRevision=0,wsInlineUpload=false;
 function wsResetUpload(clearFile=false){
  ++wsUploadRevision;wsPending=null;
  if(clearFile){el('wsUploadFile').value='';el('wsUploadReason').value='';}
@@ -834,10 +853,12 @@ function loadWsVersions(id,notice='',openUpload=false){
   }
   el('wsUploadCutoff').value=latest?.cutoff||'';el('wsUploadCutoff').readOnly=!!latest;
   el('wsBeginUpload').hidden=!r.canUpload;
-  el('wsBeginUpload').textContent=latest?'Upload replacement':'Upload first snapshot';
-  if(openUpload&&r.canUpload)beginWsUpload();
+  el('wsBeginUpload').textContent='Upload New Snapshot';
+  if(openUpload&&r.canUpload&&(!wsInlineUpload||sessionOfficialId===id))beginWsUpload();
  }).withFailureHandler(e=>{
-  if(wsSelectedSession===id&&revision===wsUploadRevision)status.textContent=e.message||String(e);
+  if(wsSelectedSession!==id||revision!==wsUploadRevision)return;
+  status.textContent=e.message||String(e);
+  if(wsInlineUpload){el('sessionOfficialCheck').textContent=status.textContent;el('sessionOpenImport').disabled=false;}
  }).apiInventoryAdminWSSnapshotHistory({sessionId:id});
 }
 function beginWsUpload(){
@@ -851,7 +872,10 @@ function cancelWsUpload(){
  el('wsUploadForm').hidden=true;el('wsBeginUpload').hidden=!wsHistory?.canUpload;
  el('wsVersionStatus').textContent='Upload canceled. '+(wsHistory?.versions[0]?
   'Version '+wsHistory.versions[0].version+' remains official.':'No WS snapshot was imported.');
- if(!el('wsBeginUpload').hidden)el('wsBeginUpload').focus();
+ if(wsInlineUpload){
+  el('sessionOfficialCheck').textContent=el('wsVersionStatus').textContent;
+  el('sessionOpenImport').disabled=false;el('sessionOpenImport').focus();
+ }else if(!el('wsBeginUpload').hidden)el('wsBeginUpload').focus();
 }
 function renderWsUploadPreview(r){
  const changes=r.summary.added+r.summary.removed+r.summary.changed;
@@ -896,7 +920,7 @@ async function previewWsUpload(){
  if(!file||!cutoff){el('wsPreviewStatus').textContent='Choose a CSV file and confirm the inventory cutoff.';return;}
  if(file.size>1500000){el('wsPreviewStatus').textContent='Choose a CSV no larger than 1.5 MB.';return;}
  const sessionId=wsSelectedSession,baselineId=wsHistory.versions[0]?.id||'';
- wsLockUpload(true);el('wsPreviewStatus').textContent='Checking snapshot balances…';
+ wsLockUpload(true);el('wsPreviewStatus').textContent='Validating the new snapshot against the shared catalog…';
  try{
   const csv=await file.text(),request={sessionId,baselineId,cutoff,csv};
   invRun().withSuccessHandler(r=>{
@@ -904,7 +928,7 @@ async function previewWsUpload(){
    if(!r.ready)return;
    wsPending={request,result:r};el('wsUploadConfirmation').hidden=false;
    el('wsCorrectionReason').hidden=!baselineId;el('wsRemoveBalances').hidden=!r.summary.removed;
-   el('wsCommitUpload').textContent=baselineId?'Accept replacement':'Accept first import';
+   el('wsCommitUpload').textContent='Import new data';
   }).withFailureHandler(e=>{
    wsLockUpload(false);el('wsPreviewStatus').textContent=e.message||String(e);
   }).apiInventoryAdminPreviewSnapshotUpload(request);
@@ -921,13 +945,18 @@ function commitWsUpload(){
  wsLockUpload(true);el('wsPreviewStatus').textContent='Saving and verifying the new version…';
  invRun().withSuccessHandler(r=>{
   wsLockUpload(false);loadWsVersions(r.sessionId,'Snapshot saved.');
-  if(typeof activeSession==='function'&&activeSession()?.id===r.sessionId)syncSessionOfficialImport(activeSession(),true);
+  if(typeof activeSession==='function'&&activeSession()?.id===r.sessionId){
+   syncSessionOfficialImport(activeSession(),true);
+   el('sessionOfficialCheck').textContent='Version '+r.version+' imported. Counts vs ERP will use this version.';
+   el('sessionOpenImport').disabled=false;
+  }
   extendedRows=null;extendedMeta=null;
   el('extendedSnapshot').replaceChildren();el('extendedResults').replaceChildren();el('exportExtended').disabled=true;
   syncLegacySnapshot();snapshotStatus('Load snapshots again to include the latest version.');
  }).withFailureHandler(e=>{
   wsLockUpload(false);const error=e.message||String(e);
   loadWsVersions(request.sessionId,'Save not confirmed: '+error);
+  if(wsInlineUpload){el('sessionOfficialCheck').textContent='Save not confirmed: '+error;el('sessionOpenImport').disabled=false;}
  }).apiInventoryAdminConfirmSnapshotUpload({...request,reason,fullCutoffFile,acceptRemovals,
   fingerprint:result.fingerprint,confirm:'CONFIRM_WS_SNAPSHOT_UPLOAD'});
 }
@@ -1008,6 +1037,10 @@ function showInventoryMenu(menu,tab){
    el('view-'+name).hidden=!selected;
    el('tab-'+name).setAttribute('aria-pressed',String(selected));
   }
+ }
+ if(activeInventoryMenu==='admin'&&activeInventoryTab==='ws-snapshot'&&wsInlineUpload){
+  el('wsSnapshotUploadHost').append(el('wsUploadForm'));wsInlineUpload=false;
+  el('sessionOpenImport').disabled=false;
  }
  el('invPerfToggle').hidden=activeInventoryMenu!=='admin';
  if(activeInventoryMenu!=='admin'){

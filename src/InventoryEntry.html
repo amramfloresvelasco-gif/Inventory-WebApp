@@ -10,10 +10,10 @@ button{padding:11px 16px;border:0;border-radius:7px;background:#1755a5;color:whi
 button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padding:12px;border-radius:8px}
 small{color:#4a5870}a{color:#1755a5}
 
-.inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;justify-content:space-between;padding:20px 10px 70px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}.inv-perf-button{left:124px}.inv-perf-panel{left:124px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px 70px}body{padding-left:76px}main{padding:12px}.inv-perf-button,.inv-perf-panel{left:82px}}
+.inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;gap:8px;padding:20px 10px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}.inv-perf-button{left:124px}.inv-perf-panel{left:124px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px}body{padding-left:76px}main{padding:12px}.inv-perf-button,.inv-perf-panel{left:82px}}
 .count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
 .count-tabs{background:#e3eaf4;border-bottom:0;padding:6px 6px 0;gap:4px}.count-tabs button{background:#d5dfed;border:0;border-radius:10px 10px 0 0;padding:12px 24px}.count-tabs button[aria-selected="true"]{background:white;color:#1755a5;border:0}#manualFields[hidden],#teamSquare[hidden],#team[hidden],#session[hidden]{display:none}.manual-toggle{display:flex;align-items:center;gap:8px}.manual-toggle input{width:auto}#teamSquare{width:100%;height:36px;padding:0;border-radius:0;border:0;cursor:pointer}
- #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}#fgFilters[hidden],#productPanel[hidden],#conditionAction[hidden],#retryAction[hidden]{display:none}#reviewDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:18px;color:#1a2940}#reviewDialog::backdrop{background:#14203999}#reviewDialog #preview{overflow-wrap:anywhere}.review-buttons{display:flex;flex-wrap:wrap;gap:8px}.review-buttons button{flex:1 1 140px}#reviewEdit{background:#e3eaf4;color:#17243b}.location-condition{margin:12px 0 0;padding:0;border:0}.location-condition legend{font-weight:600;padding:0}.location-condition .manual-toggle{margin:8px 0;min-height:34px}.location-condition input{flex:none}.sidebar-bottom{display:grid;gap:8px}#countView[hidden],#myEntriesView[hidden],#myEntriesMore[hidden]{display:none}.entries-scroll{overflow:auto}.entries-table{border-collapse:collapse;width:100%;min-width:650px}.entries-table th,.entries-table td{padding:9px;text-align:left;border-bottom:1px solid #dbe1e9;vertical-align:top}.entries-table th{background:#e3eaf4}.entries-review{display:block;color:#835416;font-size:.9em;margin-top:4px}</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><div class="sidebar-bottom"><button type="button" id="navMyEntries" aria-controls="myEntriesView" disabled>My Entries</button><button type="button" id="backAdmin">Admin</button></div></nav><main id="countView">
+ #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}#fgFilters[hidden],#productPanel[hidden],#conditionAction[hidden],#retryAction[hidden]{display:none}#reviewDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:18px;color:#1a2940}#reviewDialog::backdrop{background:#14203999}#reviewDialog #preview{overflow-wrap:anywhere}.review-buttons{display:flex;flex-wrap:wrap;gap:8px}.review-buttons button{flex:1 1 140px}#reviewEdit{background:#e3eaf4;color:#17243b}.location-condition{margin:12px 0 0;padding:0;border:0}.location-condition legend{font-weight:600;padding:0}.location-condition .manual-toggle{margin:8px 0;min-height:34px}.location-condition input{flex:none}.entry-history{margin-top:20px;border-top:1px solid #ccd5e2}.entry-history .count-tabs{margin:0;padding:0 6px 6px}.entry-history .count-tabs button{border-radius:0 0 10px 10px}.entry-history .count-tabs button[aria-expanded="true"]{background:white;color:#1755a5;font-weight:600}#myEntriesView[hidden],#myEntriesMore[hidden]{display:none}.entries-scroll{overflow:auto}.entries-table{border-collapse:collapse;width:100%;min-width:650px}.entries-table th,.entries-table td{padding:9px;text-align:left;border-bottom:1px solid #dbe1e9;vertical-align:top}.entries-table th{background:#e3eaf4}.entries-review{display:block;color:#835416;font-size:.9em;margin-top:4px}</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
 <h1>BMD Inventory — Count Entry</h1>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
 <nav class="count-tabs" aria-label="Count steps"><button type="button" data-count-tab="2" aria-selected="true">Product</button><button type="button" data-count-tab="3" aria-selected="false" disabled>Quantities</button></nav><section data-count-panel="2">
@@ -44,9 +44,11 @@ small{color:#4a5870}a{color:#1755a5}
 <p><button id="change" type="button" disabled>Submit &amp; Change Location</button></p>
 </section>
 <p id="retryAction" hidden><button id="retryPending" type="button" disabled>Review &amp; Retry Submission</button></p>
-<p><small><span id="saveStatus" role="status">Loading inventory…</span></small></p></main>
-<main id="myEntriesView" hidden>
- <h1>My Entries</h1>
+<p><small><span id="saveStatus" role="status">Loading inventory…</span></small></p>
+<div class="entry-history">
+ <div class="count-tabs"><button type="button" id="navMyEntries" aria-controls="myEntriesView" aria-expanded="false" disabled>My Entries</button></div>
+ <div id="myEntriesView" role="region" aria-labelledby="navMyEntries" hidden>
+ <h2>My Entries</h2>
  <p id="myEntriesSession"></p>
  <section>
   <button id="myEntriesRefresh" type="button">Refresh</button>
@@ -59,6 +61,8 @@ small{color:#4a5870}a{color:#1755a5}
   </div>
   <p><button id="myEntriesMore" type="button" hidden>Load more</button></p>
  </section>
+ </div>
+</div>
 </main>
 <dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p class="review-buttons"><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewAccept" type="button">Confirm &amp; Submit</button></p></dialog><script>
 
@@ -107,18 +111,14 @@ document.getElementById('multiple').addEventListener('change',()=>{if(!el('multi
 let locations=[],locationIndex=new Map(),resolvedLocation=null;
 const el=id=>document.getElementById(id);
 let entriesVersion=0,entriesNextOffset=null;
-function showEntryView(showMine){
- if(showMine&&(busy||pending)){el('saveStatus').textContent='Resolve the pending submission before leaving Counts.';return;}
- el('countView').hidden=showMine;
- el('myEntriesView').hidden=!showMine;
- if(showMine){
-  el('navMyEntries').setAttribute('aria-current','page');el('navCounts').removeAttribute('aria-current');
-  loadMyEntries(0);
- }else{
-  entriesVersion++;
-  el('navCounts').setAttribute('aria-current','page');el('navMyEntries').removeAttribute('aria-current');
- }
- window.scrollTo(0,0);
+function showEntryHistory(expand){
+ const panel=el('myEntriesView');
+ if(expand&&(busy||pending)){el('saveStatus').textContent='Resolve the pending submission before opening My Entries.';return;}
+ if(panel.hidden===!expand)return;
+ panel.hidden=!expand;
+ el('navMyEntries').setAttribute('aria-expanded',String(expand));
+ if(expand)loadMyEntries(0);
+ else entriesVersion++;
 }
 function loadMyEntries(offset){
  const sessionId=el('session').value,body=el('myEntriesRows'),status=el('myEntriesStatus'),more=el('myEntriesMore');
@@ -150,8 +150,8 @@ function loadMyEntries(offset){
   refresh.disabled=more.disabled=false;status.textContent=error?.message||'Could not read your entries. Try Refresh.';
  }).apiInventoryEntryMyEntries({sessionId,offset});
 }
-el('navCounts').addEventListener('click',()=>showEntryView(false));
-el('navMyEntries').addEventListener('click',()=>showEntryView(true));
+el('navCounts').addEventListener('click',()=>{showEntryHistory(false);window.scrollTo(0,0);});
+el('navMyEntries').addEventListener('click',()=>showEntryHistory(el('myEntriesView').hidden));
 el('myEntriesRefresh').addEventListener('click',()=>loadMyEntries(0));
 el('myEntriesMore').addEventListener('click',()=>{if(entriesNextOffset!==null)loadMyEntries(entriesNextOffset);});
 const conditionIds=['locationEmpty','locationNoCount'];

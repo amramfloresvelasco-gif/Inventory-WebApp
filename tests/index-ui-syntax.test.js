@@ -80,13 +80,20 @@ assert(/el\('palletPreviewPanel'\)\.hidden=!fg;\s*if\(!fg\)return;/.test(script[
 console.log('Stage 79: stale pallet preview clearing guards passed');
 
 // Exercise the real count-entry handlers without a browser, Apps Script, or database.
-const entryScript=fs.readFileSync('src/InventoryEntry.html','utf8').match(/<script>([\s\S]*?)<\/script>/);
+const entryHtml=fs.readFileSync('src/InventoryEntry.html','utf8');
+for(const [markup,counts,admin] of [[entryHtml,'navCounts','backAdmin'],[html,'openCountEntry','navAdmin']]){
+ const sidebar=markup.match(/<nav class="inv-sidebar"[^>]*>(.*?)<\/nav>/s)[1];
+ assert.deepStrictEqual([...sidebar.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),[counts,admin]);
+}
+assert(entryHtml.indexOf('id="saveStatus"')<entryHtml.indexOf('id="navMyEntries"'));
+assert.match(entryHtml,/<main id="countView">[\s\S]*id="myEntriesView"[\s\S]*<\/main>/);
+const entryScript=entryHtml.match(/<script>([\s\S]*?)<\/script>/);
 assert(entryScript,'Count-entry script missing');
 const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
-  id,checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
+  id,hidden:id==='myEntriesView',checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
   setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
@@ -269,15 +276,21 @@ for(const [condition,label,id] of [['EMPTY','Empty','locationEmpty'],['NO_COUNT'
  lookupLocation('lra-c1-l1');
 }
 assert.strictEqual(myEntryReads,0,'Opening Count Entry makes no history request');
+const draftLocation=entryEl('location').value;
 entryEl('navMyEntries').events.click();
 assert.strictEqual(myEntryReads,1);
-assert.strictEqual(entryEl('countView').hidden,true);
 assert.strictEqual(entryEl('myEntriesView').hidden,false);
 assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.map(td=>td.textContent),
  ['LRA-C1-L1','Test Product','Finished Good','100','1','—','My count']);
+assert.strictEqual(entryEl('location').value,draftLocation);
+entryEl('navMyEntries').events.click();
+assert.strictEqual(entryEl('myEntriesView').hidden,true);
+assert.strictEqual(myEntryReads,1,'Closing history does not reload it');
+entryEl('navMyEntries').events.click();
+assert.strictEqual(myEntryReads,2,'Reopening shows fresh entries');
 entryEl('navCounts').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
-assert.strictEqual(entryEl('countView').hidden,false);
+assert.strictEqual(entryEl('location').value,draftLocation);
 console.log('Count entry filters, no-write review, and location conditions passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');

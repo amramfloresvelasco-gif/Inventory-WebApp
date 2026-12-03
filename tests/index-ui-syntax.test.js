@@ -558,3 +558,19 @@ assert(userPanel&&['addInventoryUser','inventoryUserEditor','cancelUserEdit','us
 assert(userPanel.includes('id="employeeCountsState"'));
 require('./admin-manage-users.test.js');
 require('./inventory-counter-access.test.js');
+
+const validationStart=script[1].indexOf('function productIndexReadyToImport');
+const validationEnd=script[1].indexOf("el('previewProductIndex').addEventListener",validationStart);
+const validation=new Function(script[1].slice(validationStart,validationEnd)+'\nreturn {productIndexReadyToImport,productIndexValidationMessage};')();
+const sample={ready:true,issueCount:0,counts:{products:740,raw:504,finishedGoods:236},
+ sourceRows:{verifiedCasePacks:236},diff:{adds:0,updates:1,unchanged:739,missing:0},elapsedMs:8319,
+ phases:[{name:'Read WS raw materials',elapsedMs:3147}],issues:[]};
+assert.equal(validation.productIndexValidationMessage(sample),'No Errors. 1 update found. Import only supports an empty catalog.');
+assert.equal(validation.productIndexReadyToImport(sample),false);
+const empty={...sample,diff:{adds:740,updates:0,unchanged:0,missing:0}};
+assert.equal(validation.productIndexValidationMessage(empty),'No Errors. Ready to Import.');
+assert.equal(validation.productIndexReadyToImport(empty),true);
+assert.equal(validation.productIndexValidationMessage({...sample,diff:{adds:0,updates:0,unchanged:740,missing:0}}),'No Errors. Catalog is up to date.');
+const issues={...sample,ready:false,issueCount:1,issues:[{reason:'Bottles per case not verified'}]};
+assert.match(validation.productIndexValidationMessage(issues),/NOT READY[\s\S]+Issues: 1[\s\S]+Read WS raw materials: 3147 ms[\s\S]+Bottles per case not verified/);
+assert.equal(validation.productIndexReadyToImport({...empty,issueCount:1}),false);

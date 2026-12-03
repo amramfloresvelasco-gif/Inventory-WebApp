@@ -478,26 +478,42 @@ function changeSession(action,session){
 }
 el('createSession').addEventListener('click',()=>changeSession('create'));
 el('closeSession').addEventListener('click',()=>changeSession('close'));
+function productIndexReadyToImport(result){
+ const d=result?.diff;
+ return result?.ready===true&&result.issueCount===0&&!!d&&d.adds>0&&d.updates===0&&d.unchanged===0&&d.missing===0;
+}
+function productIndexValidationMessage(r){
+ const d=r.diff;
+ if(r.ready&&r.issueCount===0){
+  if(productIndexReadyToImport(r))return 'No Errors. Ready to Import.';
+  const change=(n,singular,plural)=>n?n+' '+(n===1?singular:plural):'';
+  const changes=[change(d.adds,'addition','additions'),change(d.updates,'update','updates'),
+   change(d.missing,'missing item','missing items')].filter(Boolean);
+  return changes.length?'No Errors. '+changes.join(', ')+' found. Import only supports an empty catalog.':
+   'No Errors. Catalog is up to date.';
+ }
+ return 'ProductIndex NOT READY'+
+   '\nProducts: '+r.counts.products+' (raw '+r.counts.raw+', finished goods '+r.counts.finishedGoods+')'+
+   '\nVerified case packs: '+r.sourceRows.verifiedCasePacks+
+   '\nChanges: '+d.adds+' adds, '+d.updates+' updates, '+d.unchanged+' unchanged, '+d.missing+' missing'+
+   '\nIssues: '+r.issueCount+' · '+r.elapsedMs+' ms'+
+   '\nNo import performed.'+
+   (r.phases?.length?'\nServer phase timings:\n'+r.phases.map(p=>p.name+': '+p.elapsedMs+' ms').join('\n'):'')+
+   (r.issueCount?'\n'+JSON.stringify(r.issues,null,2):'');
+}
 el('previewProductIndex').addEventListener('click',()=>{
  const button=el('previewProductIndex'),status=el('productIndexStatus');
- button.disabled=true;status.textContent='Validating fresh WS and SPIRITS sources…';
+ button.disabled=true;el('importProductIndex').disabled=true;invLastProductPreview=null;status.textContent='Validating fresh WS and SPIRITS sources…';
  invRun().withSuccessHandler(r=>{
-  button.disabled=false;el('importProductIndex').disabled=!(r.ready&&r.diff.adds>0&&r.diff.updates===0&&r.diff.unchanged===0&&r.diff.missing===0);invLastProductPreview=r;invLastProductPreviewError=null;
+  button.disabled=false;el('importProductIndex').disabled=!productIndexReadyToImport(r);invLastProductPreview=r;invLastProductPreviewError=null;
   (r.phases||[]).forEach(p=>invPerfLog('SERVER phase '+p.name+' elapsedMs='+p.elapsedMs));
-  status.textContent='ProductIndex '+(r.ready?'READY FOR REVIEW':'NOT READY')+
-   '\\nProducts: '+r.counts.products+' (raw '+r.counts.raw+', finished goods '+r.counts.finishedGoods+')'+
-   '\\nVerified case packs: '+r.sourceRows.verifiedCasePacks+
-   '\\nChanges: '+r.diff.adds+' adds, '+r.diff.updates+' updates, '+r.diff.unchanged+' unchanged, '+r.diff.missing+' missing'+
-   '\\nIssues: '+r.issueCount+' · '+r.elapsedMs+' ms'+
-   '\\nNo import performed.'+
-   (r.phases?'\\nServer phase timings:\\n'+r.phases.map(p=>p.name+': '+p.elapsedMs+' ms').join('\\n'):'')+
-   (r.issueCount?'\\n'+JSON.stringify(r.issues,null,2):'');
+  status.textContent=productIndexValidationMessage(r);
  }).withFailureHandler(e=>{
   button.disabled=false;el('importProductIndex').disabled=true;invLastProductPreviewError=e.message||String(e);status.textContent='Validation failed: '+invLastProductPreviewError;
  }).apiInventoryAdminProductIndexPreview();
 });
 el('importProductIndex').addEventListener('click',()=>{
- const r=invLastProductPreview;if(!r||!r.ready)return;
+ const r=invLastProductPreview;if(!productIndexReadyToImport(r))return;
  if(!confirm('Import '+r.diff.adds+' products into the actual empty Inventory catalog? Sources will be revalidated.'))return;
  el('importProductIndex').disabled=true;el('previewProductIndex').disabled=true;
  el('productIndexStatus').textContent='Importing catalog…';

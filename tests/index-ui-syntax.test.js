@@ -85,7 +85,7 @@ assert(entryScript,'Count-entry script missing');
 const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
-  value:({empty:'COUNT',pallets:'1',bottles:'0'})[id]||'',
+  value:({pallets:'1'})[id]||'',
   id,checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
   setAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
@@ -101,13 +101,15 @@ const entryRpc={
   {id:'P-1',barcode:'Exact-123',name:'Glass Bottle 750 mL',category:'Packaging',uom:'EACH'},
   {id:'P-2',barcode:'',name:'Clear Bottle 1 L',category:'Packaging',uom:'EACH'},
   {id:'P-3',barcode:'FG-1',name:'Bottled Vodka',category:'Finished Good',uom:'CASE'},
-  {id:'P-4',barcode:'CAP',name:'Cap',category:'Packaging',uom:'EACH'}
+  {id:'P-4',barcode:'CAP',name:'Cap',category:'Packaging',uom:'EACH'},
+  {id:'P-9',barcode:'FG-9',name:'Rye',category:'Finished Good',uom:'CASE'}
  ],locations:[
   {locationId:'LRA-C1-L1',barcode:'Scan-101',warehouse:'Lynnville',bay:'Bay 1'},
   {locationId:'Conflict-1',barcode:'Conflict-1',warehouse:'Lynnville',bay:'Bay 1'},
-  {locationId:'conflict-1',barcode:'conflict-1',warehouse:'Lynnville',bay:'Bay 2'}
+  {locationId:'conflict-1',barcode:'conflict-1',warehouse:'Lynnville',bay:'Bay 2'},
+  {locationId:'ONLY-01',barcode:'ONLY-01',warehouse:'Other Warehouse',bay:'Only Bay'}
  ]});},
- apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'}]);},
+ apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
  apiInventoryEntrySubmit(request){writes++;sentRequest=request;}
 };
 new Function('document','Option','google','sessionStorage','globalThis','crypto',entryScript[1])(
@@ -127,7 +129,14 @@ assert.strictEqual(entryEl('product').disabled,true);
 entryEl('locationSelect').value='conflict-1';
 entryEl('locationSelect').events.change();
 assert.match(entryEl('locationStatus').textContent,/Bay 2 \| Location: conflict-1$/);
+entryEl('manualLocation').checked=true;entryEl('manualLocation').events.change();
+entryEl('warehouse').value='Other Warehouse';entryEl('warehouse').events.change();
+assert.strictEqual(entryEl('bay').value,'Only Bay');
+assert.strictEqual(entryEl('locationSelect').value,'ONLY-01');
+assert.match(entryEl('locationStatus').textContent,/Other Warehouse.*Only Bay.*ONLY-01/);
 lookupLocation('lra-c1-l1');
+assert.strictEqual(entryEl('locationEmpty').checked,false);
+assert.strictEqual(entryEl('locationNoCount').checked,false);
 const typeProduct=value=>{entryEl('product').value=value;entryEl('product').events.input();};
 const suggestions=entryEl('productMatches');
 typeProduct('Exact-123');
@@ -148,7 +157,11 @@ assert.strictEqual(suggestions.children.length,2,'Packaging filters name matches
 changeValue('productType','finished good');
 assert.strictEqual(facetLoads,1);
 assert.strictEqual(entryEl('fgFilters').hidden,false);
-for(const [id,value] of [['filterBrand','Pickers'],['filterSubtype','Vodka 750 mL'],['filterFlavor','Blood Orange'],['filterSize','750 mL']])changeValue(id,value);
+assert.strictEqual(entryEl('filterBrand').value,'','Multiple options stay unselected');
+changeValue('filterBrand','Pickers');
+assert.strictEqual(entryEl('filterSubtype').value,'Vodka 750 mL');
+assert.strictEqual(entryEl('filterFlavor').value,'Blood Orange');
+assert.strictEqual(entryEl('filterSize').value,'750 mL');
 assert.strictEqual(suggestions.children.length,1);
 assert.strictEqual(suggestions.firstElementChild.textContent,'Bottled Vodka');
 typeProduct('Exact-123');
@@ -217,9 +230,21 @@ assert.strictEqual(persistedDrafts,1);
 onSuccess({ok:true,elapsedMs:20});
 assert.strictEqual(entryEl('casesPerPallet').value,'','Saving resets Quantity to blank');
 assert.strictEqual(entryEl('partialQty').value,'','Saving clears partial for the next item');
-for(const [condition,label] of [['EMPTY','Empty'],['NO_COUNT','No Count']]){
- typeProduct('Exact-123');
- changeValue('empty',condition);
+const toggleCondition=(id,checked)=>{entryEl(id).checked=checked;entryEl(id).events.change();};
+toggleCondition('locationEmpty',true);
+toggleCondition('locationNoCount',true);
+assert.strictEqual(entryEl('locationEmpty').checked,false,'Checking No Count unchecks Empty');
+toggleCondition('locationEmpty',true);
+assert.strictEqual(entryEl('locationNoCount').checked,false,'Checking Empty unchecks No Count');
+toggleCondition('locationEmpty',false);
+assert.strictEqual(entryEl('productPanel').hidden,false,'Clearing the last checkbox restores product entry');
+assert.strictEqual(entryEl('conditionAction').hidden,true);
+for(const [condition,label,id] of [['EMPTY','Empty','locationEmpty'],['NO_COUNT','No Count','locationNoCount']]){
+ typeProduct('Exact-123');setQty('casesPerPallet','9');entryEl('notes').value='unsaved draft';
+ toggleCondition(id,true);
+ assert.strictEqual(entryEl('product').value,'','Switching condition clears the unsaved product');
+ assert.strictEqual(entryEl('casesPerPallet').value,'');
+ assert.strictEqual(entryEl('notes').value,'');
  assert.strictEqual(entryEl('productPanel').hidden,true);
  assert.strictEqual(entryEl('product').disabled,true);
  assert.strictEqual(entryEl('quantitiesTab').disabled,true);
@@ -235,9 +260,11 @@ for(const [condition,label] of [['EMPTY','Empty'],['NO_COUNT','No Count']]){
  assert.strictEqual(writes,before+1);
  assert.strictEqual(sentRequest.mode,condition);
  assert.strictEqual(sentRequest.productId,'');
+ assert.strictEqual(sentRequest.quantity,0);
  onSuccess({ok:true,elapsedMs:20});
  assert.strictEqual(entryEl('location').value,'');
- assert.strictEqual(entryEl('empty').value,'COUNT');
+ assert.strictEqual(entryEl('locationEmpty').checked,false);
+ assert.strictEqual(entryEl('locationNoCount').checked,false);
  lookupLocation('lra-c1-l1');
 }
 console.log('Count entry filters, no-write review, and location conditions passed');

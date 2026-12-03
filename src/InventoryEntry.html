@@ -13,7 +13,7 @@ small{color:#4a5870}a{color:#1755a5}
 .inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;justify-content:space-between;padding:20px 10px 70px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}.inv-perf-button{left:124px}.inv-perf-panel{left:124px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px 70px}body{padding-left:76px}main{padding:12px}.inv-perf-button,.inv-perf-panel{left:82px}}
 .count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
 .count-tabs{background:#e3eaf4;border-bottom:0;padding:6px 6px 0;gap:4px}.count-tabs button{background:#d5dfed;border:0;border-radius:10px 10px 0 0;padding:12px 24px}.count-tabs button[aria-selected="true"]{background:white;color:#1755a5;border:0}#manualFields[hidden],#teamSquare[hidden],#team[hidden],#session[hidden]{display:none}.manual-toggle{display:flex;align-items:center;gap:8px}.manual-toggle input{width:auto}#teamSquare{width:100%;height:36px;padding:0;border-radius:0;border:0;cursor:pointer}
-</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin" >Admin</button></nav><main>
+ #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin" >Admin</button></nav><main>
 <h1>BMD Inventory — Count Entry</h1>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
 <nav class="count-tabs" aria-label="Count steps"><button type="button" data-count-tab="2" aria-selected="true">Product</button><button type="button" data-count-tab="3" aria-selected="false" disabled>Quantities</button></nav><section data-count-panel="2">
@@ -22,7 +22,7 @@ small{color:#4a5870}a{color:#1755a5}
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><label for="warehouse">Warehouse</label><select id="warehouse" disabled><option value="">Choose warehouse</option></select></div><div><label for="bay">Bay</label><select id="bay" disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 </section>
 <section data-count-panel="2" id="productPanel"><h2>Product</h2>
-<label for="product">Product barcode / ID</label><input id="product" autocomplete="off" placeholder="Scan or enter product barcode">
+<label for="product">Product barcode or name</label><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan a barcode or type a product name"><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
 <p id="productStatus" role="status">Loading inventory products…</p><input id="category" type="hidden" value="">
 <div class="row"><div><label for="empty">Location condition</label><select id="empty" disabled><option value="COUNT">Count items</option><option value="EMPTY">Location empty</option><option value="OUT_OF_SCOPE">Item not counted (outside scope)</option></select></div></div>
 </section>
@@ -40,17 +40,18 @@ small{color:#4a5870}a{color:#1755a5}
 </main><script>
 document.getElementById('navCounts').addEventListener('click',()=>window.scrollTo(0,0));
 document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
-let productIndex=new Map(),resolvedProduct=null,productsReady=false;
+let productIndex=new Map(),searchableProducts=[],resolvedProduct=null,selectedByName=null,productsReady=false;
 let readiness=null,pending=null,busy=false,storageBlocked=false;
-const ids=['team','product','category','empty','pallets','casesPerPallet','multiple','bottles'];
+const ids=['team','category','empty','pallets','casesPerPallet','multiple','bottles'];
 function update(){
  const get=id=>document.getElementById(id).value.trim();
  const n=id=>{const v=Number(get(id));return Number.isSafeInteger(v)&&v>=0?v:null;};
- const nextProduct=productIndex.get(get('product'))||null;
+ const value=get('product');
+ const nextProduct=selectedByName&&selectedByName.name.trim()===value?selectedByName:productIndex.get(value)||null;
  if(nextProduct!==resolvedProduct){document.getElementById('casesPerPallet').value='0';document.getElementById('pallets').value='1';document.getElementById('multiple').checked=false;document.getElementById('bottles').value='0';}
  resolvedProduct=nextProduct;
  document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
- if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:(get('product')?'Unknown barcode':'Scan product barcode');
+ if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:'Scan a barcode or type at least 2 letters or numbers to search.';
  const fg=get('category').toLowerCase()==='finished good',multi=document.getElementById('multiple').checked;
  document.getElementById('multipleFields').hidden=!multi;
  document.getElementById('looseFields').hidden=!fg;
@@ -119,13 +120,55 @@ el('location').addEventListener('input',resolveLocation);
 el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();resolveLocation();if(contextReady()&&!el('product').disabled){showCountTab(2);el('product').focus();}}});
 el('location').disabled=true;
 el('product').disabled=true;
-el('product').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();update();if(canEnterQuantities()){showCountTab(3);el('casesPerPallet').focus();}}});
+const productSearchKey=value=>String(value??'').trim().toLowerCase().replace(/\s+/g,' ');
+function hideProductMatches(){
+ const list=el('productMatches');list.hidden=true;list.replaceChildren();
+}
+function renderProductMatches(){
+ hideProductMatches();
+ if(el('product').disabled||resolvedProduct||el('empty').value!=='COUNT')return;
+ const query=productSearchKey(el('product').value);
+ if(query.length<2)return;
+ const words=query.split(' ');
+ const matches=searchableProducts.filter(item=>words.every(word=>item.key.includes(word)));
+ const list=el('productMatches'),limit=12;
+ el('productStatus').textContent=!matches.length?'No matching barcode or product name.':
+  matches.length>limit?'Showing '+limit+' of '+matches.length+' matches. Type more to narrow the list.':
+  matches.length+(matches.length===1?' match. Select the product.':' matches. Select a product.');
+ for(const {product} of matches.slice(0,limit)){
+  const option=document.createElement('button'),details=document.createElement('small');
+  option.type='button';option.textContent=product.name;
+  details.textContent=[product.category,product.uom,'ID '+product.id].filter(Boolean).join(' · ');
+  option.append(details);
+  option.addEventListener('click',()=>{
+   if(el('product').disabled||el('empty').value!=='COUNT')return;
+   selectedByName=product;el('product').value=product.name;update();setSaveButtons();openProductQuantities();
+  });
+  option.addEventListener('keydown',e=>{
+   if(e.key==='Escape'){e.preventDefault();hideProductMatches();el('product').focus();}
+   else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();const next=e.key==='ArrowDown'?option.nextElementSibling:option.previousElementSibling;
+    (next||el('product')).focus();
+   }
+  });
+  list.append(option);
+ }
+ list.hidden=!matches.length;
+}
+function openProductQuantities(){if(canEnterQuantities()){showCountTab(3);el('casesPerPallet').focus();}}
+el('product').addEventListener('input',()=>{selectedByName=null;update();setSaveButtons();});
+el('product').addEventListener('keydown',e=>{
+ if(e.key==='ArrowDown'&&!el('productMatches').hidden){e.preventDefault();el('productMatches').firstElementChild.focus();}
+ else if(e.key==='Escape'&&!el('productMatches').hidden){e.preventDefault();hideProductMatches();}
+ else if(e.key==='Enter'){e.preventDefault();update();setSaveButtons();openProductQuantities();}
+});
 function contextReady(){return !!(readiness&&el('session').value&&['A','B'].includes(el('team').value)&&resolvedLocation);}
 function canEnterQuantities(){return contextReady()&&(el('empty').value==='EMPTY'||el('empty').value==='COUNT'&&!!resolvedProduct);}
 function syncCountSteps(){
  const ready=contextReady(),allowed=canEnterQuantities();
  el('product').disabled=!!pending||busy||!ready||!productsReady;
  el('empty').disabled=!!pending||busy||!ready;
+ renderProductMatches();
  document.querySelector('[data-count-tab="3"]').disabled=!pending&&!allowed;
  if(!pending&&!allowed)showCountTab(2);
 }
@@ -145,7 +188,7 @@ function submit(change){
   if(mode==='COUNT'&&(![q,n,b].every(Number.isSafeInteger)||q<0||n<1||n>100||b<0||q*n+b<=0)){el('saveStatus').textContent='Enter a positive valid quantity';return;}
   if(!el('session').value||!resolvedLocation||!['A','B'].includes(el('team').value)||mode==='COUNT'&&!resolvedProduct)return;
   if(!globalThis.crypto||!crypto.randomUUID){el('saveStatus').textContent='Secure submission ID unavailable';return;}
-  pending={request:{entryId:crypto.randomUUID(),sessionId:el('session').value,team:el('team').value,locationId:resolvedLocation.locationId,mode,productId:resolvedProduct?resolvedProduct.id:'',quantity:q,pallets:n,looseBottles:b,notes:el('notes').value},change};
+  pending={request:{entryId:crypto.randomUUID(),sessionId:el('session').value,team:el('team').value,locationId:resolvedLocation.locationId,mode,productId:resolvedProduct?resolvedProduct.id:'',entryMethod:mode==='COUNT'&&selectedByName&&selectedByName===resolvedProduct?'Manual':'Barcode',quantity:q,pallets:n,looseBottles:b,notes:el('notes').value},change};
   try{sessionStorage.setItem('inventoryActualPending1',JSON.stringify(pending));}catch(e){pending=null;el('saveStatus').textContent='Cannot persist retry ID; save blocked';return;}
   lockInputs(true);
  }
@@ -154,14 +197,14 @@ function submit(change){
   busy=false;
   if(!r||r.ok!==true){el('saveStatus').textContent='Unconfirmed — retry same submission';setSaveButtons();return;}
   const move=pending.change,saved=pending.request;pending=null;try{sessionStorage.removeItem('inventoryActualPending1');}catch(e){el('saveStatus').textContent='Saved; retry storage could not be cleared';return;}lockInputs(false);el('location').disabled=!locations.length;el('product').disabled=!productsReady;el('session').value=saved.sessionId;el('team').value=saved.team;renderTeam();el('location').value=saved.locationId;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
-  el('product').value='';el('casesPerPallet').value='0';el('pallets').value='1';el('multiple').checked=false;el('bottles').value='0';el('notes').value='';el('empty').value='COUNT';update();
+  selectedByName=null;el('product').value='';el('casesPerPallet').value='0';el('pallets').value='1';el('multiple').checked=false;el('bottles').value='0';el('notes').value='';el('empty').value='COUNT';update();
   if(move){clearLocation();resolveLocation();showCountTab(2);el('location').focus();}else{showCountTab(2);el('product').focus();}
   el('saveStatus').textContent='Saved'+(r.duplicate?' (confirmed retry)':'')+' — '+r.elapsedMs+' ms server';setSaveButtons();
  }).withFailureHandler(e=>{busy=false;el('saveStatus').textContent='Not confirmed: '+(e.message||String(e))+' — retry same submission';setSaveButtons();}).apiInventoryEntrySubmit(pending.request);
 }
 el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!el('stay').disabled)submit(false);}});
 el('stay').addEventListener('click',()=>submit(false));el('change').addEventListener('click',()=>submit(true));
-document.addEventListener('input',setSaveButtons);document.addEventListener('change',setSaveButtons);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.map(x=>[x.barcode,x]));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){showCountTab(3);lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+document.addEventListener('input',e=>{if(e.target!==el('product'))setSaveButtons();});document.addEventListener('change',setSaveButtons);
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){showCountTab(3);lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
 </script></body></html>

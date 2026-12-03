@@ -82,20 +82,27 @@ console.log('Stage 79: stale pallet preview clearing guards passed');
 // Exercise the real count-entry handlers without a browser, Apps Script, or database.
 const entryScript=fs.readFileSync('src/InventoryEntry.html','utf8').match(/<script>([\s\S]*?)<\/script>/);
 assert(entryScript,'Count-entry script missing');
-const entryField=new Map();
+const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({empty:'COUNT',casesPerPallet:'0',pallets:'1',bottles:'0'})[id]||'',
   checked:false,style:{},dataset:{},events:{},addEventListener(name,fn){this.events[name]=fn;},
-  setAttribute(){},replaceChildren(){this.value='';},add(){},focus(){}
+  setAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
+  append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
 };
-const countEntryDocument={getElementById:entryEl,querySelectorAll:()=>[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){}};
+let elementNumber=0;
+const countEntryDocument={getElementById:entryEl,querySelectorAll:()=>[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
 let onSuccess,sentRequest;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(){return this;},
- apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[],locations:[
+ apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[
+  {id:'P-1',barcode:'Exact-123',name:'Glass Bottle 750 mL',category:'Packaging',uom:'EACH'},
+  {id:'P-2',barcode:'',name:'Clear Bottle 1 L',category:'Packaging',uom:'EACH'},
+  {id:'P-3',barcode:'FG-1',name:'Bottled Vodka',category:'Finished Good',uom:'CASE'},
+  {id:'P-4',barcode:'CAP',name:'Cap',category:'Packaging',uom:'EACH'}
+ ],locations:[
   {locationId:'LRA-C1-L1',barcode:'Scan-101',warehouse:'Lynnville',bay:'Bay 1'},
   {locationId:'Conflict-1',barcode:'Conflict-1',warehouse:'Lynnville',bay:'Bay 1'},
   {locationId:'conflict-1',barcode:'conflict-1',warehouse:'Lynnville',bay:'Bay 2'}
@@ -120,7 +127,48 @@ entryEl('locationSelect').value='conflict-1';
 entryEl('locationSelect').events.change();
 assert.match(entryEl('locationStatus').textContent,/Bay 2 \| Location: conflict-1$/);
 lookupLocation('lra-c1-l1');
-entryEl('empty').value='EMPTY';
+const typeProduct=value=>{entryEl('product').value=value;entryEl('product').events.input();};
+const suggestions=entryEl('productMatches');
+typeProduct('Exact-123');
+assert.strictEqual(suggestions.hidden,true,'Exact barcode has priority over name search');
+assert.strictEqual(entryEl('quantitiesTab').disabled,false,'Exact scan resolves without clicking');
+typeProduct('exact-123');
+assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Product barcode matching is still exact');
+typeProduct('bOtTlE');
+assert.strictEqual(suggestions.hidden,false);
+assert.strictEqual(suggestions.children.length,3,'Case-insensitive substring search returns three product names');
+assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Typing does not select a product');
+entryEl('product').events.keydown({key:'Enter',preventDefault(){}});
+assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Enter does not silently pick a name match');
+typeProduct('bottle  clear');
+assert.strictEqual(suggestions.children.length,1);
+assert.strictEqual(suggestions.firstElementChild.textContent,'Clear Bottle 1 L');
+suggestions.firstElementChild.events.click();
+assert.strictEqual(focusedEntry,'casesPerPallet','Explicitly selecting a name focuses quantity');
+assert.strictEqual(suggestions.hidden,true);
+assert.strictEqual(entryEl('quantitiesTab').disabled,false);
+typeProduct('not in catalog');
+assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Editing a selected name clears the old selection');
+typeProduct('clear bottle');
+suggestions.firstElementChild.events.click();
+entryEl('casesPerPallet').value='3';
 entryEl('stay').events.click();
 assert.strictEqual(sentRequest.locationId,'LRA-C1-L1','Submit must use the original stored location ID');
-console.log('Count-entry location casing, ambiguity and canonical submission passed');
+assert.strictEqual(sentRequest.productId,'P-2','A product without a barcode submits its stable product ID');
+assert.strictEqual(sentRequest.entryMethod,'Manual');
+console.log('Count-entry location casing and manual name-search guards passed');
+
+const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
+let savedEntry;
+const adapter=new Function('invRequireAdmin_','apiInventoryBootstrap','invReference_','apiInventorySaveCount','invSavePalletFamilyPrivate_',
+ entryApi+'\nreturn {bootstrap:apiInventoryEntryBootstrap,submit:apiInventoryEntrySubmit};')(
+ ()=>{},()=>({locations:[],sessions:[],products:[{id:'P-2',barcode:'',name:'Clear Bottle'},{id:'P-5',barcode:'SCAN',name:'Label'}]}),
+ ()=>({products:[{WSItemID:'P-2',ClassOfMaterial:'Packaging',DefaultUOM:'EACH'},{WSItemID:'F1',ClassOfMaterial:'Finished Good'}]}),
+ row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};});
+assert.strictEqual(adapter.bootstrap().products.length,2,'Active products without barcodes are included in name search');
+const request={entryId:'test-request-12345',team:'A',mode:'COUNT',productId:'P-2',quantity:3,pallets:1,looseBottles:0,entryMethod:'Manual'};
+adapter.submit(request);assert.strictEqual(savedEntry.entryMethod,'Manual');
+adapter.submit({...request,productId:'F1'});assert.strictEqual(savedEntry.entryMethod,'Manual','Finished-good writer receives the manual entry method');
+adapter.submit({...request,entryMethod:undefined});assert.strictEqual(savedEntry.entryMethod,'Barcode','Old pending scanner requests retain their original entry method');
+assert.throws(()=>adapter.submit({...request,entryMethod:'other'}),/Invalid entry method/);
+console.log('Product bootstrap and entry-method compatibility passed');

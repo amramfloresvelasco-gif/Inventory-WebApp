@@ -4,14 +4,16 @@ function apiInventoryEntryBootstrap(){
  invRequireAdmin_();
  const b=apiInventoryBootstrap(), ids=new Set(), codes=new Set();
  const locations=b.locations.map(x=>{const locationId=String(x.LocationID).trim(),warehouse=String(x.Warehouse).trim(),bay=String(x.Bay).trim();if(!locationId||!warehouse||!bay||ids.has(locationId))throw Error('Invalid location reference');ids.add(locationId);return {locationId,warehouse,bay,barcode:locationId};});
- const products=b.products.filter(x=>String(x.barcode).trim()).map(x=>{const barcode=String(x.barcode).trim();if(codes.has(barcode))throw Error('Duplicate product barcode: '+barcode);codes.add(barcode);return {id:x.id,barcode,name:x.name,category:x.className,uom:x.uom,unitsPerCase:x.unitsPerCase};});
+ const products=b.products.map(x=>{const barcode=String(x.barcode||'').trim();if(barcode){if(codes.has(barcode))throw Error('Duplicate product barcode: '+barcode);codes.add(barcode);}return {id:x.id,barcode,name:x.name,category:x.className,uom:x.uom,unitsPerCase:x.unitsPerCase};});
  return {locations,products,sessions:b.sessions};
 }
 function apiInventoryEntrySubmit(request){
  invRequireAdmin_();const started=Date.now();
  if(!request||!['A','B'].includes(request.team)||!['COUNT','EMPTY'].includes(request.mode))throw Error('Invalid count selection');
  if(!/^[a-zA-Z0-9_-]{12,80}$/.test(request.entryId||''))throw Error('Invalid submission ID');
- const base={sessionId:String(request.sessionId||''),locationId:String(request.locationId||''),team:request.team,entryId:request.entryId,entryMethod:'Barcode',notes:String(request.notes||'')};
+ const entryMethod=request.entryMethod===undefined?'Barcode':request.entryMethod;
+ if(!['Barcode','Manual'].includes(entryMethod))throw Error('Invalid entry method');
+ const base={sessionId:String(request.sessionId||''),locationId:String(request.locationId||''),team:request.team,entryId:request.entryId,entryMethod,notes:String(request.notes||'')};
  if(base.notes.length>500)throw Error('Notes exceed 500 characters');
  let result;
  if(request.mode==='EMPTY')result=apiInventoryMarkEmpty(base);

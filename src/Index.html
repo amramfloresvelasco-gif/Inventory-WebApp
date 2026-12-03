@@ -58,7 +58,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .location-map-filter{flex:0 1 190px;min-width:min(140px,100%);max-width:100%}
 .location-map-filter label{margin:0 0 4px}
 .location-map-filter select{padding:8px 10px;min-height:38px}
-#locationMap[hidden],#mapSummary[hidden],#mapDetail[hidden],#openLocationMap[hidden],#locationReconciliation[hidden]{display:none}
+#locationMap[hidden],#mapSummary[hidden],#openLocationMap[hidden],#locationReconciliation[hidden]{display:none}
 #openLocationMap{width:auto;margin:0 0 8px}
 .location-reconciliation{margin-top:18px}
 .location-reconciliation h4{margin:0 0 8px}
@@ -66,6 +66,12 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .location-zone-table thead .zone-team-a{background:#d6e9fb;color:#113e66}
 .location-zone-table thead .zone-team-b{background:#dfefd0;color:#315320}
 .location-zone-total th,.location-zone-total td{background:#edf2f9;font-weight:700}
+.location-zone-total.zone-expandable{cursor:pointer}
+.zone-expand-toggle{display:flex;align-items:baseline;gap:8px;text-align:left;color:inherit;background:transparent;
+ width:100%;margin:0;padding:5px 0;border-radius:3px;font:inherit}
+.zone-expand-toggle:focus-visible{outline:2px solid #1755a5;outline-offset:3px}
+.zone-expand-icon{font-weight:700;min-width:1em;text-align:center}
+.location-zone-line[hidden]{display:none}
 .location-zone-line td{background:#fafbfd}
 .location-zone-line td:first-child{padding-left:20px;color:#52657e}
 .location-zone-line .zone-line-actions{white-space:normal}
@@ -194,10 +200,10 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <option value="">All statuses</option><option value="neutral">Neutral</option><option value="yellow">Yellow</option><option value="red">Red</option><option value="green">Green</option></select></div>
 </div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below.</p>
 <div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div>
-<div id="mapDetail" class="map-detail" role="status" hidden></div>
 <section id="locationReconciliation" class="location-reconciliation" aria-labelledby="locationZoneTitle" hidden>
 <button id="openLocationMap" type="button" class="inventory-link" aria-controls="locationMap">Open Map</button>
 <h4 id="locationZoneTitle" tabindex="-1">Reconciliation Zone</h4>
+<p id="locationZoneContext"></p>
 <p id="locationZoneStatus" role="status"></p>
 <div id="locationZoneRows" class="product-change-scroll" role="region" aria-label="Location reconciliation" tabindex="0"></div>
 </section>
@@ -431,6 +437,7 @@ el('markEmpty').addEventListener('click',()=>{
 });
 let locationMapData=null,locationMapVersion=0,locationEntriesVersion=0,locationEntriesNext=null;
 let locationMapLoading=false,focusedMapLocation='',adminCountEdit=null,adminCountBusy=false;
+const expandedZoneItems=new Set();
 function mapFilters(){return {warehouse:el('mapWarehouse').value,bay:el('mapBay').value,status:el('mapStatus').value};}
 function setLocationMapOptions(id,values,allLabel,preferred){
  const select=el(id);select.replaceChildren();
@@ -447,8 +454,8 @@ function updateLocationBayOptions(preferred){
  setLocationMapOptions('mapBay',locations.filter(r=>!warehouse||r.warehouse===warehouse).map(r=>r.bay),'All bays',preferred);
 }
 function clearFocusedLocation(){
- focusedMapLocation='';
- el('mapDetail').hidden=true;el('locationReconciliation').hidden=true;
+ focusedMapLocation='';expandedZoneItems.clear();
+ el('locationZoneContext').textContent='';el('locationReconciliation').hidden=true;
  el('locationZoneRows').replaceChildren();el('locationZoneStatus').textContent='';
 }
 function renderLocationMap(){
@@ -459,15 +466,8 @@ function renderLocationMap(){
  const grid=el('locationMap'),summary=el('mapSummary');
  grid.hidden=summary.hidden=!!focus;
  el('locationReconciliation').hidden=!focus;
- if(focus){
-  const detail=el('mapDetail');detail.hidden=false;
-  detail.textContent=focus.warehouse+' / '+focus.bay+' / '+focus.locationId+
-   '\nStatus: '+focus.color.toUpperCase()+
-   '\nCount 1: '+(focus.emptyA?'EMPTY':focus.noCountA?'NO COUNT':focus.entryCountA+' entries')+
-   '\nCount 2: '+(focus.emptyB?'EMPTY':focus.noCountB?'NO COUNT':focus.entryCountB+' entries');
-  return;
- }
- el('mapDetail').hidden=true;grid.replaceChildren();
+ if(focus){el('locationZoneContext').textContent='Location: '+focus.locationId;return;}
+ grid.replaceChildren();
  const locations=r.locations.filter(x=>(!warehouse||x.warehouse===warehouse)&&(!bay||x.bay===bay)&&(!status||x.color===status));
  const counts={neutral:0,yellow:0,red:0,green:0};
  locations.forEach(x=>counts[x.color]++);
@@ -482,6 +482,7 @@ function renderLocationMap(){
   cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase();
   cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId;
   cell.addEventListener('click',()=>{
+   if(focusedMapLocation!==x.locationId)expandedZoneItems.clear();
    focusedMapLocation=x.locationId;renderLocationMap();loadLocationEntries();
    el('locationZoneTitle').focus();
   });
@@ -597,17 +598,38 @@ function renderLocationReconciliation(r){
  const labels={mismatch:'Third count needed',match:'Match',waiting:'Waiting for count',review:'Needs review'};
  const rank={mismatch:0,review:1,waiting:2,match:3};
  const ordered=[...items].sort((a,b)=>(rank[a.status]??4)-(rank[b.status]??4)||String(a.name).localeCompare(String(b.name)));
- for(const item of ordered){
+ for(const [itemIndex,item] of ordered.entries()){
   const sum=document.createElement('tr');sum.className='location-zone-total';
   const a=item.linesA||[],b=item.linesB||[];
   const users=lines=>[...new Set(lines.map(x=>x.user).filter(Boolean))].join(', ');
-  const th=document.createElement('th');th.scope='row';th.textContent=String(item.name||item.id)+(item.unit?' · '+item.unit:'');sum.append(th);
+  const itemName=String(item.name||item.id)+(item.unit?' · '+item.unit:'');
+  const lineCount=Math.max(a.length,b.length),key=JSON.stringify([item.id,item.unit]);
+  const th=document.createElement('th');th.scope='row';sum.append(th);
+  const detailRows=[];
+  if(lineCount){
+   sum.className+=' zone-expandable';
+   const toggle=document.createElement('button'),icon=document.createElement('span'),label=document.createElement('span');
+   toggle.className='zone-expand-toggle';toggle.type='button';icon.className='zone-expand-icon';
+   icon.setAttribute('aria-hidden','true');label.textContent=itemName;
+   toggle.append(icon);toggle.append(label);th.append(toggle);
+   toggle.setAttribute('aria-controls',Array.from({length:lineCount},(_,n)=>'zone-item-'+itemIndex+'-line-'+n).join(' '));
+   const update=()=>{
+    const expanded=expandedZoneItems.has(key);
+    toggle.setAttribute('aria-expanded',String(expanded));icon.textContent=expanded?'−':'+';
+    for(const detail of detailRows)detail.hidden=!expanded;
+   };
+   const flip=()=>{if(expandedZoneItems.has(key))expandedZoneItems.delete(key);else expandedZoneItems.add(key);update();};
+   sum.addEventListener('click',flip);
+   toggle.addEventListener('click',event=>{event.stopPropagation();flip();});
+   update();
+  }else th.textContent=itemName;
   cell(sum,zoneQuantity(item.totalA));cell(sum,users(a));cell(sum,'');
   cell(sum,zoneQuantity(item.totalB));cell(sum,users(b));cell(sum,'');
   cell(sum,item.status==='mismatch'?zoneQuantity(item.difference)+' · '+labels.mismatch:(labels[item.status]||''),'zone-'+item.status);
   tbody.append(sum);
-  for(let i=0;i<Math.max(a.length,b.length);i++){
-   const tr=document.createElement('tr');tr.className='location-zone-line';cell(tr,item.name||item.id);
+  for(let i=0;i<lineCount;i++){
+   const tr=document.createElement('tr');tr.className='location-zone-line';tr.id='zone-item-'+itemIndex+'-line-'+i;
+   tr.hidden=!expandedZoneItems.has(key);detailRows.push(tr);cell(tr,item.name||item.id);
    for(const [line,team] of [[a[i],'Count 1'],[b[i],'Count 2']]){
     cell(tr,line?zoneQuantity(line.qty)+(line.unit?' '+line.unit:''):'');cell(tr,line?.user||'');
     const actions=cell(tr,'','zone-line-actions');

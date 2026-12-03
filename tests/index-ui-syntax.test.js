@@ -522,6 +522,7 @@ assert(!html.includes('id="view-ws-snapshot"')&&!html.includes('id="tab-ws-snaps
 const legacyPanel=html.match(/<section[^>]*id="view-legacy-uom"[^>]*>([\s\S]*?)<\/section>/)?.[1];
 assert(legacyPanel&&['loadExtendedSnapshots','extendedSnapshot','snapshotStatus','viewExtended'].every(id=>legacyPanel.includes('id="'+id+'"')));
 assert(!html.includes('id="refreshMap"'));
+assert(!html.includes('id="mapDetail"'));
 assert.match(html,/id="view-location-comparison"[\s\S]*?id="mapStatus"[\s\S]*?id="locationReconciliation"[\s\S]*?id="mapEntriesRows"/);
 assert(script[1].includes("activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap()"));
 const navStart=script[1].indexOf('const inventoryModules=');
@@ -699,7 +700,16 @@ require('./location-entries.test.js');
  assert.equal(requests.at(-1)[1].locationId,'PRA');
  assert.match(node('locationZoneStatus').textContent,/needs a third count/);
  const zone=node('locationZoneRows').children[0].children[1];
- assert.equal(zone.children[0].children[0].textContent,'Cap · Each','Mismatch precedes matching items');
+ const summary=zone.children[0],expandButton=summary.children[0].children[0];
+ assert.equal(expandButton.children[1].textContent,'Cap · Each','Mismatch precedes matching items');
+ assert.equal(node('locationZoneContext').textContent,'Location: PRA');
+ assert.equal(expandButton['aria-expanded'],'false');assert(zone.children[1].hidden);
+ summary.click();
+ assert.equal(expandButton['aria-expanded'],'true');assert.equal(zone.children[1].hidden,false);
+ expandButton.click({stopPropagation(){}});
+ assert(zone.children[1].hidden);
+ expandButton.click({stopPropagation(){}});
+ assert.equal(zone.children[1].hidden,false);
  const actions=zone.children[1].children[6].children;
  assert.deepEqual(actions.map(b=>b.textContent),['Edit Qty','Void Line']);
  actions[0].click();assert(node('adminCountDialog').open);
@@ -709,6 +719,7 @@ require('./location-entries.test.js');
  assert.equal(edit.locationId,'PRA');assert.equal(edit.target,'L1');assert.equal(edit.quantity,9);assert.equal(edit.reason,'Verified recount');assert.equal(edit.revision,2);
  assert.equal(node('adminCountDialog').open,false);
  const zoneAfter=node('locationZoneRows').children[0].children[1];
+ assert.equal(zoneAfter.children[1].hidden,false,'A refresh after editing keeps the item open');
  zoneAfter.children[1].children[6].children[1].click();
  assert(node('adminCountQuantityField').hidden);
  node('adminCountReason').value='Duplicate count line';
@@ -719,6 +730,9 @@ require('./location-entries.test.js');
  assert(!node('locationMap').hidden);assert(node('locationReconciliation').hidden);
  assert.equal(node('mapStatus').value,'red');assert.equal(node('mapWarehouse').value,'Pulaski');
  assert.equal(requests.at(-1)[1].locationId,'');
+ node('locationMap').children[0].click();
+ assert(node('locationZoneRows').children[0].children[1].children[1].hidden,'New drill-down starts collapsed again');
+
 
 }
 

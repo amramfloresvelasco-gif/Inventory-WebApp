@@ -127,7 +127,7 @@ const openedScanners=[];
 let blockPopup=false;
 const scannerWindow={scrollTo(){},location:{origin:'https://n-test-script.googleusercontent.com'},
  open(url){if(blockPopup)return null;const item={url:new URL(url),closed:false,posts:[],postMessage(msg){this.posts.push(msg);},close(){this.closed=true;}};openedScanners.push(item);return item;}};
-const cameraUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage};')(
+const cameraUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage,countFitForViewport};')(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
  {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'},scannerWindow,()=>1,()=>{});
 assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"'));
@@ -497,3 +497,11 @@ const countHeader=entryHtml.match(/<header class="count-header">([\s\S]*?)<\/hea
 assert(countHeader&&['entryTopTabs','productTab','quantitiesTab','invBuild'].every(id=>countHeader.includes('id="'+id+'"')));
 assert(!entryHtml.includes('<section class="notice">'),'No separate development banner on Counts');
 assert(entryHtml.includes('writing-mode:vertical-rl'),'Counts navigation uses a vertical rail');
+
+const countFit=cameraUi.countFitForViewport;
+assert.equal(countFit(390,390,844,true),1,'Normal mobile layout must not be enlarged twice');
+assert.equal(countFit(980,390,844,true),2.51,'Compensate for a verified virtual desktop width on a portrait phone');
+assert.equal(countFit(1440,390,844,false),1,'Desktop and browser zoom must not force phone fit');
+assert.equal(countFit(980,800,1200,true),1,'A touch tablet must not be magnified as a phone');
+assert.equal(countFit(980,844,390,true),1,'Landscape uses regular responsive sizing');
+assert.equal(countFit(980,0,844,true),1,'Missing screen metrics must not change sizing');

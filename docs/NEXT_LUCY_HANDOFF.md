@@ -1701,3 +1701,6 @@ Android on `fe3c997a` still showed a shrunken desktop layout. HTML-service templ
 
 ## 2026-12-03 — Compact Count Entry from Amram’s Paint layout
 Counts uses a narrow left rail with 90° labels, one shared header for title, Product/Quantities and build version, and no full-width development banner. The administrator/live-data note remains in Stats for Nerds. The header wraps only when necessary, the form and fields are width-capped on wide screens, text wraps, and touch controls remain large. Stats now shows local viewport width, screen width and zoom when reported by the browser to distinguish layout issues from browser scaling. No count, audit, scan, database, or authorization behavior changes.
+
+## 2026-12-03 — Use the phone’s width and preserve readable controls
+Amram’s side-by-side Paint example showed large unused horizontal space on the phone. Counts uses the available content width on compact screens, reduces gutters and header wrapping, and increases label/input text to 17px with 48px Scan targets. Desktop keeps finite field widths. The form can compensate when a touch device explicitly reports a portrait phone-sized screen and a substantially wider virtual viewport; this does not disable pinch zoom. Stats shows the applied form fit. Counts data, camera, and access controls are unchanged. Test a physical phone after deployment.

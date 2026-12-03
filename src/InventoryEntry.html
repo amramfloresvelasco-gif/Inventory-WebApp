@@ -41,7 +41,7 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 #locationStatus,#productStatus,#myEntriesSession,#saveStatus,#sessionLabel{overflow-wrap:anywhere}
 .entry-cell-label{display:none}.entry-card-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 #cameraScanDialog,#reviewDialog,.entry-dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
-@media (max-width:900px){
+@container (max-width:850px){
  #myEntriesView .entries-scroll{overflow:visible}
  .entries-table,.entries-table tbody{display:block;width:100%;min-width:0}
  .entries-table thead{position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
@@ -104,17 +104,38 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 #casesPerPallet,#pallets,#partialQty,#bottles{max-width:14rem}
 #entryForm p,#preview,#entryCorrectionTarget{overflow-wrap:anywhere}
 .entry-form #submitCount,.entry-form #conditionChange,.entry-form #retryPending,.entry-form #scanNext{max-width:24rem}
-@media(max-width:760px),(hover:none) and (pointer:coarse) and (orientation:portrait){
- main{padding:10px max(10px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 10px}
- .entry-form .scan-field,#productMatches,#notes,#countSetup{max-width:100%}
+/* Use the actual workspace width, even if the page is served within a wider virtual viewport. */
+#countView{container-type:inline-size}
+body{zoom:var(--count-fit,1)}
+@container (max-width:760px){
+ .entry-form,.entry-form .scan-field,#productMatches,#notes,#countSetup,#manualFields,#fgFilters{max-width:none}
 }
-@media(max-width:560px){
- .count-header{gap:6px}
- .count-header h1{flex:1 1 9rem}
- .count-build{order:0;margin-inline-start:auto;font-size:.75rem}
- #entryTopTabs{order:1;flex-basis:100%}
+@container (max-width:560px){
+ .count-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 6px;padding:6px 8px}
+ .count-header h1{font-size:1rem}
+ .count-build{grid-column:2;grid-row:1;margin:0;max-width:8rem;font-size:.72rem}
+ #entryTopTabs{grid-column:1/-1;grid-row:2;min-width:0}
  #entryTopTabs button{padding-inline:8px}
+ #entryForm{font-size:17px;line-height:1.35}
+ #entryForm section{padding:10px;margin:8px 0}
+ #countSetup{grid-template-columns:minmax(0,1fr);gap:6px}
+ .scan-field button{min-width:54px;min-height:48px}
+ #entryForm input:not([type="checkbox"]),#entryForm select,#entryForm textarea{font-size:17px;min-height:48px}
+ .scan-field input{padding-inline:7px}
+ #entryForm label,#entryForm .compact-options{white-space:normal}
 }
+@media(max-width:760px),(hover:none) and (pointer:coarse) and (orientation:portrait),(max-device-width:600px) and (orientation:portrait){
+ main{padding:7px max(7px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) 7px}
+ .entry-form,.entry-form .scan-field,#productMatches,#notes{max-width:100%}
+}
+html[data-count-fit] main{padding:7px max(7px,env(safe-area-inset-right,0px)) 16px 7px}
+html[data-count-fit] #reviewDialog,html[data-count-fit] .entry-dialog,html[data-count-fit] #cameraScanDialog{
+ max-height:calc(85dvh / var(--count-fit));max-width:calc(100vw / var(--count-fit) - 16px)
+}
+html[data-count-fit] .inv-perf-panel{max-width:calc(100vw / var(--count-fit) - 16px);max-height:calc(80dvh / var(--count-fit))}
+html[data-count-fit] .review-buttons{display:grid;grid-template-columns:minmax(0,1fr)}
+html[data-count-fit] .review-buttons button{min-height:44px}
+
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
 <header class="count-header"><h1>BMD Inventory — Count Entry</h1>
 <nav class="count-tabs" id="entryTopTabs" aria-label="Count views">
@@ -127,7 +148,7 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 <div id="entryForm" class="entry-form">
 <section data-count-panel="2">
 <div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><label for="team">Counting team</label><button id="teamSquare" type="button" hidden title="Change counting team"></button><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
-<label for="location">Location barcode / location ID</label><div class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or enter location ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button></div>
+<label for="location">Location barcode / location ID</label><div class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button></div>
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><label for="warehouse">Warehouse</label><select id="warehouse" disabled><option value="">Choose warehouse</option></select></div><div><label for="bay">Bay</label><select id="bay" disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 <div class="compact-options" role="group" aria-labelledby="locationConditionLabel"><strong id="locationConditionLabel">Location</strong>
 <label class="manual-toggle"><input id="locationEmpty" type="checkbox" disabled> Empty</label>
@@ -135,7 +156,7 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 <p id="conditionAction" hidden><button id="conditionChange" type="button" disabled>Submit</button></p>
 </section>
 <section data-count-panel="2" id="productPanel"><h2>Product</h2>
-<label for="product">Product barcode or name</label><div class="scan-field"><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan a barcode or type a product name"><button id="scanProduct" type="button" aria-label="Scan product with camera" disabled>Scan</button></div><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
+<label for="product">Product barcode or name</label><div class="scan-field"><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan or type name"><button id="scanProduct" type="button" aria-label="Scan product with camera" disabled>Scan</button></div><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
 <p id="productStatus" role="status">Loading inventory products…</p><input id="category" type="hidden" value="">
 <strong id="productTypeLabel">Filter by product type</strong>
 <div class="compact-options" role="group" aria-labelledby="productTypeLabel">
@@ -201,6 +222,24 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 </dialog>
 <dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p class="review-buttons"><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewChange" type="button">Confirm &amp; Change Location</button><button id="reviewStay" type="button">Confirm &amp; Stay in Location</button></p></dialog><script>
 
+function countFitForViewport(layoutWidth,screenWidth,screenHeight,touch){
+ // Do not magnify a normal phone viewport or a desktop/tablet. Only compensate
+ // when a portrait phone reports a much wider virtual page than its screen.
+ const ratio=layoutWidth/screenWidth;
+ if(!touch||screenWidth<280||screenWidth>600||!Number.isFinite(screenHeight)||screenHeight<=screenWidth||
+    !Number.isFinite(ratio)||ratio<1.2||ratio>3.2)return 1;
+ return Math.floor(ratio*100)/100;
+}
+if(window.CSS?.supports('zoom','2')&&window.screen&&window.addEventListener){
+ const fitCounts=()=>{
+  const root=document.documentElement;
+  const fit=countFitForViewport(window.innerWidth,window.screen.width,window.screen.height,
+   window.navigator?.maxTouchPoints>0);
+  if(fit===1){root.removeAttribute('data-count-fit');root.style.removeProperty('--count-fit');}
+  else{root.setAttribute('data-count-fit','');root.style.setProperty('--count-fit',String(fit));}
+ };
+ fitCounts();window.addEventListener('resize',fitCounts);
+}
 const invPerfEvents=[];
 const invPerfStart=performance.now();
 function invPerfLog(message){
@@ -237,7 +276,8 @@ function toggleInventoryStats(){
   const width=document.documentElement.clientWidth,screenWidth=window.screen.width;
   const scale=viewport?.scale;
   info.textContent='Layout: '+width+'px · Screen: '+screenWidth+'px'+
-   (Number.isFinite(scale)?' · Zoom: '+Math.round(scale*100)+'%':'');
+   (Number.isFinite(scale)?' · Zoom: '+Math.round(scale*100)+'%':'')+
+   ' · Form fit: '+(document.documentElement.style.getPropertyValue('--count-fit')||'1')+'×';
  }
  for(const id of ['invPerfToggle','invPerfTop'])document.getElementById(id).setAttribute('aria-expanded',String(!panel.hidden));
 }

@@ -246,8 +246,7 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <div class="location-map-filter"><label for="mapBay">Bay</label><select id="mapBay" disabled><option value="">All bays</option></select></div>
 <div class="location-map-filter"><label for="mapStatus">Status</label><select id="mapStatus">
 <option value="">All statuses</option><option value="neutral">Neutral</option><option value="yellow">Yellow</option><option value="red">Red</option><option value="green">Green</option></select></div>
-</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below. Automatic updates run only during an active session, 7:00 a.m. to 7:00 p.m. Central time.</p>
-<p id="locationLiveStatus" class="muted" role="status" hidden></p>
+</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below. Select Location Comparison again to load the latest counts.</p>
 <div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div>
 <section id="locationReconciliation" class="location-reconciliation" aria-labelledby="locationZoneTitle" hidden>
 <button id="openLocationMap" type="button" class="inventory-link" aria-controls="locationMap">Open Map</button>
@@ -496,13 +495,7 @@ el('markEmpty').addEventListener('click',()=>{
 });
 let locationMapData=null,locationMapVersion=0,locationEntriesVersion=0,locationEntriesNext=null;
 let locationMapLoading=false,focusedMapLocation='',adminCountEdit=null,adminCountBusy=false;
-let locationEntriesLoading=false,locationLiveLoading=false,locationVisibleRows=[],locationZoneSignature='',locationPollingStoppedFor='';
-const LOCATION_REFRESH_MS=15000;
-const locationCentralHour=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'2-digit',hourCycle:'h23'});
-function locationPollingWithinHours(now=new Date()){
- const hour=Number(locationCentralHour.format(now));
- return hour>=7&&hour<19;
-}
+let locationVisibleRows=[],locationZoneSignature='';
 const expandedZoneItems=new Set();
 function mapFilters(){return {warehouse:el('mapWarehouse').value,bay:el('mapBay').value,status:el('mapStatus').value};}
 function setLocationMapOptions(id,values,allLabel,preferred){
@@ -593,15 +586,15 @@ function loadLocationEntries(after=''){
   body.replaceChildren();locationVisibleRows=[];locationEntriesNext=null;more.hidden=true;locationZoneSignature='';
   if(locationId){el('locationZoneRows').replaceChildren();el('locationZoneStatus').textContent='Comparing Count 1 and Count 2…';}
  }
- more.disabled=true;locationEntriesLoading=!!sessionId;
+ more.disabled=true;
  if(!sessionId){status.textContent='No open session.';return;}
  status.textContent='Loading count entries…';
  invRun().withSuccessHandler(r=>{
   if(token!==locationEntriesVersion||activeSession()?.id!==sessionId)return;
-  locationEntriesLoading=false;renderLocationEntries(r,after);el('locationLiveStatus').hidden=true;
+  renderLocationEntries(r,after);
  }).withFailureHandler(e=>{
   if(token!==locationEntriesVersion)return;
-  locationEntriesLoading=false;more.disabled=false;status.textContent=e.message||String(e);
+  more.disabled=false;status.textContent=e.message||String(e);
   if(locationId&&!after)el('locationZoneStatus').textContent=status.textContent;
  }).apiInventoryAdminLocationEntries({sessionId,...mapFilters(),locationId,after});
 }
@@ -615,42 +608,9 @@ function applyLocationMap(r){
  }
  renderLocationMap();
 }
-function locationViewIsLive(){
- return !document.hidden&&data?.user?.role==='administrator'&&
-  activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison'&&locationPollingWithinHours();
-}
-function pollLocationComparison(){
- const sessionId=activeSession()?.id;
- if(!sessionId||sessionId===locationPollingStoppedFor||!locationViewIsLive()||locationMapLoading||locationEntriesLoading||locationLiveLoading||adminCountEdit)return;
- const token=locationEntriesVersion,mapToken=locationMapVersion,locationId=focusedMapLocation;
- const filters=mapFilters(),match=()=>locationViewIsLive()&&!adminCountEdit&&activeSession()?.id===sessionId&&
-  token===locationEntriesVersion&&mapToken===locationMapVersion;
- locationLiveLoading=true;
- invRun().withSuccessHandler(r=>{
-  locationLiveLoading=false;
-  if(r.polling==='inactive'&&activeSession()?.id===sessionId&&mapToken===locationMapVersion){
-   locationPollingStoppedFor=sessionId;
-   const status=el('locationLiveStatus');
-   status.textContent='Automatic updates stopped because this session is no longer active.';
-   status.hidden=false;
-   return;
-  }
-  if(r.polling==='outside-hours'||!match())return;
-  if(JSON.stringify(locationMapData)!==JSON.stringify(r.map))applyLocationMap(r.map);
-  // A location may have been removed or moved to another warehouse/bay.
-  if(locationId!==focusedMapLocation||JSON.stringify(filters)!==JSON.stringify(mapFilters())){loadLocationEntries();return;}
-  renderLocationEntries(r);el('locationLiveStatus').hidden=true;
- }).withFailureHandler(()=>{
-  locationLiveLoading=false;
-  if(!match())return;
-  const status=el('locationLiveStatus');
-  status.textContent='Live update delayed. Showing the last loaded counts; retrying automatically.';
-  status.hidden=false;
- }).apiInventoryAdminLocationEntries({sessionId,...filters,locationId,includeMap:true,through:locationVisibleRows.at(-1)?.entryId||''});
-}
 function resetLocationComparison(){
- locationMapData=null;locationMapLoading=false;locationPollingStoppedFor='';++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
- clearFocusedLocation();locationEntriesLoading=false;locationVisibleRows=[];el('locationLiveStatus').hidden=true;
+ locationMapData=null;locationMapLoading=false;++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
+ clearFocusedLocation();locationVisibleRows=[];
  for(const id of ['mapSummary','mapEntriesStatus'])el(id).textContent='';
  el('locationMap').replaceChildren();el('locationMap').hidden=false;el('mapSummary').hidden=false;
  el('mapEntriesRows').replaceChildren();el('mapEntriesMore').hidden=true;
@@ -667,10 +627,10 @@ function refreshLocationMap(){
  if(focusedMapLocation)el('locationZoneStatus').textContent='Refreshing Count 1 and Count 2…';
  invRun().withSuccessHandler(r=>{
   if(token!==locationMapVersion||activeSession()?.id!==sessionId)return;
-  locationMapLoading=false;locationPollingStoppedFor='';applyLocationMap(r);loadLocationEntries();
+  locationMapLoading=false;applyLocationMap(r);loadLocationEntries();
  }).withFailureHandler(e=>{
   if(token!==locationMapVersion)return;
-  locationMapLoading=false;locationEntriesLoading=false;el('mapEntriesMore').disabled=false;
+  locationMapLoading=false;el('mapEntriesMore').disabled=false;
   const message=(e.message||String(e))+' Select Location Comparison again to retry.';
   el('mapSummary').textContent=message;
   if(focusedMapLocation)el('locationZoneStatus').textContent=message;
@@ -1591,7 +1551,5 @@ if(google.script.url?.getLocation)google.script.url.getLocation(location=>{
  if(data?.user?.role==='administrator'&&activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
 });
 el('openCountEntry').addEventListener('click',()=>{if(data?.countAccess!==true)return;google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url+'?view=entry';a.target='_top';a.click();}).withFailureHandler(e=>message(e.message||String(e),true)).apiInventoryEntryUrl();});
-setInterval(pollLocationComparison,LOCATION_REFRESH_MS);
-document.addEventListener('visibilitychange',pollLocationComparison);
 bootstrap();
 </script></body></html>

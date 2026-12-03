@@ -17,15 +17,14 @@ const audit=[{AuditID:'AUDIT-151',EntryID:'ENTRY-151',SessionID:'S1',Action:'VOI
  OldValue:JSON.stringify({revision:0,quantity:2,status:'ACTIVE'}),
  NewValue:JSON.stringify({revision:1,quantity:2,status:'VOIDED',op:'OP151',size:1,target:'ENTRY-151'}),
  Reason:'Reason: duplicate line',ChangedBy:'b@example.com',ChangedAt:new Date(1764795800000)}];
-let admin=true,locked=false,recordReads=0,hour='07',sessions=[{SessionID:'S1',Status:'OPEN'}];
+let admin=true,locked=false,recordReads=0;
 const mocks={
- Utilities:{formatDate:(_,tz,pattern)=>{assert.equal(tz,'America/Chicago');assert.equal(pattern,'HH');return hour;}},
  invRequireAdmin_:()=>{if(!admin)throw Error('Administrator required');return {email:'a@example.com'};},
  invSession_:s=>{if(s!=='S1')throw Error('Session not open');return {SessionID:s};},
  invSessionProductRows_:()=>products,
  invPalletJournalRows_:()=>{assert(locked);return [];},
  invRows_:name=>{if(name==='CountEntries'||name==='CountEntryAudit')assert(locked);
-  recordReads++;return {CountEntries:counts,CountEntryAudit:audit,Locations:locations,InventorySessions:sessions}[name];},
+  recordReads++;return {CountEntries:counts,CountEntryAudit:audit,Locations:locations}[name];},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{assert(locked);locked=false;}})}
 };
 const ctx=vm.createContext(mocks);
@@ -49,26 +48,8 @@ const archived=list({...query,warehouse:'Lynnville',bay:'Bay 2'});
 assert.equal(archived.rows[0].status,'VOIDED');
 assert.throws(()=>list({...query,after:'does-not-exist'}),/Refresh/);
 assert.equal(locked,false);
-const through=second.rows.at(-1).entryId;
-counts.push(row(155,{Team:'B',LocationID:'L1'}));
 const readsBefore=recordReads;
-const live=list({...query,includeMap:true,through});
-assert.equal(recordReads-readsBefore,4,'Map and entries use one set of sheet reads');
-assert.equal(live.map.locations.find(x=>x.locationId==='L1').color,'red');
-assert.equal(live.rows[0].entryId,'ENTRY-155');
-assert.equal(live.rows.at(-1).entryId,through,'Preserves all previously loaded pages');
-assert.equal(live.rows.length,82);
-assert.throws(()=>list({...query,includeMap:true,through,after:first.next}),/Invalid/);
-assert.equal(list({...query,includeMap:true,through:'missing'}).rows.length,75);
-hour='19';
-const beforeClosed=recordReads;
-assert.equal(list({...query,includeMap:true}).polling,'outside-hours');
-assert.equal(recordReads,beforeClosed,'After-hours polls read no inventory sheets');
-assert.equal(list(query).rows.length,75,'Manual reads are not blocked by the schedule');
-hour='18';sessions=[{SessionID:'S1',Status:'CLOSED'}];
-const beforeInactive=recordReads;
 assert.equal(list({...query,includeMap:true}).polling,'inactive');
-assert.equal(recordReads-beforeInactive,1,'Inactive polling only checks session state, not counts');
-sessions=[{SessionID:'S2',Status:'OPEN'}];
-assert.equal(list({...query,includeMap:true}).polling,'inactive','Do not poll a replaced session');
+assert.equal(recordReads,readsBefore,'Retired background requests do not read inventory sheets');
+assert.equal(list(query).rows.length,75,'Explicit reads still work');
 console.log('PASS: supervisor-only entries include both teams, timestamps, filters and safe pagination');

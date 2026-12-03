@@ -203,27 +203,18 @@ function invLocationReconciliation_(location,valid,invalid,rows){
 function apiInventoryAdminLocationEntries(input){
  invRequireAdmin_();
  if(typeof input?.sessionId!=='string'||!input.sessionId.trim()||
-    ['warehouse','bay','after','status','locationId','through'].some(k=>input[k]!=null&&(typeof input[k]!=='string'||input[k].length>150))||
-    !['','neutral','yellow','red','green'].includes(input.status||'')||
-    (input.includeMap!=null&&typeof input.includeMap!=='boolean')||
-    (input.through&&(!input.includeMap||input.after)))
+    ['warehouse','bay','after','status','locationId'].some(k=>input[k]!=null&&(typeof input[k]!=='string'||input[k].length>150))||
+    !['','neutral','yellow','red','green'].includes(input.status||''))
   throw Error('Invalid count entry filters.');
  const sessionId=input.sessionId.trim(),warehouse=input.warehouse||'',bay=input.bay||'',after=input.after||'',
-  status=input.status||'',locationId=input.locationId||'',includeMap=input.includeMap===true;
- let session;
- if(includeMap){
-  // A stale browser may not know another admin closed its session.
-  const hour=Number(Utilities.formatDate(new Date(),'America/Chicago','HH'));
-  if(hour<7||hour>=19)return {sessionId,polling:'outside-hours'};
-  const open=invRows_('InventorySessions').filter(r=>String(r.Status).toUpperCase()==='OPEN');
-  if(open.length!==1||String(open[0].SessionID)!==sessionId)return {sessionId,polling:'inactive'};
-  session=open[0];
- }else session=invSession_(sessionId);
- const products=invSessionProductRows_(session);
+  status=input.status||'',locationId=input.locationId||'';
+ // Older open pages recognize this stop response and retire their timer.
+ if(input.includeMap===true)return {sessionId,polling:'inactive'};
+ const products=invSessionProductRows_(invSession_(sessionId));
  const view=invLocationEntryView_(sessionId,products);
- const locations=includeMap||warehouse||bay||status||locationId?invLocationRowsWithHistory_(invRows_('Locations'),view.rows):null;
+ const locations=warehouse||bay||status||locationId?invLocationRowsWithHistory_(invRows_('Locations'),view.rows):null;
  const detail=locationId?{locationId,valid:[]}:null;
- const comparison=includeMap||status||locationId?invBuildLocationComparison_(sessionId,locations,products,invLocationEffectiveRows_(view),detail):null;
+ const comparison=status||locationId?invBuildLocationComparison_(sessionId,locations,products,invLocationEffectiveRows_(view),detail):null;
  const allowed=locations?new Set((comparison?comparison.locations:locations.filter(r=>String(r.Active).toLowerCase()==='true').map(r=>
   ({locationId:String(r.LocationID),warehouse:String(r.Warehouse),bay:String(r.Bay)}))).filter(r=>
   (!warehouse||r.warehouse===warehouse)&&(!bay||r.bay===bay)&&(locationId?r.locationId===locationId:(!status||r.color===status)))
@@ -231,12 +222,10 @@ function apiInventoryAdminLocationEntries(input){
  const selected=allowed?view.rows.filter(r=>allowed.has(r.location)):view.rows;
  const position=after?selected.findIndex(r=>r.entryId===after):-1;
  if(after&&position<0)throw Error('Count entries changed. Refresh the map to start again.');
- // Refresh through the last visible line so background updates preserve loaded pages.
- const end=input.through?selected.findIndex(r=>r.entryId===input.through)+1:0;
- const start=position+1,page=selected.slice(start,Math.max(start+75,end));
+ const start=position+1,page=selected.slice(start,start+75);
  const rows=page.map(({entryId,stamp,user,team,location,item,materialClass,kind,cases,bottles,other,otherUnit,notes,status,needsReview})=>
   ({entryId,stamp,user,team,location,item,materialClass,kind,cases,bottles,other,otherUnit,notes,status,needsReview}));
  const location=locationId&&allowed.has(locationId)?comparison.locations.find(r=>r.locationId===locationId):null;
  const reconciliation=location?invLocationReconciliation_(location,detail.valid,comparison.invalid,selected):null;
- return {sessionId,rows,reconciliation,...(includeMap?{map:comparison}:{}),total:selected.length,next:rows.length&&start+rows.length<selected.length?rows.at(-1).entryId:null};
+ return {sessionId,rows,reconciliation,total:selected.length,next:rows.length&&start+rows.length<selected.length?rows.at(-1).entryId:null};
 }

@@ -522,6 +522,7 @@ assert(!html.includes('id="view-ws-snapshot"')&&!html.includes('id="tab-ws-snaps
 const legacyPanel=html.match(/<section[^>]*id="view-legacy-uom"[^>]*>([\s\S]*?)<\/section>/)?.[1];
 assert(legacyPanel&&['loadExtendedSnapshots','extendedSnapshot','snapshotStatus','viewExtended'].every(id=>legacyPanel.includes('id="'+id+'"')));
 assert(!html.includes('id="refreshMap"'));
+assert(!/pollLocationComparison|LOCATION_REFRESH_MS|setInterval\(|visibilitychange/.test(script[1]),'No background refresh or visibility-based reload');
 assert(!html.includes('id="mapDetail"'));
 assert(!html.includes('id="tab-locations"'),'Map opens directly to its only view');
 assert.match(html,/id="view-location-comparison"[\s\S]*?id="mapStatus"[\s\S]*?id="locationReconciliation"[\s\S]*?id="mapEntriesRows"/);
@@ -641,9 +642,7 @@ require('./product-index-name-refresh.test.js');
 require('./location-entries.test.js');
 {
  const nodes=new Map(),requests=[];
- let liveReply,active={id:'S'},now='2026-12-03T18:00:00Z';
- class TestDate extends Date{constructor(...args){super(...(args.length?args:[now]));}}
- const doc={hidden:false};
+ const doc={};
  const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(x){this.children.push(x);},
    appendChild(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;},
    showModal(){this.open=true;},close(){this.open=false;},focus(){this.focused=true;},setAttribute(k,v){this[k]=v;}});
@@ -666,7 +665,6 @@ require('./location-entries.test.js');
   apiInventoryAdminLocationComparison(input){requests.push(['map',input]);this.success(data);},
   apiInventoryAdminLocationEntries(input){
    requests.push(['entries',input]);
-   if(input.includeMap){liveReply={success:this.success,failure:this.failure};return;}
    const entry=input.warehouse==='Lynnville'?makeEntry('L1','b@example.com','B',input.bay==='Bay 2'?'LRB':'LRA'):
     makeEntry(input.after?'P2':'P1','a@example.com','A','PRA');
    this.success({sessionId:'S',rows:[entry],total:input.warehouse?1:2,next:input.warehouse||input.after?null:'P1',
@@ -677,10 +675,8 @@ require('./location-entries.test.js');
  };
  const start=script[1].indexOf('let locationMapData='),end=script[1].indexOf('function adminMessage',start);
  doc.createElement=()=>node('generated-'+nodes.size);
- const ui=new Function('el','document','activeSession','invRun','crypto','data','activeInventoryMenu','activeInventoryTab','Date',
-  script[1].slice(start,end)+"\nreturn {refreshLocationMap,pollLocationComparison,setVisible(v){activeInventoryMenu=v?'discrepancies':'admin';}};" )(
-  node,doc,()=>active,()=>run,{randomUUID:()=>'fixture-uuid-number'},
-  {user:{role:'administrator'}},'discrepancies','location-comparison',TestDate);
+ const ui=new Function('el','document','activeSession','invRun','crypto',script[1].slice(start,end)+'\nreturn {refreshLocationMap};')(
+  node,doc,()=>({id:'S'}),()=>run,{randomUUID:()=>'fixture-uuid-number'});
 
  ui.refreshLocationMap();
  assert.equal(node('locationMap').children.length,3);
@@ -727,39 +723,9 @@ require('./location-entries.test.js');
  assert(!zoneTable.className.includes('zone-users-visible'));
  expandButton.click({stopPropagation(){}});
  assert.equal(zone.children[1].hidden,false);
- const loadedRequests=requests.length;
- doc.hidden=true;ui.pollLocationComparison();doc.hidden=false;
- ui.setVisible(false);ui.pollLocationComparison();ui.setVisible(true);
- active=null;ui.pollLocationComparison();active={id:'S'};
- for(const closed of ['2026-12-03T12:59:59Z','2026-12-04T01:00:00Z','2026-07-02T00:00:00Z']){
-  now=closed;ui.pollLocationComparison();
- }
- assert.equal(requests.length,loadedRequests,'Hidden views, no active session, and off-hours make no requests');
- now='2026-12-03T13:00:00Z';ui.pollLocationComparison();ui.pollLocationComparison();
- assert.equal(requests.length,loadedRequests+1,'Only one background request at a time');
- assert.deepEqual(requests.at(-1)[1],{sessionId:'S',warehouse:'Pulaski',bay:'',status:'red',locationId:'PRA',includeMap:true,through:'P1'});
- liveReply.failure();
- assert.equal(node('locationLiveStatus').hidden,false);
- assert.equal(node('locationZoneRows').children[0],zoneTable,'A failed poll leaves the last loaded counts alone');
- ui.pollLocationComparison();
- const adjusted={...comparison,items:comparison.items.map(x=>x.id==='P1'?{...x,totalA:10,difference:0,status:'match'}:x)};
- const map={...data,locations:data.locations.map(x=>x.locationId==='PRA'?{...x,color:'green',differences:[]}:x)};
- const newCount=makeEntry('P3','b@example.com','B','PRA');
- const current={map,reconciliation:adjusted,rows:[newCount,makeEntry('P1','a@example.com','A','PRA')],total:2,next:null};
- liveReply.success(current);
- assert.equal(node('locationLiveStatus').hidden,true);
- assert.equal(node('mapEntriesRows').children.length,2);
- assert.match(node('locationZoneStatus').textContent,/No confirmed item discrepancies/);
- assert.equal(node('mapStatus').value,'red');
- assert(node('locationMap').hidden,'A resolved discrepancy stays open even with the red filter');
- const liveTable=node('locationZoneRows').children[0];
- assert.equal(liveTable.children[1].children[1].hidden,false,'Live update preserves the expanded item');
- ui.pollLocationComparison();liveReply.success(current);
- assert.equal(node('locationZoneRows').children[0],liveTable,'Unchanged counts do not rebuild the details');
- const actions=liveTable.children[1].children[1].children[6].children;
+ const actions=zone.children[1].children[6].children;
  assert.deepEqual(actions.map(b=>b.textContent),['Edit Qty','Void Line']);
  actions[0].click();assert(node('adminCountDialog').open);
- const beforeEdit=requests.length;ui.pollLocationComparison();assert.equal(requests.length,beforeEdit,'Do not poll while editing');
  node('adminCountQuantity').value='9';node('adminCountReason').value='Verified recount';
  node('adminCountForm').submit({preventDefault(){}});
  const edit=requests.find(([kind])=>kind==='edit')[1];
@@ -773,21 +739,15 @@ require('./location-entries.test.js');
  node('adminCountForm').submit({preventDefault(){}});
  const voided=requests.find(([kind])=>kind==='void')[1];
  assert.equal(voided.reason,'Duplicate count line');assert(!Object.hasOwn(voided,'quantity'));
- ui.pollLocationComparison();const stale=liveReply;
  node('openLocationMap').click();
- stale.success(current);
  assert(!node('locationMap').hidden);assert(node('locationReconciliation').hidden);
  assert.equal(node('mapStatus').value,'red');assert.equal(node('mapWarehouse').value,'Pulaski');
  assert.equal(requests.at(-1)[1].locationId,'');
  node('locationMap').children[0].click();
  assert(node('locationZoneRows').children[0].children[1].children[1].hidden,'New drill-down starts collapsed again');
- now='2026-07-01T12:00:00Z';ui.pollLocationComparison();
- liveReply.success({sessionId:'S',polling:'inactive'});
- const stopped=requests.length;ui.pollLocationComparison();ui.pollLocationComparison();
- assert.equal(requests.length,stopped,'A session closed elsewhere stops polling');
- assert.match(node('locationLiveStatus').textContent,/no longer active/);
- now='2026-07-02T00:00:00Z';ui.refreshLocationMap();
- assert.equal(requests.length,stopped+2,'Intentional navigation still loads the current counts after hours');
+ const beforeManual=requests.length;
+ ui.refreshLocationMap();
+ assert.equal(requests.length,beforeManual+2,'An intentional refresh loads the map and entries');
 }
 
 require('./admin-count-edit.test.js');

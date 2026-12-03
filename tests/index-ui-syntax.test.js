@@ -94,7 +94,7 @@ const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
-  id,hidden:['myEntriesView','invPerfPanel','navMyEntriesTop','invPerfTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
+  id,hidden:['myEntriesView','navMyEntriesTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
   prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
@@ -133,11 +133,6 @@ const cameraUi=new Function('document','Option','google','sessionStorage','globa
 assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"'));
 assert.strictEqual(entryEl('invBuild').textContent,'Version abcd1234');
 assert.match(entryEl('invBuild').title,/2026-12-03T14:56:00/);
-assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntryBootstrap elapsedMs=\d+ status=OK/);
-entryEl('invPerfToggle').events.click();
-assert.strictEqual(entryEl('invPerfPanel').hidden,false);
-entryEl('invPerfClose').events.click();
-assert.strictEqual(entryEl('invPerfPanel').hidden,true);
 assert.strictEqual(entryEl('countWorkspace').dataset.team,undefined,'No color before choosing a team');
 for(const team of ['B','A']){
  entryEl('team').value=team;
@@ -309,9 +304,6 @@ const draftLocation=entryEl('location').value;
 entryEl('navMyEntries').events.click();
 assert.strictEqual(myEntryReads,1);
 assert.strictEqual(entryEl('myEntriesView').hidden,false);
-assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntryMyEntries elapsedMs=\d+ status=OK/);
-assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntrySubmit elapsedMs=\d+ status=OK serverMs=20/);
-assert(!entryEl('invPerfLog').value.includes('My count'),'Timing never includes record content');
 assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.slice(0,8).map(td=>td.textContent),
  ['LRA-C1-L1','Test Product','Finished Good','Full pallet','100','—','—','My count']);
 assert.strictEqual(focusedEntry,'navMyEntriesTop');
@@ -328,13 +320,11 @@ assert.strictEqual(entryEl('entryCorrection').open,false);
 assert.strictEqual(entryEl('location').value,draftLocation);
 assert.strictEqual(entryEl('entryForm').hidden,true);
 assert.strictEqual(entryEl('navMyEntriesTop').hidden,false);
-assert.strictEqual(entryEl('invPerfTop').hidden,false);
 assert.strictEqual(entryEl('quantitiesTab').hidden,true);
 entryEl('productTab').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
 assert.strictEqual(entryEl('entryForm').hidden,false);
 assert.strictEqual(entryEl('quantitiesTab').hidden,false);
-assert.strictEqual(entryEl('invPerfTop').hidden,true);
 assert.strictEqual(myEntryReads,2,'Only a successful correction, not closing history, reloads it');
 entryEl('navMyEntriesTop').events.click();
 assert.strictEqual(myEntryReads,3,'Reopening shows fresh entries');
@@ -511,3 +501,6 @@ assert.equal(countFit(1440,390,844,false),1,'Desktop and browser zoom must not f
 assert.equal(countFit(980,800,1200,true),1,'A touch tablet must not be magnified as a phone');
 assert.equal(countFit(980,844,390,true),1,'Landscape uses regular responsive sizing');
 assert.equal(countFit(980,0,844,true),1,'Missing screen metrics must not change sizing');
+
+assert(!entryHtml.includes('Stats for Nerds'),'Counts no longer exposes the performance monitor');
+assert(html.includes('Stats for Nerds'),'Admin retains the performance monitor');

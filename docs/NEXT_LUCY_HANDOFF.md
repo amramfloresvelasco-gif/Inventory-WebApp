@@ -1707,3 +1707,6 @@ Amram’s side-by-side Paint example showed large unused horizontal space on the
 
 ## 2026-12-03 — Selected item on Quantities
 The selected catalog name appears immediately below Quantities and before the first quantity field, as marked in Amram’s screenshot. Barcode, camera, and name selection share the same resolved product; the label wraps and clears when the selection clears. No changes to the mobile layout sizing, counts, or scanning flow.
+
+## 2026-12-03 — Remove Counts performance monitor
+Removed both Stats for Nerds buttons and the browser timing panel from Counts, including its client timing wrapper. Admin’s monitor is unchanged. Counts retains the build version, My Entries, phone sizing, and existing Apps Script callbacks.

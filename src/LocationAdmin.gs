@@ -8,8 +8,7 @@ function invManagedLocation_(r) {
   type:String(r.LocationType??''),active:String(r.Active).toLowerCase()==='true',sortOrder:String(r.SortOrder??''),
   revision:JSON.stringify(fields)};
 }
-function apiInventoryAdminListLocations() {
- invRequireAdmin_();
+function invAdminLocationList_() {
  const rows=invRows_('Locations').filter(r=>INV_HEADERS.Locations.some(key=>r[key]!==''&&r[key]!=null));
  return {rows:rows.map(invManagedLocation_)};
 }

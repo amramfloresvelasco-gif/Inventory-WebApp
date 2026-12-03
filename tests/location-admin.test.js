@@ -26,7 +26,7 @@ Object.assign(context,{
  invSheet_:()=>{assert(locked);return sheet;},
  invPalletJournalRows_:()=>{assert(locked);return journal;}
 });
-const read=context.apiInventoryAdminListLocations,save=context.apiInventoryAdminSaveLocation;
+const read=()=>context.apiInventoryAdminOverview({section:'locations'}),save=context.apiInventoryAdminSaveLocation;
 const get=id=>read().rows.find(r=>r.id===id);
 const create={mode:'create',id:'  lra-02 ',warehouse:'Lynnville',bay:'02',type:'Rack',sortOrder:'0'};
 admin=false;assert.throws(read,/Administrator/);assert.throws(()=>save(create),/Administrator/);admin=true;

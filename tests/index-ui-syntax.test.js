@@ -515,7 +515,7 @@ const moduleTabs={
 };
 for(const [key,tabs] of Object.entries(moduleTabs)){
  assert(html.includes('id="module-'+key+'"'));
- for(const tab of tabs)assert(html.includes('aria-controls="view-'+tab+'"'));
+ for(const tab of tabs)if(key!=='map')assert(html.includes('aria-controls="view-'+tab+'"'));
 }
 assert.match(html,/id="view-users"[\s\S]*?id="users"[\s\S]*?<\/section>/);
 assert(!html.includes('id="view-ws-snapshot"')&&!html.includes('id="tab-ws-snapshot"'));
@@ -523,12 +523,14 @@ const legacyPanel=html.match(/<section[^>]*id="view-legacy-uom"[^>]*>([\s\S]*?)<
 assert(legacyPanel&&['loadExtendedSnapshots','extendedSnapshot','snapshotStatus','viewExtended'].every(id=>legacyPanel.includes('id="'+id+'"')));
 assert(!html.includes('id="refreshMap"'));
 assert(!html.includes('id="mapDetail"'));
+assert(!html.includes('id="tab-locations"'),'Map opens directly to its only view');
 assert.match(html,/id="view-location-comparison"[\s\S]*?id="mapStatus"[\s\S]*?id="locationReconciliation"[\s\S]*?id="mapEntriesRows"/);
 assert(script[1].includes("activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap()"));
 const navStart=script[1].indexOf('const inventoryModules=');
 const navEnd=script[1].indexOf('for(const button of inventoryMenuButtons())button.addEventListener',navStart);
 const navEls=new Map();
 const getNav=id=>{
+ if(id==='tab-locations')return null;
  if(!navEls.has(id))navEls.set(id,{hidden:true,attributes:{},setAttribute(k,v){this.attributes[k]=v;},removeAttribute(k){delete this.attributes[k];}});
  return navEls.get(id);
 };
@@ -794,7 +796,7 @@ require('./location-zone.test.js');
 require('./location-admin.test.js');
 {
  const nodes=new Map(),requests=[],initial={id:'L-1',warehouse:'Main',bay:'01',type:'Rack',sortOrder:'1',active:true,revision:'r1'};
- let confirmDeactivation=false;
+ let confirmDeactivation=false,readFailure=null,deadline=null;
  const node=id=>{
   if(!nodes.has(id))nodes.set(id,{id,value:id==='managedLocationFilter'?'active':'',children:[],
    append(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;},
@@ -803,8 +805,14 @@ require('./location-admin.test.js');
  };
  let rows=[initial];
  const runner={
-  withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
-  apiInventoryAdminListLocations(){this.success({rows});},
+  withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},
+  apiInventoryAdminOverview(input){
+   assert.deepEqual(input,{section:'locations'});
+   if(readFailure==='throw')throw Error('Transport unavailable');
+   if(readFailure==='malformed'){this.success(null);return;}
+   if(readFailure==='stalled')return;
+   this.success({rows});
+  },
   apiInventoryAdminSaveLocation(input){
    requests.push(input);
    const prior=rows.find(r=>r.id===input.id);
@@ -814,10 +822,19 @@ require('./location-admin.test.js');
   }
  };
  const start=script[1].indexOf('let managedLocations='),end=script[1].indexOf('const inventoryModules=',start);
- const ui=new Function('el','document','invRun','data','confirm',script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
-  node,{createElement:()=>node('element-'+nodes.size)},()=>runner,{user:{role:'administrator'},locations:[]},()=>confirmDeactivation);
- ui.loadManagedLocations();
+ const ui=new Function('el','document','invRun','data','confirm','setTimeout','clearTimeout',script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
+  node,{createElement:()=>node('element-'+nodes.size)},()=>runner,{user:{role:'administrator'},locations:[{LocationID:'L-BOOT',Warehouse:'Main',Bay:'01'}]},()=>confirmDeactivation,fn=>{deadline=fn;return 1;},()=>{deadline=null;});
+ readFailure='throw';ui.loadManagedLocations();
  const displayed=()=>node('managedLocationRows').children;
+ assert.equal(displayed()[0].children[0].textContent,'L-BOOT','Show bootstrap rows immediately if the RPC fails');
+ assert.match(node('managedLocationStatus').textContent,/Transport unavailable/);assert(!node('retryManagedLocations').hidden);
+ assert(node('addManagedLocation').disabled);
+ readFailure='malformed';node('retryManagedLocations').click();
+ assert.match(node('managedLocationStatus').textContent,/did not return the location list/);
+ readFailure='stalled';node('retryManagedLocations').click();deadline();
+ assert.match(node('managedLocationStatus').textContent,/timed out/);
+ readFailure=null;node('retryManagedLocations').click();
+ assert(node('retryManagedLocations').hidden);assert(!node('addManagedLocation').disabled);
  const submit=()=>node('managedLocationForm').submit({preventDefault(){}});
  const actions=(n=0)=>displayed()[n].children[6].children;
  assert.equal(displayed()[0].children[0].textContent,'L-1');

@@ -287,8 +287,9 @@ function invLegacyDeleteEntry_(request) {
   }finally{lock.releaseLock();}
 }
 /** Administrator operations: all permissions checked server-side. */
-function apiInventoryAdminOverview() {
+function apiInventoryAdminOverview(input) {
   const admin=invRequireAdmin_();
+  if(input?.section==='locations')return invAdminLocationList_();
   return {
     currentUserEmail:admin.email,employeeCountsEnabled:invCounterReleaseEnabled_(),
     users:invRows_('AppUsers').map(r=>({

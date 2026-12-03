@@ -169,12 +169,12 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div><label for="qty">Quantity</label><input id="qty" type="number" min="0" step="1" value="1"></div></div>
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
-<div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3>
+<div id="module-map" data-module-panel="map" hidden><h2>Map</h2><section class="panel inventory-view" id="view-locations" aria-label="Locations" hidden><h3>Locations</h3>
 <div class="location-admin-toolbar">
 <label for="managedLocationSearch">Search locations<input id="managedLocationSearch" type="search" placeholder="Location ID, warehouse, or bay"></label>
 <label for="managedLocationFilter">Status<select id="managedLocationFilter"><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All locations</option></select></label>
 <button id="addManagedLocation" type="button" disabled>Add Location</button></div>
-<p id="managedLocationStatus" role="status"></p>
+<p id="managedLocationStatus" role="status"></p><button id="retryManagedLocations" class="inventory-link" type="button" hidden>Retry loading locations</button>
 <div class="product-change-scroll" tabindex="0" role="region" aria-label="Inventory locations">
 <table class="product-change-table"><thead><tr><th scope="col">Location ID</th><th scope="col">Warehouse</th><th scope="col">Bay</th><th scope="col">Location type</th><th scope="col">Sort order</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
 <tbody id="managedLocationRows"></tbody></table></div>
@@ -1214,7 +1214,7 @@ el('exportExtended').addEventListener('click',()=>{
  const blob=new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='extended-source-'+extendedMeta.snapshotId.replace(/[^a-zA-Z0-9_-]/g,'_')+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
-let managedLocations=[],managedLocationEdit=null,managedLocationBusy=false,managedLocationRead=0;
+let managedLocations=[],managedLocationEdit=null,managedLocationBusy=false,managedLocationRead=0,managedLocationsReady=false;
 const managedFields={id:'managedLocationId',warehouse:'managedLocationWarehouse',bay:'managedLocationBay',
  type:'managedLocationType',sortOrder:'managedLocationOrder'};
 function renderManagedLocations(){
@@ -1239,7 +1239,7 @@ function renderManagedLocations(){
   for(const [label,fn] of [['Edit',()=>openManagedLocation(item)],
     [item.active?'Deactivate':'Reactivate',()=>changeManagedLocationStatus(item)]]){
    const button=document.createElement('button');button.type='button';button.className='inventory-link';button.textContent=label;
-   button.setAttribute('aria-label',label+' '+item.id);button.disabled=managedLocationBusy||!item.id.trim();
+   button.setAttribute('aria-label',label+' '+item.id);button.disabled=managedLocationBusy||!managedLocationsReady||!item.id.trim();
    button.addEventListener('click',fn);actions.append(button);
   }
   row.append(actions);target.append(row);
@@ -1248,17 +1248,35 @@ function renderManagedLocations(){
 function loadManagedLocations(keepMessage=false){
  if(data?.user?.role!=='administrator'||managedLocationBusy)return;
  const token=++managedLocationRead,status=el('managedLocationStatus');
- el('addManagedLocation').disabled=true;
+ const retry=el('retryManagedLocations');retry.hidden=true;
+ managedLocationsReady=false;el('addManagedLocation').disabled=true;
+ // Bootstrap already has active locations. Show those while fetching full admin rows and revisions.
+ if(!managedLocations.length)managedLocations=(data.locations||[]).map(r=>({id:String(r.LocationID??''),
+  warehouse:String(r.Warehouse??''),bay:String(r.Bay??''),type:String(r.LocationType??''),
+  sortOrder:String(r.SortOrder??''),active:true}));
+ renderManagedLocations();
  if(!keepMessage)status.textContent='Loading locations…';
- invRun().withSuccessHandler(r=>{
+ const fail=e=>{
   if(token!==managedLocationRead)return;
-  managedLocations=r.rows;el('addManagedLocation').disabled=false;renderManagedLocations();
-  if(!keepMessage)status.textContent='';
- }).withFailureHandler(e=>{if(token===managedLocationRead)status.textContent=e.message||String(e);})
- .apiInventoryAdminListLocations();
+  ++managedLocationRead;clearTimeout(deadline);
+  status.textContent='Could not load the full location list. '+(e?.message||String(e));
+  retry.hidden=false;
+ };
+ const deadline=setTimeout(()=>fail(new Error('The request timed out.')),20000);
+ try{
+  invRun().withSuccessHandler(r=>{
+   if(token!==managedLocationRead)return;
+   if(!Array.isArray(r?.rows)){fail(new Error('The server did not return the location list.'));return;}
+   try{
+    managedLocations=r.rows;managedLocationsReady=true;renderManagedLocations();
+    clearTimeout(deadline);el('addManagedLocation').disabled=false;
+    if(!keepMessage)status.textContent='';
+   }catch(e){managedLocationsReady=false;fail(e);}
+  }).withFailureHandler(fail).apiInventoryAdminOverview({section:'locations'});
+ }catch(e){fail(e);}
 }
 function openManagedLocation(row=null){
- if(managedLocationBusy||data?.user?.role!=='administrator')return;
+ if(managedLocationBusy||!managedLocationsReady||data?.user?.role!=='administrator')return;
  managedLocationEdit=row;
  el('managedLocationTitle').textContent=row?'Edit Location':'Add Location';
  el('managedLocationEditorStatus').textContent='';
@@ -1281,7 +1299,7 @@ function closeManagedLocation(){
  el('addManagedLocation').focus();
 }
 function saveManagedLocation(payload,editingForm){
- if(managedLocationBusy||data?.user?.role!=='administrator')return;
+ if(managedLocationBusy||!managedLocationsReady||data?.user?.role!=='administrator')return;
  ++managedLocationRead;lockManagedLocation(true);
  const status=el(editingForm?'managedLocationEditorStatus':'managedLocationStatus');
  status.textContent='Saving…';
@@ -1304,6 +1322,7 @@ function changeManagedLocationStatus(row){
  if(row.active&&!confirm('Deactivate '+row.id+'? It will no longer accept new counts. Saved inventory stays in history.'))return;
  saveManagedLocation({mode:row.active?'deactivate':'reactivate',id:row.id,revision:row.revision},false);
 }
+el('retryManagedLocations').addEventListener('click',()=>loadManagedLocations());
 el('managedLocationSearch').addEventListener('input',renderManagedLocations);
 el('managedLocationFilter').addEventListener('change',renderManagedLocations);
 el('addManagedLocation').addEventListener('click',()=>openManagedLocation());
@@ -1340,7 +1359,7 @@ function showInventoryMenu(menu,tab){
   for(const name of tabs){
    const selected=key===activeInventoryMenu&&name===activeInventoryTab;
    el('view-'+name).hidden=!selected;
-   el('tab-'+name).setAttribute('aria-pressed',String(selected));
+   el('tab-'+name)?.setAttribute('aria-pressed',String(selected));
   }
  }
  el('invPerfToggle').hidden=activeInventoryMenu!=='admin';

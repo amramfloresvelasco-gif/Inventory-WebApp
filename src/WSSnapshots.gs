@@ -33,53 +33,6 @@ function apiInventoryAdminPreviewWSSnapshot(input) {
     rejectedCount:p.rejected.length,excluded:p.excluded,
     legacyZeroCount:p.legacyZeroCount};
 }
-/** Initial original WS snapshot: admin-only, immutable, no overwrite. */
-function apiInventoryAdminSaveOriginalWSSnapshot(input) {
-  const admin=invRequireAdmin_(),sessionId=String(input&&input.sessionId||'').trim();
-  const sourceTimestamp=String(input&&input.sourceTimestamp||'').trim();
-  if(!sourceTimestamp)throw new Error('Source timestamp required.');
-  // Event-driven only: this function is invoked explicitly for a created OPEN session.
-  // Never install a time-based trigger for snapshot collection.
-  if(!input||!Array.isArray(input.rows)||!input.rows.length)
-    throw new Error('WS rows required.');
-  const lock=LockService.getScriptLock();
-  if(!lock.tryLock(15000))throw new Error('Busy; retry.');
-  try {
-    invSession_(sessionId);
-    const p=invWsSnapshotPreview_(input.rows);
-    if(p.rejected.length)throw new Error('WS snapshot has '+p.rejected.length+' invalid rows.');
-    if(!p.accepted.length)throw new Error('No eligible WS rows.');
-    const sessions=invSheet_('InventorySessions');
-    const all=invRows_('InventorySessions');
-    const index=all.findIndex(x=>String(x.SessionID)===sessionId);
-    if(index<0)throw new Error('Session not found.');
-    if(String(all[index].OriginalWSSnapshotID||'').trim())
-      throw new Error('Original WS snapshot already assigned; immutable.');
-    const snapshots=invSheet_('WSSnapshots'),ws=invSheet_('WSRows');
-    if(invRows_('WSSnapshots').some(x=>String(x.SessionID)===sessionId&&String(x.SnapshotType).toUpperCase()==='ORIGINAL'))
-      throw new Error('Original WS snapshot already exists for session.');
-    const snapshotId='WS-'+Utilities.getUuid();
-    // Preserve source quantity and source UOM in WSRows; normalize only during reconciliation.
-    // Commit rows first, then metadata and session pointer.
-    const values=p.accepted.map(x=>[snapshotId,x.id,x.warehouse,x.uom,x.originalQuantity,
-      x.itemName,x.classOfMaterial]);
-    // Sheets write limits: chunk source rows, no timer or background sync.
-    const first=ws.getLastRow()+1;
-    for(let offset=0;offset<values.length;offset+=500){
-      const chunk=values.slice(offset,offset+500);
-      ws.getRange(first+offset,1,chunk.length,7).setValues(chunk);
-    }
-    snapshots.getRange(snapshots.getLastRow()+1,1,9).setValues([[
-      snapshotId,sessionId,'ORIGINAL',new Date(),admin.email,sourceTimestamp,1,'ACTIVE',
-      'Source quantities preserved; Eligible '+values.length+'; excluded warehouse '+p.excluded.warehouse+
-      '; fermentation '+p.excluded.fermentation+'; legacy UOM zero '+p.legacyZeroCount
-    ]]);
-    sessions.getRange(index+2,8).setValue(snapshotId);
-    return {ok:true,snapshotId,imported:values.length,excluded:p.excluded,
-      legacyZeroCount:p.legacyZeroCount};
-  }finally{lock.releaseLock();}
-}
-
 /**
  * Extended-report-only legacy UOM watchlist. Read-only and source-preserving.
  * Uses ORIGINAL source quantities; never treats unsupported UOM as countable.
@@ -119,7 +72,7 @@ function apiInventoryAdminExtendedLegacyUomWatchlist(input) {
   invRequireAdmin_();
   const snapshotId=String(input&&input.snapshotId||'').trim();
   if(!snapshotId)throw new Error('Snapshot ID required.');
-  const snapshots=invRows_('WSSnapshots').filter(r=>String(r.SnapshotID)===snapshotId);
+  const snapshots=invWsAvailableSnapshots_(invRows_('WSSnapshots'),invRows_('InventorySessions')).filter(r=>String(r.SnapshotID)===snapshotId);
   if(snapshots.length!==1)throw new Error('Snapshot not found or duplicated.');
   const rows=invRows_('WSRows').filter(r=>String(r.SnapshotID)===snapshotId);
   // Configurable tokens apply only to this extended-report section.
@@ -131,7 +84,7 @@ function apiInventoryAdminExtendedLegacyUomWatchlist(input) {
 /** Admin-only snapshot selector for the Extended Report 2 legacy-UOM section. */
 function apiInventoryAdminExtendedSnapshotList() {
   invRequireAdmin_();
-  return invRows_('WSSnapshots').map(r=>({
+  return invWsAvailableSnapshots_(invRows_('WSSnapshots'),invRows_('InventorySessions')).map(r=>({
     snapshotId:String(r.SnapshotID||''),
     sourceTimestamp:String(r.SourceTimestamp||''),
     snapshotType:String(r.SnapshotType||'')
@@ -167,7 +120,7 @@ function apiInventoryAdminExtendedBlendingReport(input) {
   invRequireAdmin_();
   const snapshotId=String(input&&input.snapshotId||'').trim();
   if(!snapshotId)throw new Error('Snapshot ID required.');
-  const snapshots=invRows_('WSSnapshots').filter(r=>String(r.SnapshotID)===snapshotId);
+  const snapshots=invWsAvailableSnapshots_(invRows_('WSSnapshots'),invRows_('InventorySessions')).filter(r=>String(r.SnapshotID)===snapshotId);
   if(snapshots.length!==1)throw new Error('Snapshot not found or duplicated.');
   const rows=invRows_('WSRows').filter(r=>String(r.SnapshotID)===snapshotId);
   const tokens=invOwnershipConfig_().tokens;

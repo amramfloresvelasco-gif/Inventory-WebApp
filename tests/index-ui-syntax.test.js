@@ -646,3 +646,53 @@ require('./session-product-index.test.js');
  ui.syncSessionCatalogPanel(null);
  assert(get('sessionProductIndex').hidden);
 }
+
+assert.match(html,/id="view-ws-snapshot"[\s\S]*id="wsUploadFile"[\s\S]*id="wsCommitUpload"/);
+require('./ws-snapshot-versions.test.js');
+{
+ const nodes=new Map(),sent=[];
+ const node=id=>{
+  if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],replaceChildren(){this.children=[];},append(n){this.children.push(n);},
+   addEventListener(event,fn){this[event]=fn;}});
+  return nodes.get(id);
+ };
+ const csv='WSItemID,Warehouse,UOM,Quantity,ItemName,ClassOfMaterial\n166656,1610,Each,4,Cap,Packaging';
+ let version=1;
+ const run={
+  withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
+  apiInventoryAdminWSSnapshotHistory(p){
+   const mk=v=>({id:'ws'+v,version:v,current:v===version,cutoff:'2026-12-03T06:00:00-06:00',reason:v===2?'Corrected balance':''});
+   this.success({sessionId:p.sessionId,canUpload:true,versions:version===1?[mk(1)]:[mk(2),mk(1)]});
+  },
+  apiInventoryAdminPreviewSnapshotUpload(req){
+   sent.push(['preview',req]);
+   this.success({ready:true,baselineId:'ws1',version:2,rows:1,priorRows:2,summary:{added:0,changed:1,removed:1},
+    excluded:{warehouse:0,fermentation:0},legacyZeroCount:0,issueCount:0,issues:[],fingerprint:'test-hash',
+    changes:[{id:'166656',name:'Cap',before:5,after:4,warehouse:'1610',uom:'Each',type:'changed'}]});
+  },
+  apiInventoryAdminConfirmSnapshotUpload(req){
+   sent.push(['confirm',req]);version=2;this.success({sessionId:req.sessionId,version:2});
+  }
+ };
+ const wsStart=script[1].indexOf('let wsSelectedSession='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
+ const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus',
+  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta;return {loadWsVersions,previewWsUpload,commitWsUpload};')(
+  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{});
+ ui.loadWsVersions('DEC');
+ assert.match(node('wsVersionStatus').textContent,/Official version 1/);
+ assert(node('wsUploadCutoff').readOnly);
+ node('wsUploadFile').files=[{size:csv.length,text:async()=>csv}];
+ ui.previewWsUpload().then(()=>{
+  assert.equal(sent[0][1].baselineId,'ws1');
+  assert.equal(sent[0][1].sessionId,'DEC');
+  assert.match(node('wsPreviewStatus').textContent,/1 removed/);
+  assert.equal(node('wsUploadConfirmation').hidden,false);
+  node('wsConfirmCutoff').checked=true;node('wsUploadReason').value='Corrected balance';
+  ui.commitWsUpload();assert.equal(sent.length,1);
+  node('wsConfirmRemovals').checked=true;ui.commitWsUpload();
+  assert.equal(sent[1][1].fingerprint,'test-hash');
+  assert.equal(sent[1][1].reason,'Corrected balance');
+  assert.match(node('wsVersionStatus').textContent,/Official version 2/);
+  assert.match(node('wsVersionHistory').children[1].textContent,/Superseded/);
+ }).catch(e=>{console.error(e);process.exitCode=1;});
+}

@@ -71,6 +71,11 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inventory-user-row{justify-content:space-between;padding:9px 0;border-top:1px solid #dbe1e9}
 .inventory-user-row>div{min-width:0;overflow-wrap:anywhere}
 .inventory-user-row .user-detail{margin:4px 0 0}
+#wsUploadForm{min-width:0;margin:14px 0;padding:12px;border:1px solid #dbe1e9;border-radius:8px}
+#wsVersionHistory li{margin:6px 0;overflow-wrap:anywhere}
+.ws-confirm{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
+.ws-confirm input{width:auto;flex:none}
+#wsUploadForm[hidden],#wsUploadConfirmation[hidden],#wsCorrectionReason[hidden],#wsRemoveBalances[hidden]{display:none}
 #sessionProductIndex{border-top:1px solid #dbe1e9;margin-top:16px;padding-top:8px}
 #sessionProductIndex[hidden],#importProductIndex[hidden],#productIndexChanges[hidden]{display:none}
 .product-change-scroll{max-width:100%;overflow-x:auto}
@@ -118,7 +123,32 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <label for="userEmail">Workspace email</label><input id="userEmail" type="email" maxlength="254" autocomplete="off" placeholder="person@company.com">
 <div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
 <div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
-<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
+<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3>
+<p class="muted">Manage the official Whiskey Systems balances for an inventory session. Corrections never change physical counts.</p>
+<label for="wsUploadSession">Inventory session</label>
+<select id="wsUploadSession"></select>
+<p id="wsVersionStatus" role="status">Loading sessions…</p>
+<ol id="wsVersionHistory" aria-label="WS snapshot history"></ol>
+<fieldset id="wsUploadForm" hidden>
+<legend>Upload a complete WS snapshot</legend>
+<p class="muted">Use the full balance file, not just the rows being fixed. Use the original inventory cutoff when replacing a snapshot.</p>
+<label for="wsUploadCutoff">Inventory cutoff</label>
+<input id="wsUploadCutoff" type="text" placeholder="2026-12-03T06:00:00-06:00" maxlength="50">
+<label for="wsUploadFile">Snapshot CSV</label>
+<input id="wsUploadFile" type="file" accept=".csv,text/csv">
+<p class="muted">Required columns: WSItemID, Warehouse, UOM, Quantity, ItemName, ClassOfMaterial. One row per item, warehouse and unit.</p>
+<a id="wsCsvTemplate" download="ws-snapshot-template.csv" href="data:text/csv;charset=utf-8,WSItemID%2CWarehouse%2CUOM%2CQuantity%2CItemName%2CClassOfMaterial%0D%0A">Download CSV template</a>
+<button id="wsPreviewUpload" type="button">Validate and preview snapshot</button>
+<p id="wsPreviewStatus" role="status"></p>
+<div id="wsPreviewDetails"></div>
+<div id="wsUploadConfirmation" hidden>
+<div id="wsCorrectionReason" hidden><label for="wsUploadReason">Reason for correction</label><textarea id="wsUploadReason" maxlength="300" rows="2"></textarea></div>
+<label class="ws-confirm"><input id="wsConfirmCutoff" type="checkbox"> This file contains all balances for the inventory cutoff shown above.</label>
+<label class="ws-confirm" id="wsRemoveBalances" hidden><input id="wsConfirmRemovals" type="checkbox"> Remove the balances that are absent from this file.</label>
+<button id="wsCommitUpload" type="button">Confirm snapshot</button>
+</div>
+</fieldset>
+<h4>Legacy UOM report</h4><p class="muted">Choose a saved version for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">ERP Comparison is not available yet.</p></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button type="button" id="jumpToSnapshot" class="inventory-link">Choose WS snapshot</button><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
@@ -381,7 +411,7 @@ function loadAdmin(){
   el('employeeCountsState').textContent=r.employeeCountsEnabled===true?'Employee counting is on for active Counters.':'Employee counting is off. Adding a Counter does not turn it on.';
   listedUsers=Array.isArray(r.users)?r.users:[];signedInAdmin=String(r.currentUserEmail||'').trim().toLowerCase();usersReady=true;
   renderInventoryUsers();if(firstLoad)userMessage('');
-  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();
+  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();refreshWsSessionOptions();
  }).withFailureHandler(e=>{
   usersReady=false;renderInventoryUsers();userMessage('Could not refresh users. '+(e.message||String(e)));
  }).apiInventoryAdminOverview();
@@ -692,6 +722,137 @@ el('saveOwnership').addEventListener('click',()=>{
  .withFailureHandler(e=>{el('saveOwnership').disabled=false;ownershipStatus(e.message||String(e))})
  .apiInventoryAdminSaveOwnershipExclusions({rows,expectedRevision:ownershipRevision});
 });
+
+let wsSelectedSession='',wsHistory=null,wsPending=null,wsUploadBusy=false,wsUploadRevision=0;
+function wsResetUpload(clearFile=false){
+ ++wsUploadRevision;wsPending=null;
+ if(clearFile){el('wsUploadFile').value='';el('wsUploadReason').value='';}
+ el('wsUploadConfirmation').hidden=true;el('wsConfirmCutoff').checked=false;el('wsConfirmRemovals').checked=false;
+ el('wsPreviewDetails').replaceChildren();el('wsPreviewStatus').textContent='';
+}
+function wsLockUpload(locked){
+ wsUploadBusy=locked;
+ for(const id of ['wsUploadSession','wsUploadFile','wsUploadCutoff','wsPreviewUpload','wsCommitUpload'])
+  el(id).disabled=locked;
+}
+function refreshWsSessionOptions(){
+ if(wsUploadBusy)return;
+ const select=el('wsUploadSession'),active=activeSession()?.id||'';
+ const rows=adminSessionHistory.filter(r=>r.id&&['OPEN','CLOSED','FROZEN'].includes(String(r.status).toUpperCase())).slice().reverse();
+ const next=rows.some(r=>r.id===wsSelectedSession)?wsSelectedSession:
+  rows.some(r=>r.id===active)?active:(rows[0]?.id||'');
+ select.replaceChildren();
+ for(const r of rows){
+  const option=document.createElement('option');option.value=r.id;
+  option.textContent=(r.name||r.id)+(r.date?' · '+r.date:'')+' · '+String(r.status).toLowerCase();
+  select.append(option);
+ }
+ if(next)select.value=next;
+ if(next!==wsSelectedSession||!wsHistory)loadWsVersions(next);
+}
+function loadWsVersions(id,notice=''){
+ wsSelectedSession=id;wsHistory=null;wsResetUpload(true);
+ const revision=wsUploadRevision,status=el('wsVersionStatus'),history=el('wsVersionHistory');
+ el('wsUploadForm').hidden=true;history.replaceChildren();
+ status.textContent=id?'Loading snapshot history…':'No inventory sessions available.';
+ if(!id)return;
+ invRun().withSuccessHandler(r=>{
+  if(wsSelectedSession!==id||revision!==wsUploadRevision)return;
+  wsHistory=r;const latest=r.versions[0];
+  status.textContent=(notice?notice+' ':'')+(latest?'Official version '+latest.version+' · Inventory cutoff '+latest.cutoff:
+   r.canUpload?'No WS snapshot yet. Upload the original balance file.':'No original snapshot. Reopen this session to import one.');
+  for(const v of r.versions){
+   const item=document.createElement('li');
+   const when=v.uploadedAt?new Date(v.uploadedAt).toLocaleString():'';
+   item.textContent='Version '+v.version+' · '+(v.current?'Official':'Superseded')+(when?' · '+when:'')+
+    (v.uploadedBy?' · '+v.uploadedBy:'')+(v.rows!=null?' · '+v.rows+' balances':'')+(v.reason?' · '+v.reason:'');
+   history.append(item);
+  }
+  el('wsUploadCutoff').value=latest?.cutoff||'';el('wsUploadCutoff').readOnly=!!latest;
+  el('wsUploadForm').hidden=!r.canUpload;
+ }).withFailureHandler(e=>{
+  if(wsSelectedSession===id&&revision===wsUploadRevision)status.textContent=e.message||String(e);
+ }).apiInventoryAdminWSSnapshotHistory({sessionId:id});
+}
+function renderWsUploadPreview(r){
+ const changes=r.summary.added+r.summary.removed+r.summary.changed;
+ const messages=[r.rows+' eligible balances',r.excluded.warehouse+' warehouse exclusions',
+  r.excluded.fermentation+' fermentation exclusions',r.legacyZeroCount+' legacy UOM balances (zero in reconciliation)'];
+ if(r.baselineId)messages.push(r.priorRows+' previous balances',r.summary.added+' added',r.summary.changed+' changed',r.summary.removed+' removed');
+ if(r.issueCount)messages.push(r.issueCount+' issues. Correct the file and preview again.');
+ el('wsPreviewStatus').textContent=messages.join(' · ');
+ const details=el('wsPreviewDetails');details.replaceChildren();
+ if(r.issues.length){
+  const list=document.createElement('ul');
+  for(const issue of r.issues){const li=document.createElement('li');
+   li.textContent=(issue.row?'Record '+issue.row+' · ':'')+(issue.id?issue.id+' · ':'')+issue.reason;list.append(li);}
+  details.append(list);
+ }
+ if(!r.changes.length)return;
+ if(changes>r.changes.length){
+  const p=document.createElement('p');p.textContent='Showing '+r.changes.length+' of '+changes+' differences, removals first.';details.append(p);
+ }
+ const scroll=document.createElement('div');scroll.className='product-change-scroll';
+ const table=document.createElement('table');table.className='product-change-table';
+ const head=document.createElement('thead'),header=document.createElement('tr');
+ for(const label of ['Change','Item','Warehouse','Unit','Current','Upload','Details']){
+  const th=document.createElement('th');th.scope='col';th.textContent=label;header.append(th);
+ }
+ head.append(header);table.append(head);
+ const body=document.createElement('tbody');
+ for(const x of r.changes){
+  const tr=document.createElement('tr');
+  for(const value of [x.type,x.id+' · '+x.name,x.warehouse,x.uom,x.before??'Not present',x.after??'Not present',x.note]){
+   const td=document.createElement('td');td.textContent=value;tr.append(td);
+  }
+  body.append(tr);
+ }
+ table.append(body);scroll.append(table);details.append(scroll);
+}
+async function previewWsUpload(){
+ if(wsUploadBusy||!wsHistory?.canUpload)return;
+ wsResetUpload();
+ const file=el('wsUploadFile').files?.[0],cutoff=el('wsUploadCutoff').value.trim();
+ if(!file||!cutoff){el('wsPreviewStatus').textContent='Choose a CSV file and confirm the inventory cutoff.';return;}
+ if(file.size>1500000){el('wsPreviewStatus').textContent='Choose a CSV no larger than 1.5 MB.';return;}
+ const sessionId=wsSelectedSession,baselineId=wsHistory.versions[0]?.id||'';
+ wsLockUpload(true);el('wsPreviewStatus').textContent='Checking snapshot balances…';
+ try{
+  const csv=await file.text(),request={sessionId,baselineId,cutoff,csv};
+  invRun().withSuccessHandler(r=>{
+   wsLockUpload(false);renderWsUploadPreview(r);
+   if(!r.ready)return;
+   wsPending={request,result:r};el('wsUploadConfirmation').hidden=false;
+   el('wsCorrectionReason').hidden=!baselineId;el('wsRemoveBalances').hidden=!r.summary.removed;
+   el('wsCommitUpload').textContent=baselineId?'Confirm corrected snapshot':'Import original snapshot';
+  }).withFailureHandler(e=>{
+   wsLockUpload(false);el('wsPreviewStatus').textContent=e.message||String(e);
+  }).apiInventoryAdminPreviewSnapshotUpload(request);
+ }catch(e){wsLockUpload(false);el('wsPreviewStatus').textContent='Could not read the CSV: '+(e.message||String(e));}
+}
+function commitWsUpload(){
+ if(wsUploadBusy||!wsPending)return;
+ const {request,result}=wsPending,reason=el('wsUploadReason').value.trim();
+ const fullCutoffFile=el('wsConfirmCutoff').checked,acceptRemovals=el('wsConfirmRemovals').checked;
+ if(!fullCutoffFile||result.summary.removed&&!acceptRemovals||request.baselineId&&!reason){
+  el('wsPreviewStatus').textContent='Confirm the full cutoff file and any removals, and enter a reason for a correction.';return;
+ }
+ if(!confirm('Make version '+result.version+' official for this session? Physical counts will not change.'))return;
+ wsLockUpload(true);el('wsPreviewStatus').textContent='Saving and verifying the new version…';
+ invRun().withSuccessHandler(r=>{
+  wsLockUpload(false);loadWsVersions(r.sessionId,'Snapshot saved.');extendedRows=null;extendedMeta=null;
+  el('extendedSnapshot').replaceChildren();el('extendedResults').replaceChildren();el('exportExtended').disabled=true;
+  syncLegacySnapshot();snapshotStatus('Load snapshots again to include the latest version.');
+ }).withFailureHandler(e=>{
+  wsLockUpload(false);const error=e.message||String(e);
+  loadWsVersions(request.sessionId,'Save not confirmed: '+error);
+ }).apiInventoryAdminConfirmSnapshotUpload({...request,reason,fullCutoffFile,acceptRemovals,
+  fingerprint:result.fingerprint,confirm:'CONFIRM_WS_SNAPSHOT_UPLOAD'});
+}
+el('wsUploadSession').addEventListener('change',()=>loadWsVersions(el('wsUploadSession').value));
+for(const id of ['wsUploadFile','wsUploadCutoff'])el(id).addEventListener('change',()=>wsResetUpload());
+el('wsPreviewUpload').addEventListener('click',previewWsUpload);
+el('wsCommitUpload').addEventListener('click',commitWsUpload);
 
 let extendedRows=null,extendedMeta=null;
 function extendedStatus(t){el('extendedStatus').textContent=t}

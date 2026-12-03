@@ -13,6 +13,7 @@ const fg=[{'Master Id':'FG1','Master Name':'New Bottle'}];
 let allow=true,locked=false,formula='',cache=0,writes=0,sourceCalls=0;
 const notes=rows.map(()=>['existing note']);
 const context=vm.createContext({
+ invWsSnapshotSession_:()=>({row:{}}),invVersionedCatalogTarget_:()=>null,invReferenceCacheKey_:()=> 'inv_reference_v1',
  INV_HEADERS:{ProductIndex:keys},INV_PRODUCT_PREVIEW_RAW_ID:'RAW',INV_PRODUCT_PREVIEW_FG_ID:'FG',
  invRequireAdmin_:()=>{if(!allow)throw Error('Administrator required');return {email:'admin@example.com'};},
  invActiveCatalogSession_:input=>{if(input?.sessionId!=='DEC')throw Error('Not the active session');return 'DEC';},

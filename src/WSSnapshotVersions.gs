@@ -30,19 +30,22 @@ function invWsVersionHistory_(session,snapshots){
   if(visited.has(next))throw Error('WS snapshot history contains a cycle.');
   visited.add(next);
   const matches=snapshots.filter(s=>String(s.SnapshotID)===next);
-  if(matches.length!==1||String(matches[0].SessionID)!==id||String(matches[0].Status).toUpperCase()!=='ACTIVE')
+  const allowedStatus=linked.length?['ACTIVE','SUPERSEDED']:['ACTIVE'];
+  if(matches.length!==1||String(matches[0].SessionID)!==id||!allowedStatus.includes(String(matches[0].Status).toUpperCase()))
    throw Error('WS snapshot history contains a missing, duplicate, or inactive version.');
   const s=matches[0],meta=invWsVersionMeta_(s),version=Number(s.Version),type=String(s.SnapshotType).toUpperCase();
   if(!Number.isSafeInteger(version)||version<1||
      (linked.length&&(Number(linked.at(-1).Version)!==version+1||
-                     invWsCutoff_(linked.at(-1).SourceTimestamp)!==invWsCutoff_(s.SourceTimestamp))))
+                     (String(linked.at(-1).SnapshotType).toUpperCase()==='CORRECTED'&&
+                      invWsCutoff_(linked.at(-1).SourceTimestamp)!==invWsCutoff_(s.SourceTimestamp)))))
    throw Error('WS snapshot history has inconsistent version or cutoff information.');
   linked.push(s);
   if(next===original){
    if(type!=='ORIGINAL'||version!==1)throw Error('Original WS snapshot version is invalid.');
    return linked;
   }
-  if(type!=='CORRECTED'||typeof meta?.priorId!=='string'||!meta.priorId)
+  if(!['CORRECTED','REFRESHED'].includes(type)||(type==='REFRESHED'&&meta?.pipeline!=='connected-ws-sources-v1')||
+     typeof meta?.priorId!=='string'||!meta.priorId)
    throw Error('A corrected WS snapshot has no valid predecessor.');
   next=meta.priorId;
  }
@@ -156,7 +159,8 @@ function apiInventoryAdminValidateOfficialSnapshot(input){
  const recorded=invWsVersionMeta_(latest);
  if(!balances.length||(recorded&&recorded.rows!==balances.length))
   throw Error('The official import has missing or unexpected saved balances.');
- const report=invWsCheckProductIndex_(balances,invRows_('ProductIndex'));
+ const catalog=invCatalogForSession_(row);
+ const report=invWsCheckProductIndex_(balances,catalog);
  return {sessionId:String(row.SessionID),snapshotId:input.snapshotId,version:Number(latest.Version),
   rows:balances.length,products:report.facts.length,issueCount:report.issues.length,issues:report.issues.slice(0,150)};
 }
@@ -172,8 +176,7 @@ function invWsSnapshotUploadPlan_(input){
   throw Error('An unlinked original snapshot needs administrator review before the first import.');
  const cutoff=typeof input.cutoff==='string'?input.cutoff.trim():'';
  if(baseline){
-  const original=versions.at(-1);
-  if(!cutoff||cutoff!==invWsCutoff_(original.SourceTimestamp))throw Error('Corrected data must use the original inventory cutoff.');
+  if(!cutoff||cutoff!==invWsCutoff_(baseline.SourceTimestamp))throw Error('Corrected data must use the original inventory cutoff of the current version.');
  }else{
   const stamp=new Date(cutoff);
   if(!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(cutoff)||
@@ -194,7 +197,7 @@ function invWsSnapshotUploadPlan_(input){
   if(seen.has(key))issues.push({row:r.line,id:x.id,reason:'Duplicate item / warehouse / UOM. Combine these balances before importing.'});
   seen.add(key);candidate.push(r);
  }
- const catalogCheck=invWsCheckProductIndex_(candidate,invRows_('ProductIndex'));
+ const catalogCheck=invWsCheckProductIndex_(candidate,invCatalogForSession_(row,versions));
  issues.push(...catalogCheck.issues);
  if(!candidate.length)issues.push({reason:'No eligible warehouse balances in the file.'});
  const prior=baselineId?invRows_('WSRows').filter(r=>String(r.SnapshotID)===baselineId):[];

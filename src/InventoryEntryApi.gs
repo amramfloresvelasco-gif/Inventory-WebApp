@@ -18,7 +18,7 @@ function apiInventoryEntrySubmit(request){
  let result;
  if(request.mode!=='COUNT')result=invRecordLocationCondition_(base,request.mode);
  else {
- const products=invReference_().products.filter(x=>String(x.WSItemID)===request.productId);
+ const products=invReference_(invSession_(base.sessionId)).products.filter(x=>String(x.WSItemID)===request.productId);
  if(products.length!==1)throw Error('Invalid product');
  const p=products[0],q=request.quantity,n=request.pallets,b=request.looseBottles;
  const partial=request.partialQuantity===undefined?0:request.partialQuantity;
@@ -71,7 +71,7 @@ function apiInventoryEntryMyEntries(input){
  const sessionId=String(input&&input.sessionId||'').trim();
  const offset=input&&input.offset!==undefined?input.offset:0;
  if(!sessionId||!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid session or page.');
- invSession_(sessionId);
+ const session=invSession_(sessionId);
  const email=String(user.email||'').trim().toLowerCase();
  if(!email)throw Error('Authenticated identity required.');
  const lock=LockService.getScriptLock();
@@ -83,7 +83,7 @@ function apiInventoryEntryMyEntries(input){
   if(rows.some(r=>String(r.SessionID)===sessionId&&String(r.EnteredBy).trim().toLowerCase()===email&&
    r.ParentEntryID))journal=invPalletJournalRows_();
  }finally{lock.releaseLock();}
- const catalogue=invRows_('ProductIndex');
+ const catalogue=invSessionProductRows_(session);
  const view=invEntryLines_(rows,audits,journal,catalogue,sessionId,email,input?.includeVoided===true);
  const own=view.rows;
  const page=own.slice(offset,offset+50);
@@ -266,11 +266,11 @@ function apiInventoryEntryLineHistory(input){
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(3000))throw Error('Inventory is saving. Try again shortly.');
  try{
-  invSession_(sessionId);
+  const session=invSession_(sessionId);
   const line=invCorrectionState_(invRows_('CountEntries'),invRows_('CountEntryAudit'),sessionId).lines.get(id);
   if(!line||String(line.row.EnteredBy).trim().toLowerCase()!==user.email)throw Error('Count line not found.');
   return {originalQuantity:Number(line.row.Quantity),createdAt:invEntryStamp_(line.row.EnteredAt),by:String(line.row.EnteredBy),
-   unit:String(line.row.UOM),item:invCountAuditItemLabel_(line.row,invRows_('ProductIndex')),history:line.history};
+   unit:String(line.row.UOM),item:invCountAuditItemLabel_(line.row,invSessionProductRows_(session)),history:line.history};
  }finally{lock.releaseLock();}
 }
 function apiInventoryEntryCorrectLine(input){
@@ -284,7 +284,7 @@ function apiInventoryEntryCorrectLine(input){
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(15000))throw Error('Inventory busy. Retry the same correction.');
  try{
-  invSession_(sessionId);
+  const session=invSession_(sessionId);
   const raw=invRows_('CountEntries'),audits=invRows_('CountEntryAudit');
   const state=invCorrectionState_(raw,audits,sessionId);
   if(audits.some(a=>String(a.SessionID)!==sessionId&&String(a.AuditID).startsWith('COR-'+op+':')))
@@ -302,7 +302,7 @@ function apiInventoryEntryCorrectLine(input){
    return {ok:true,duplicate:true};
   }
   const live=scope.filter(r=>state.lines.get(String(r.EntryID)).status==='ACTIVE');
-  const view=invEntryLines_(raw,audits,scope.some(r=>r.ParentEntryID)?invPalletJournalRows_():[],invReference_().products,sessionId,user.email,false);
+  const view=invEntryLines_(raw,audits,scope.some(r=>r.ParentEntryID)?invPalletJournalRows_():[],invReference_(session).products,sessionId,user.email,false);
   const allowed=new Map(view.rows.map(r=>[r.entryId,r]));
   if(!live.length||live.some(r=>!(action==='EDIT_QTY'?allowed.get(String(r.EntryID))?.canEdit:allowed.get(String(r.EntryID))?.canVoid)))
     throw Error('This count is not editable. Refresh My Entries or contact an administrator.');

@@ -36,13 +36,15 @@ function apiInventoryAdminRefreshSharedCatalogNames(input){
  invRequireAdmin_();
  const lock=LockService.getScriptLock();if(!lock.tryLock(15000))throw Error('Inventory is busy. Try again shortly.');
  try{
-  const admin=invRequireAdmin_(),sessionId=invActiveCatalogSession_(input),catalog=invRows_('ProductIndex');
+  const admin=invRequireAdmin_(),sessionId=invActiveCatalogSession_(input),session=invWsSnapshotSession_(sessionId).row;
+  const target=invVersionedCatalogTarget_(session),catalog=target?invVersionedCatalogRows_(target):invRows_('ProductIndex');
   if(!catalog.some(row=>INV_HEADERS.ProductIndex.some(k=>row[k]!=null&&row[k]!=='')))
    return {sessionId,empty:true,checked:0,updated:0,changes:[],issues:[],issueCount:0};
   const raw=invProductPreviewRows_(INV_PRODUCT_PREVIEW_RAW_ID,'LiveData',['RawMaterialId','MaterialName'],20000);
   const fg=invProductPreviewRows_(INV_PRODUCT_PREVIEW_FG_ID,'LiveData',['Master Id','Master Name'],20000);
   const plan=invSharedCatalogNamePlan_(catalog,raw,fg);
-  const sheet=invSheet_('ProductIndex'),at=new Date().toISOString(),groups=[];
+  const sheet=target?target.sheet:invSheet_('ProductIndex'),at=new Date().toISOString(),groups=[];
+  const offset=target?target.start-2:0,idCol=target?.idCol||1,nameCol=target?.nameCol||2;
   for(const change of plan.updates){
    const group=groups.at(-1);
    if(group&&group.start+group.changes.length===change.row)group.changes.push(change);
@@ -51,8 +53,8 @@ function apiInventoryAdminRefreshSharedCatalogNames(input){
   // Verify every planned target before writing any names; only column B is a write target.
   for(const group of groups){
    const n=group.changes.length;
-   const live=sheet.getRange(group.start,1,n,2).getValues();
-   const names=sheet.getRange(group.start,2,n,1),formulas=names.getFormulas(),prior=names.getNotes();
+   const live=sheet.getRange(group.start+offset,idCol,n,2).getValues();
+   const names=sheet.getRange(group.start+offset,nameCol,n,1),formulas=names.getFormulas(),prior=names.getNotes();
    if(group.changes.some((x,i)=>String(live[i][0])!==x.id||String(live[i][1])!==x.before||formulas[i][0]))
     throw Error('A catalog row changed or contains a formula. No names were changed.');
    group.names=names;
@@ -76,7 +78,7 @@ function apiInventoryAdminRefreshSharedCatalogNames(input){
   }catch(e){
    throw Error(updated+' name updates verified before the check was interrupted. Rerun Validate shared catalog to verify the remaining names. '+e.message);
   }finally{
-   if(groups.length)CacheService.getScriptCache().remove('inv_reference_v1');
+   if(groups.length)CacheService.getScriptCache().remove(invReferenceCacheKey_(session));
   }
   return {sessionId,empty:false,checked:plan.checked,updated,issueCount:plan.issues.length,
    changes:plan.updates.slice(0,100).map(({id,before,after})=>({id,before,after})),issues:plan.issues.slice(0,50)};

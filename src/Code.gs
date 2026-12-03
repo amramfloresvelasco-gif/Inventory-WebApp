@@ -68,12 +68,22 @@ function invSession_(sessionId) {
   if (String(matches[0].Status).toUpperCase()!=='OPEN') throw new Error('Inventory session is not open.');
   return matches[0];
 }
-function invReference_() {
-  const cache=CacheService.getScriptCache(), key='inv_reference_v1';
+function invCatalogPointer_(session){
+  return String(session?.UpdatedWSSnapshotID||session?.OriginalWSSnapshotID||'').trim();
+}
+function invReferenceCacheKey_(session){
+  const pointer=invCatalogPointer_(session);
+  return pointer?'inv_reference_v1:'+pointer:'inv_reference_v1';
+}
+function invSessionProductRows_(session,versions){
+  return invCatalogPointer_(session)?invCatalogForSession_(session,versions):invRows_('ProductIndex');
+}
+function invReference_(session) {
+  const cache=CacheService.getScriptCache(), key=invReferenceCacheKey_(session);
   const hit=cache.get(key);
   if(hit) return JSON.parse(hit);
   const locations=invRows_('Locations').filter(r=>String(r.Active).toLowerCase()==='true');
-  const products=invRows_('ProductIndex').filter(r=>String(r.Active).toLowerCase()==='true');
+  const products=invSessionProductRows_(session).filter(r=>String(r.Active).toLowerCase()==='true');
   const value={locations,products};
   const json=JSON.stringify(value);
   if(json.length<90000) cache.put(key,json,300);
@@ -87,10 +97,9 @@ function apiInventoryBootstrap() {
   return {...invCountBootstrap_(user),countAccess:true};
 }
 function invCountBootstrap_(u) {
-  const ref=invReference_();
-  const sessions=invRows_('InventorySessions')
-    .filter(r=>String(r.Status).toUpperCase()==='OPEN')
-    .map(r=>({id:String(r.SessionID),name:String(r.Notes||r.SessionID),date:String(r.InventoryDate)}));
+  const open=invRows_('InventorySessions').filter(r=>String(r.Status).toUpperCase()==='OPEN');
+  const ref=invReference_(open.length===1?open[0]:null);
+  const sessions=open.map(r=>({id:String(r.SessionID),name:String(r.Notes||r.SessionID),date:String(r.InventoryDate)}));
   return {user:{role:u.role},locations:ref.locations,
     products:ref.products.map(p=>({id:String(p.WSItemID),name:String(p.ItemName),
       barcode:String(p.Barcode||''),uom:String(p.DefaultUOM||''),
@@ -129,8 +138,8 @@ function invSaveCount_(request) {
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(15000)) throw new Error('Inventory busy; retry the same submission.');
   try {
-    invSession_(sessionId);
-    const ref=invReference_();
+    const session=invSession_(sessionId);
+    const ref=invReference_(session);
     const locations=ref.locations.filter(x=>String(x.LocationID)===locationId);
     const products=ref.products.filter(x=>String(x.WSItemID)===productId);
     if(locations.length!==1 || products.length!==1)

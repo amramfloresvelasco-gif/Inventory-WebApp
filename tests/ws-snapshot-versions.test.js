@@ -14,6 +14,7 @@ const products=[
 const physical=['A','B'].map(Team=>({SessionID:'S1',Team,WSItemID:'001',UOM:'Each',Quantity:12,EntryMethod:'Manual',Status:'ACTIVE'}));
 let authorized=true,locked=false,id=0,failWrite=false,failPromote=false,misread=false;
 const mocks={
+ invCatalogForSession_:()=>products,invSessionProductRows_:()=>products,
  INV_HEADERS:{InventorySessions:inventoryHeaders,WSSnapshots:snapshotHeaders,WSRows:balanceHeaders},
  invProductIndexSha256_:v=>crypto.createHash('sha256').update(v).digest('hex'),
  invRequireAdmin_:()=>{if(!authorized)throw Error('Administrator required');return {email:'admin@example.com'};},
@@ -109,3 +110,63 @@ assert.equal(JSON.stringify(grid.WSSnapshots[1]),savedOriginal);
 assert.equal(JSON.stringify(physical),savedPhysical);
 assert(!locked);
 console.log('PASS: snapshot intake, same-cutoff correction, preserved originals, failure isolation and reconciliation');
+
+const productHeaders=['WSItemID','ItemName','ClassOfMaterial','Barcode','UnitsPerCase','DefaultUOM','Source','SourceUpdatedAt','Active'];
+mocks.INV_HEADERS.ProductIndex=productHeaders;
+mocks.INV_DB_ID='fixture';
+grid.WSCatalogVersions=[['SnapshotID',...productHeaders]];
+mocks.SpreadsheetApp.openById=()=>({getSheetByName:name=>mocks.invSheet_(name)});
+mocks.CacheService={getScriptCache:()=>({remove:()=>{}})};
+const oldSheet=mocks.invSheet_;
+mocks.invSheet_=name=>{
+ const s=oldSheet(name),getRange=s.getRange;
+ s.getRange=(...args)=>{
+  const r=getRange(...args);
+  if(name==='WSSnapshots')r.setValue=value=>{assert(locked);grid[name][args[0]-1][args[1]-1]=value;};
+  return r;
+ };
+ return s;
+};
+const latest=[
+ [{Id:'lotA',RawMaterialId:'001',MaterialName:'Cap new',ClassOfMaterial:'Packaging',UnitOfMeasure:'Each',WarehouseId:'1610',Units:7,Timestamp:46359.17},
+  {Id:'lotB',RawMaterialId:'001',MaterialName:'Cap new',ClassOfMaterial:'Packaging',UnitOfMeasure:'Each',WarehouseId:'1610',Units:4,Timestamp:46359.17}],
+ [{Commands:'F1','Master Id':'003','Master Name':'Bottle','Warehouse/Location':'WH: Berlin','Lot No. (YYMMDD)':'123',
+  CS:4,BTL:6,Timestamp:46359.1701}],
+ [{ProductID:'1',WSFinishedGoodsID:'003',BrandID:'B',SubtypeID:'ST',UnitsPerCase:12}],
+ [{ProductID:'1',ReleaseType:'Bottled'}],
+ [{BrandReleaseTypeID:'ST',BrandID:'B',ReleaseTypeName:'Bottled',UnitsPerCase:12}],
+ [{WarehouseID:'1610',WarehouseName:'Berlin',Counts:true,Active:true}]
+];
+ctx.latest=latest;
+for(const file of ['ProductIndexPreview.gs','WSConnectedSnapshot.gs'])vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
+vm.runInContext(`
+ invActiveCatalogSession_=function(input){const {row}=invWsSnapshotSession_(input?.sessionId);if(row.Status!=='OPEN')throw Error('Not open');return row.SessionID;};
+ invFreshConnectedWsPlan_=()=>invConnectedWsPlan_(...latest);
+ invSessionProductRows_=(session,versions)=>invCatalogForSession_(session,versions);
+`,ctx);
+const nativeValidate=ctx.apiInventoryAdminValidateConnectedSnapshot,nativeImport=ctx.apiInventoryAdminImportConnectedSnapshot;
+sessions[1][2]='OPEN';
+assert.throws(()=>nativeImport({sessionId:'S1'}),/Validate/);
+const base=JSON.stringify(grid.WSRows);
+const ready=nativeValidate({sessionId:'S1'});
+assert(ready.ready,JSON.stringify(ready.issues));assert.equal(ready.counts.products,2);assert.equal(ready.balances,3);
+assert.equal(JSON.stringify(grid.WSRows),base);
+latest[0].push({...latest[0][0]});assert(!nativeValidate({sessionId:'S1'}).ready);latest[0].pop();
+const payload={...ready,confirm:'IMPORT_CONNECTED_WS_SNAPSHOT'};
+latest[0][0].Units=9;assert.throws(()=>nativeImport(payload),/changed or has issues/);latest[0][0].Units=7;
+failWrite=true;assert.throws(()=>nativeImport(payload),/interrupted/);failWrite=false;
+assert.equal(sessions[1][8],ready.baselineId);
+const direct=nativeImport(payload);
+assert.equal(direct.version,4);assert.equal(sessions[1][8],direct.snapshotId);
+assert.equal(grid.WSSnapshots.find(r=>r[0]===ready.baselineId)[7],'SUPERSEDED');
+assert.equal(history({sessionId:'S1'}).versions[0].id,direct.snapshotId);
+const vrows=ctx.invCatalogForSession_(mocks.invRows_('InventorySessions')[0]);
+assert.equal(vrows.find(x=>x.WSItemID==='001').ItemName,'Cap new');
+assert.equal(products[0].ItemName,'Cap');
+const reconciled=ctx.apiInventoryAdminReconciliationPreview({sessionId:'S1'});
+assert.equal(reconciled.items.find(x=>x.id==='001').officialWS,11);
+assert.equal(reconciled.items.find(x=>x.id==='001').physical,12);
+assert.equal(reconciled.items.find(x=>x.id==='003').officialWS,4.5);
+assert.equal(JSON.stringify(physical),savedPhysical);
+assert.throws(()=>nativeImport(payload),/active snapshot changed/);
+console.log('PASS: connected source-only validation, versioned catalog, safe promotion, and ERP baseline');

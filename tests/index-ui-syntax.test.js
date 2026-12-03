@@ -409,11 +409,11 @@ console.log('Count entry filters, no-write review, and location conditions passe
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
 let savedEntry;
-const adapter=new Function('invRequireCounts_','invCountBootstrap_','invReference_','invSaveCount_','invSavePalletFamilyPrivate_',
+const adapter=new Function('invRequireCounts_','invCountBootstrap_','invReference_','invSaveCount_','invSavePalletFamilyPrivate_','invSession_',
  entryApi+'\nreturn {bootstrap:apiInventoryEntryBootstrap,submit:apiInventoryEntrySubmit};')(
  ()=>({role:'administrator'}),()=>({locations:[],sessions:[],products:[{id:'P-2',barcode:'',name:'Clear Bottle'},{id:'P-5',barcode:'SCAN',name:'Label'}]}),
  ()=>({products:[{WSItemID:'P-2',ClassOfMaterial:'Packaging',DefaultUOM:'EACH'},{WSItemID:'F1',ClassOfMaterial:'Finished Good'}]}),
- row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};});
+ row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};},()=>({}));
 assert.strictEqual(adapter.bootstrap().products.length,2,'Active products without barcodes are included in name search');
 const request={entryId:'test-request-12345',team:'A',mode:'COUNT',productId:'P-2',quantity:3,pallets:1,looseBottles:0,entryMethod:'Manual'};
 adapter.submit(request);assert.strictEqual(savedEntry.entryMethod,'Manual');
@@ -657,67 +657,56 @@ require('./ws-snapshot-versions.test.js');
    addEventListener(event,fn){this[event]=fn;}});
   return nodes.get(id);
  };
- const csv='WSItemID,Warehouse,UOM,Quantity,ItemName,ClassOfMaterial\n166656,1610,Each,4,Cap,Packaging';
- let version=1;
+ let version=1,bad=true;
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
   apiInventoryAdminWSSnapshotHistory(p){
-   const mk=v=>({id:'ws'+v,version:v,current:v===version,cutoff:'2026-12-03T06:00:00-06:00',reason:v===2?'Corrected balance':''});
-   this.success({sessionId:p.sessionId,canUpload:true,versions:version===1?[mk(1)]:[mk(2),mk(1)]});
+   const mk=v=>({id:'ws'+v,version:v,current:v===version,uploadedAt:'2026-12-03T19:25:47Z',cutoff:'2026-12-03T10:02:35Z'});
+   this.success({sessionId:p.sessionId,canUpload:true,versions:p.sessionId==='JAN'?[]:[mk(version)]});
   },
   apiInventoryAdminRefreshSharedCatalogNames(req){
-   sent.push(['refresh-names',req]);
-   this.success({sessionId:req.sessionId,empty:false,updated:1,issueCount:0,
+   sent.push(['names',req]);this.success({sessionId:req.sessionId,empty:false,updated:1,issueCount:0,
     changes:[{id:'166656',before:'Old cap',after:'New cap'}],issues:[]});
   },
-  apiInventoryAdminPreviewSnapshotUpload(req){
-   sent.push(['preview',req]);
-   this.success({ready:true,baselineId:'ws1',version:2,rows:1,priorRows:2,summary:{added:0,changed:1,removed:1},
-    excluded:{warehouse:0,fermentation:0},legacyZeroCount:0,issueCount:0,issues:[],fingerprint:'test-hash',
-    changes:[{id:'166656',name:'Cap',before:5,after:4,warehouse:'1610',uom:'Each',type:'changed'}]});
+  apiInventoryAdminValidateConnectedSnapshot(req){
+   sent.push(['validate',req]);this.success({sessionId:req.sessionId,baselineId:'ws1',ready:!bad,review:'hash',
+    issueCount:bad?1:0,issues:bad?[{id:'123',reason:'Duplicate'}]:[],warnings:[],counts:{products:740},balances:1991,
+    rawAt:'2026-12-03T10:02:23Z',fgAt:'2026-12-03T10:02:35Z'});
   },
-  apiInventoryAdminConfirmSnapshotUpload(req){
-   sent.push(['confirm',req]);version=2;this.success({sessionId:req.sessionId,version:2});
+  apiInventoryAdminImportConnectedSnapshot(req){
+   sent.push(['import',req]);version=2;this.success({sessionId:req.sessionId,version:2});
   }
  };
  const wsStart=script[1].indexOf('let sessionOfficialId='),wsEnd=script[1].indexOf('let extendedRows=',wsStart);
- const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','activeSession',
-  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta,sessionSaving=false,sessionCatalogBusy=false;return {loadWsVersions,previewWsUpload,commitWsUpload,beginWsUpload,cancelWsUpload,syncSessionOfficialImport,validateSessionSharedCatalog,openSessionWsImport};')(
-  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},()=>({id:'DEC'}));
- for(const id of ['wsUploadFile','wsUploadCutoff','wsBeginUpload','tab-ws-snapshot','sessionOpenImport'])node(id).focus=()=>{};
+ const ui=new Function('el','document','invRun','confirm','syncLegacySnapshot','snapshotStatus','activeSession','bootstrap',
+  script[1].slice(wsStart,wsEnd)+'\nlet extendedRows,extendedMeta,sessionSaving=false,sessionCatalogBusy=false;return {syncSessionOfficialImport,validateSessionSharedCatalog,openSessionWsImport,validateSessionConnectedSources,importSessionConnectedSources};')(
+  node,{createElement:()=>node('created-'+nodes.size)},()=>run,()=>true,()=>{},()=>{},()=>({id:'DEC'}),()=>{});
+ node('sessionConnectedValidate').focus=()=>{};node('sessionOpenImport').focus=()=>{};
+ ui.syncSessionOfficialImport({id:'JAN'});
+ assert.match(node('sessionOfficialImportStatus').textContent,/No WS snapshot uploaded/);
  ui.syncSessionOfficialImport({id:'DEC'});
- assert.match(node('sessionOfficialImportStatus').textContent,/Imported · Official version 1/);
+ assert.equal(node('sessionOfficialImportStatus').textContent,new Date('2026-12-03T19:25:47Z').toLocaleString());
  assert.equal(node('sessionOpenImport').textContent,'Upload New Snapshot');
  ui.validateSessionSharedCatalog();
- assert.deepEqual(sent[0],['refresh-names',{sessionId:'DEC'}]);
+ assert.deepEqual(sent[0],['names',{sessionId:'DEC'}]);
  assert.match(node('sessionOfficialCheck').textContent,/1 product name updated.*No other fields changed/);
- assert(node('sessionProductIndex').hidden);
  ui.openSessionWsImport();
- assert.equal(node('sessionWsUploadHost').children[0],node('wsUploadForm'));
- assert.match(node('wsVersionStatus').textContent,/Official version 1/);
- assert(node('wsUploadCutoff').readOnly);
- assert.equal(node('wsUploadForm').hidden,false);
- node('wsUploadFile').files=[{size:csv.length,text:async()=>csv}];
- ui.previewWsUpload().then(async()=>{
-  assert.equal(sent[1][1].baselineId,'ws1');
-  assert.equal(sent[1][1].sessionId,'DEC');
-  assert.match(node('wsPreviewStatus').textContent,/1 removed.*passed ProductIndex/);
-  assert.equal(node('wsUploadConfirmation').hidden,false);
-  assert.equal(node('wsCommitUpload').textContent,'Import new data');
-  ui.cancelWsUpload();
-  assert.match(node('wsVersionStatus').textContent,/Version 1 remains official/);
-  assert.equal(node('wsUploadForm').hidden,true);
-  ui.commitWsUpload();assert.equal(sent.length,2);
-  ui.beginWsUpload();await ui.previewWsUpload();
-  node('wsConfirmCutoff').checked=true;node('wsUploadReason').value='Corrected balance';
-  ui.commitWsUpload();assert.equal(sent.length,3);
-  node('wsConfirmRemovals').checked=true;ui.commitWsUpload();
-  assert.equal(sent[3][1].fingerprint,'test-hash');
-  assert.equal(sent[3][1].reason,'Corrected balance');
-  assert.match(node('sessionOfficialImportStatus').textContent,/Official version 2/);
-  assert.match(node('wsVersionStatus').textContent,/Official version 2/);
-  assert.match(node('wsVersionHistory').children[1].textContent,/Superseded/);
- }).catch(e=>{console.error(e);process.exitCode=1;});
+ assert.equal(node('sessionConnectedImport').hidden,false);
+ assert(node('sessionConnectedCommit').hidden);
+ ui.validateSessionConnectedSources();
+ assert(node('sessionConnectedCommit').hidden);
+ assert.match(node('sessionConnectedStatus').textContent,/Fix the source data/);
+ assert.match(node('sessionConnectedIssues').children[0].textContent,/123.*Duplicate/);
+ ui.importSessionConnectedSources();assert.equal(sent.length,2);
+ bad=false;ui.validateSessionConnectedSources();
+ assert.equal(node('sessionConnectedCommit').hidden,false);
+ assert.match(node('sessionConnectedStatus').textContent,/No errors.*740 products/);
+ node('sessionConnectedCancel').click();assert(node('sessionConnectedImport').hidden);
+ ui.importSessionConnectedSources();assert.equal(sent.length,3);
+ ui.openSessionWsImport();ui.validateSessionConnectedSources();ui.importSessionConnectedSources();
+ assert.deepEqual(sent[4],['import',{sessionId:'DEC',baselineId:'ws1',review:'hash',confirm:'IMPORT_CONNECTED_WS_SNAPSHOT'}]);
+ assert.match(node('sessionOfficialCheck').textContent,/Version 2 imported/);
+ assert(node('sessionConnectedImport').hidden);
 }
 
 require('./product-index-name-refresh.test.js');

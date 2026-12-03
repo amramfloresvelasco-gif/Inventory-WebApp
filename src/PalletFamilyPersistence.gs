@@ -21,8 +21,8 @@ function invSavePalletFamilyPrivate_(request) {
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(15000))throw new Error('Inventory busy; retry with same parent ID.');
   try {
-    invSession_(sessionId);
-    const ref=invReference_();
+    const session=invSession_(sessionId);
+    const ref=invReference_(session);
     if(ref.locations.filter(x=>String(x.LocationID)===locationId).length!==1)
       throw new Error('Invalid or duplicated active location.');
     const products=ref.products.filter(x=>String(x.WSItemID)===productId);

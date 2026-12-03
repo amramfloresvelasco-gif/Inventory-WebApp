@@ -11,7 +11,7 @@ const mocks={
  LockService:{getScriptLock:()=>({tryLock:()=>{if(held)return false;held=true;return true;},releaseLock:()=>{assert(held);held=false;}})},
  SpreadsheetApp:{flush(){}},
  invRows_:name=>{if(name==='ProductIndex')return products;assert(['CountEntries','CountEntryAudit'].includes(name));return name==='CountEntries'?rows:audit;},
- invReference_:()=>({products}),
+ invReference_:()=>({products}),invSessionProductRows_:()=>products,
  invPalletJournalRows_:()=>journal,
  invSheet_:name=>name==='CountEntryAudit'?{getLastRow:()=>audit.length+1,getRange:(start,c,n,w)=>({setValues:data=>{
   assert(held);assert.equal(start,audit.length+2);assert.equal(w,9);assert.equal(n,data.length);

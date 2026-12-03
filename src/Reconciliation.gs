@@ -4,7 +4,7 @@ function invReconciliationPreview_(sessionId) {
   const versions=invWsVersionHistory_(session,invRows_('WSSnapshots'));
   if(!versions.length)throw new Error('Original WS snapshot required.');
   const snapshotId=String(versions[0].SnapshotID),originalSnapshotId=String(versions.at(-1).SnapshotID);
-  const products=new Map(invRows_('ProductIndex').map(p=>[String(p.WSItemID),p]));
+  const products=new Map(invSessionProductRows_(session,versions).map(p=>[String(p.WSItemID),p]));
   const ws=new Map(),originalWs=snapshotId===originalSnapshotId?ws:new Map(),invalid=[],physical={A:new Map(),B:new Map()};
   function add(map,id,amount) {map.set(id,(map.get(id)||0)+amount);}
   let officialRows=0,originalRows=0;

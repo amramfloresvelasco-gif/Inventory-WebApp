@@ -76,7 +76,14 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .ws-confirm{display:flex;gap:8px;align-items:flex-start;margin:10px 0}
 .ws-confirm input{width:auto;flex:none}
 #wsUploadForm[hidden],#wsUploadConfirmation[hidden],#wsCorrectionReason[hidden],#wsRemoveBalances[hidden],#sessionOfficialImport[hidden],#sessionValidateOfficial[hidden],#sessionOpenImport[hidden],#wsBeginUpload[hidden]{display:none}
-#sessionOfficialImport{border-top:1px solid #dbe1e9;margin-top:16px;padding-top:8px}
+.session-active-grid{display:grid;grid-template-columns:minmax(9rem,1fr) minmax(0,2fr);gap:16px;align-items:start}
+.session-snapshot-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.session-snapshot-buttons{display:grid;gap:6px}
+.session-snapshot-buttons button{text-align:center;min-height:42px}
+#sessionOfficialImportStatus{margin-top:8px;overflow-wrap:anywhere}
+#sessionConnectedImport{margin-top:12px;padding:12px;border:1px solid #dbe1e9;border-radius:8px;min-width:0}
+#sessionConnectedImport[hidden],#sessionConnectedCommit[hidden]{display:none}
+@media(max-width:520px){.session-active-grid,.session-snapshot-top{grid-template-columns:minmax(0,1fr);gap:8px}}
 .ws-action-row{display:flex;flex-wrap:wrap;gap:8px}
 .ws-action-row>button{width:auto;max-width:100%}
 #sessionProductIndex{border-top:1px solid #dbe1e9;margin-top:16px;padding-top:8px}
@@ -99,17 +106,23 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
 <div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3><p class="muted">Location management is not available yet.</p></section></div>
-<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
+<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="session-active-grid"><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026"><button id="createSession" type="button">Create New Session</button></div></div>
-<section id="sessionOfficialImport" aria-labelledby="sessionOfficialImportTitle" hidden>
-<h4 id="sessionOfficialImportTitle">WS snapshot import</h4>
-<p id="sessionOfficialImportStatus" role="status"></p>
-<div class="ws-action-row"><button id="sessionValidateOfficial" type="button" hidden>Validate shared catalog</button>
-<button id="sessionOpenImport" type="button" hidden>Upload New Snapshot</button></div>
+<section id="sessionOfficialImport" aria-label="WS snapshot" hidden>
+<div class="session-snapshot-top">
+ <div><strong>Data Uploaded on</strong><p id="sessionOfficialImportStatus" role="status"></p></div>
+ <div class="session-snapshot-buttons"><button id="sessionValidateOfficial" type="button" hidden>Validate Names</button>
+ <button id="sessionOpenImport" type="button" hidden>Upload New Snapshot</button></div>
+</div>
 <p id="sessionOfficialCheck" role="status"></p><ul id="sessionOfficialIssues"></ul>
-<div id="sessionWsUploadHost"></div>
+<section id="sessionConnectedImport" aria-label="Upload New Snapshot" hidden>
+ <button id="sessionConnectedValidate" type="button">Validate shared catalog sources</button>
+ <p id="sessionConnectedStatus" role="status"></p><ul id="sessionConnectedIssues"></ul>
+ <div class="ws-action-row"><button id="sessionConnectedCommit" type="button" hidden disabled>Import Initial product catalog</button>
+ <button id="sessionConnectedCancel" type="button" class="inventory-link">Cancel</button></div>
 </section>
+</section></div>
 <details id="sessionProductIndex" hidden>
 <summary id="sessionProductIndexTitle">Shared ProductIndex catalog setup</summary>
 <p class="muted">Use this to check the shared catalog against WS and SPIRITS sources. It does not validate or replace a session’s WS snapshot.</p>
@@ -501,7 +514,7 @@ function renderAdminSession(){
   !known?'Active session unavailable.':openCount>1?'Multiple open sessions need administrator review.':'No active session';
  el('closeSession').hidden=!known||!active;
  el('newSessionControls').hidden=!canStart;
- el('closeSession').disabled=sessionSaving||sessionCatalogBusy;
+ el('closeSession').disabled=sessionSaving||sessionCatalogBusy||sessionConnectedBusy;
  syncSessionCatalogPanel(known?active:null);
  syncSessionOfficialImport(known?active:null);
  el('createSession').disabled=sessionSaving;
@@ -523,7 +536,7 @@ function renderAdminSession(){
  }
 }
 function changeSession(action,session){
- if(sessionSaving||sessionCatalogBusy||data?.user?.role!=='administrator')return;
+ if(sessionSaving||sessionCatalogBusy||sessionConnectedBusy||data?.user?.role!=='administrator')return;
  const active=activeSession(),canStart=data?.sessions?.length===0;
  if(action==='close'?!active:!canStart)return;
  const name=el('inventoryName').value.trim();
@@ -740,15 +753,12 @@ el('saveOwnership').addEventListener('click',()=>{
 });
 
 let sessionOfficialId='',sessionOfficial=null,sessionOfficialEpoch=0;
+let sessionConnectedReview=null,sessionConnectedBusy=false,sessionConnectedRevision=0;
 function syncSessionOfficialImport(active,force=false){
  const id=active?.id||'';
  el('sessionOfficialImport').hidden=!id;
  if(id===sessionOfficialId&&!force)return;
- if(id!==sessionOfficialId&&wsInlineUpload){
-  el('wsUploadForm').hidden=true;
-  if(!wsUploadBusy)wsResetUpload(true);
-  el('sessionOpenImport').disabled=false;
- }
+ if(id!==sessionOfficialId)clearSessionConnectedImport(true);
  sessionOfficialId=id;sessionOfficial=null;
  const epoch=++sessionOfficialEpoch,status=el('sessionOfficialImportStatus');
  el('sessionValidateOfficial').hidden=!id;el('sessionValidateOfficial').disabled=false;el('sessionOpenImport').hidden=true;
@@ -759,8 +769,8 @@ function syncSessionOfficialImport(active,force=false){
   if(epoch!==sessionOfficialEpoch||r.sessionId!==id)return;
   sessionOfficial=r;const v=r.versions[0];
   const when=v?.uploadedAt?new Date(v.uploadedAt).toLocaleString():'';
-  status.textContent=v?'Imported · Official version '+v.version+' · Cutoff '+v.cutoff+
-   (v.rows!=null?' · '+v.rows+' balances':'')+(when?' · Uploaded '+when:''):'No WS snapshot imported for this session.';
+  status.textContent=v?(when||'Upload time unavailable'):'No WS snapshot uploaded';
+  status.title=v?'Official version '+v.version+' · WS source cutoff '+v.cutoff:'';
   el('sessionOpenImport').hidden=!r.canUpload;
   el('sessionOpenImport').textContent='Upload New Snapshot';
  }).withFailureHandler(e=>{
@@ -771,14 +781,13 @@ function syncSessionOfficialImport(active,force=false){
 function validateSessionSharedCatalog(){
  const id=sessionOfficialId,epoch=sessionOfficialEpoch;
  const button=el('sessionValidateOfficial'),status=el('sessionOfficialCheck'),list=el('sessionOfficialIssues');
- if(!id||button.disabled||sessionSaving||sessionCatalogBusy)return;
+ if(!id||button.disabled||sessionSaving||sessionCatalogBusy||sessionConnectedBusy)return;
  button.disabled=true;list.replaceChildren();status.textContent='Checking product names against Whiskey Systems…';
  invRun().withSuccessHandler(r=>{
   if(epoch!==sessionOfficialEpoch||r.sessionId!==id)return;
   button.disabled=false;
   if(r.empty){
-   el('sessionProductIndex').hidden=false;el('sessionProductIndex').open=true;
-   status.textContent='The shared catalog is empty. Use initial catalog setup before uploading a WS snapshot.';
+   status.textContent='No product names to validate yet. Use Upload New Snapshot first.';
    return;
   }
   el('sessionProductIndex').hidden=true;el('sessionProductIndex').open=false;
@@ -795,15 +804,74 @@ function validateSessionSharedCatalog(){
   button.disabled=false;status.textContent=e.message||String(e);
  }).apiInventoryAdminRefreshSharedCatalogNames({sessionId:id});
 }
-function openSessionWsImport(){
- const id=sessionOfficialId;
- if(!id||!sessionOfficial?.canUpload||wsUploadBusy)return;
- el('sessionWsUploadHost').append(el('wsUploadForm'));
- wsInlineUpload=true;
- el('sessionOpenImport').disabled=true;
- el('wsUploadSession').value=id;
- loadWsVersions(id,'',true);
+function clearSessionConnectedImport(hide){
+ ++sessionConnectedRevision;sessionConnectedReview=null;
+ el('sessionConnectedIssues').replaceChildren();el('sessionConnectedStatus').textContent='';
+ el('sessionConnectedCommit').hidden=true;el('sessionConnectedCommit').disabled=true;
+ if(hide)el('sessionConnectedImport').hidden=true;
 }
+function lockConnectedImport(locked){
+ sessionConnectedBusy=locked;
+ for(const id of ['sessionConnectedValidate','sessionConnectedCancel','sessionOpenImport','sessionValidateOfficial','closeSession'])
+  el(id).disabled=locked;
+ el('sessionConnectedCommit').disabled=locked||!sessionConnectedReview;
+}
+function openSessionWsImport(){
+ if(!sessionOfficialId||!sessionOfficial?.canUpload||sessionSaving||sessionConnectedBusy)return;
+ clearSessionConnectedImport(false);
+ el('sessionConnectedImport').hidden=false;el('sessionConnectedValidate').focus();
+}
+function validateSessionConnectedSources(){
+ const sessionId=sessionOfficialId;
+ if(!sessionId||sessionConnectedBusy||sessionSaving||el('sessionConnectedImport').hidden)return;
+ clearSessionConnectedImport(false);
+ const rev=sessionConnectedRevision;
+ lockConnectedImport(true);
+ const status=el('sessionConnectedStatus'),list=el('sessionConnectedIssues');
+ status.textContent='Checking the latest WS and SPIRITS sources…';
+ invRun().withSuccessHandler(r=>{
+  lockConnectedImport(false);
+  if(rev!==sessionConnectedRevision||r.sessionId!==sessionOfficialId)return;
+  if(r.issueCount)status.textContent=r.issueCount+' source '+(r.issueCount===1?'issue.':'issues.')+' Fix the source data and validate again. Nothing was imported.';
+  else if(r.ready){
+   sessionConnectedReview=r;
+   el('sessionConnectedCommit').hidden=false;el('sessionConnectedCommit').disabled=false;
+   status.textContent='No errors. '+r.counts.products+' products and '+r.balances+' balances are ready to import.';
+   const dates=document.createElement('li');
+   dates.textContent='WS source times: Raw materials '+new Date(r.rawAt).toLocaleString()+
+    ' · Finished goods '+new Date(r.fgAt).toLocaleString()+'.';list.append(dates);
+  }else status.textContent='The sources are not ready. Nothing was imported.';
+  for(const warning of r.warnings||[]){const li=document.createElement('li');li.textContent=warning;list.append(li);}
+  for(const issue of r.issues||[]){const li=document.createElement('li');
+   li.textContent=[issue.id||issue.source||issue.product,issue.reason].filter(Boolean).join(' · ');list.append(li);}
+ }).withFailureHandler(e=>{
+  lockConnectedImport(false);if(rev===sessionConnectedRevision)status.textContent=e.message||String(e);
+ }).apiInventoryAdminValidateConnectedSnapshot({sessionId});
+}
+function importSessionConnectedSources(){
+ const r=sessionConnectedReview,sessionId=sessionOfficialId;
+ if(!r||r.sessionId!==sessionId||sessionConnectedBusy||sessionSaving)return;
+ if(!confirm('Import the validated WS and SPIRITS snapshot for this session? It will become the source for Counts vs ERP. Existing physical counts will stay unchanged.'))return;
+ clearSessionConnectedImport(false);
+ const rev=sessionConnectedRevision;
+ lockConnectedImport(true);
+ const status=el('sessionConnectedStatus');
+ status.textContent='Importing and verifying the new snapshot…';
+ invRun().withSuccessHandler(result=>{
+  lockConnectedImport(false);
+  if(rev!==sessionConnectedRevision||result.sessionId!==sessionOfficialId)return;
+  clearSessionConnectedImport(true);
+  syncSessionOfficialImport(activeSession(),true);
+  el('sessionOfficialCheck').textContent='Version '+result.version+' imported. Counts vs ERP will use this version.'+(result.historyWarning?' '+result.historyWarning:'');
+  bootstrap();
+ }).withFailureHandler(e=>{
+  lockConnectedImport(false);
+  if(rev===sessionConnectedRevision)status.textContent='Import not confirmed. '+(e.message||String(e));
+ }).apiInventoryAdminImportConnectedSnapshot({sessionId,baselineId:r.baselineId,review:r.review,confirm:'IMPORT_CONNECTED_WS_SNAPSHOT'});
+}
+el('sessionConnectedValidate').addEventListener('click',validateSessionConnectedSources);
+el('sessionConnectedCommit').addEventListener('click',importSessionConnectedSources);
+el('sessionConnectedCancel').addEventListener('click',()=>{if(!sessionConnectedBusy){clearSessionConnectedImport(true);el('sessionOpenImport').focus();}});
 el('sessionValidateOfficial').addEventListener('click',validateSessionSharedCatalog);
 el('sessionOpenImport').addEventListener('click',openSessionWsImport);
 let wsSelectedSession='',wsHistory=null,wsPending=null,wsUploadBusy=false,wsUploadRevision=0,wsInlineUpload=false;
@@ -852,8 +920,8 @@ function loadWsVersions(id,notice='',openUpload=false){
    history.append(item);
   }
   el('wsUploadCutoff').value=latest?.cutoff||'';el('wsUploadCutoff').readOnly=!!latest;
-  el('wsBeginUpload').hidden=!r.canUpload;
-  el('wsBeginUpload').textContent='Upload New Snapshot';
+  el('wsBeginUpload').hidden=!latest;
+  el('wsBeginUpload').textContent='Upload same-cutoff CSV correction';
   if(openUpload&&r.canUpload&&(!wsInlineUpload||sessionOfficialId===id))beginWsUpload();
  }).withFailureHandler(e=>{
   if(wsSelectedSession!==id||revision!==wsUploadRevision)return;

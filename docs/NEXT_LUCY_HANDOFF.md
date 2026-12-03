@@ -1704,3 +1704,6 @@ Counts uses a narrow left rail with 90° labels, one shared header for title, Pr
 
 ## 2026-12-03 — Use the phone’s width and preserve readable controls
 Amram’s side-by-side Paint example showed large unused horizontal space on the phone. Counts uses the available content width on compact screens, reduces gutters and header wrapping, and increases label/input text to 17px with 48px Scan targets. Desktop keeps finite field widths. The form can compensate when a touch device explicitly reports a portrait phone-sized screen and a substantially wider virtual viewport; this does not disable pinch zoom. Stats shows the applied form fit. Counts data, camera, and access controls are unchanged. Test a physical phone after deployment.
+
+## 2026-12-03 — Selected item on Quantities
+The selected catalog name appears immediately below Quantities and before the first quantity field, as marked in Amram’s screenshot. Barcode, camera, and name selection share the same resolved product; the label wraps and clears when the selection clears. No changes to the mobile layout sizing, counts, or scanning flow.

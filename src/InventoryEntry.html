@@ -103,6 +103,7 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 #countSetup,#manualFields,#fgFilters{max-width:42rem}
 #casesPerPallet,#pallets,#partialQty,#bottles{max-width:14rem}
 #entryForm p,#preview,#entryCorrectionTarget{overflow-wrap:anywhere}
+.quantity-product{margin:4px 0 12px;font-weight:700;line-height:1.35;color:#174e8e}
 .entry-form #submitCount,.entry-form #conditionChange,.entry-form #retryPending,.entry-form #scanNext{max-width:24rem}
 /* Use the actual workspace width, even if the page is served within a wider virtual viewport. */
 #countView{container-type:inline-size}
@@ -165,6 +166,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 </div><div id="fgFilters" class="row" hidden><div><label for="filterBrand">Brand</label><select id="filterBrand" disabled><option value="">All brands</option></select></div><div><label for="filterSubtype">Subtype</label><select id="filterSubtype" disabled><option value="">All subtypes</option></select></div><div><label for="filterFlavor">Flavor</label><select id="filterFlavor" disabled><option value="">All flavors</option></select></div><div><label for="filterSize">Size</label><select id="filterSize" disabled><option value="">All sizes</option></select></div></div><p><small id="filterStatus" role="status"></small></p>
 </section>
 <section data-count-panel="3" hidden><h2>Quantities</h2>
+<p id="quantityProductName" class="quantity-product" hidden></p>
 <label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label><input id="casesPerPallet" type="number" inputmode="numeric" min="0" step="1">
 <label id="multipleToggle" class="manual-toggle"><input id="multiple" type="checkbox">Multiple pallets of the same product</label>
 <div id="multipleFields" hidden><label for="pallets">Number of identical pallets</label><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" value="1"><label for="partialQty" id="partialLabel">Partial pallet quantity (optional)</label><input id="partialQty" type="number" inputmode="numeric" min="0" step="1"></div>
@@ -332,6 +334,9 @@ function update(){
  const nextProduct=scannedProduct?.product||(selectedByName&&selectedByName.name.trim()===value?selectedByName:productIndex.get(value)||null);
  if(nextProduct!==resolvedProduct)resetQuantities();
  resolvedProduct=nextProduct;
+ const quantityProduct=el('quantityProductName'),productName=resolvedProduct?.name||'';
+ quantityProduct.textContent=productName;
+ quantityProduct.hidden=!productName;
  document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
  if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:'Scan a barcode or type at least 2 letters or numbers to search.';
  const fg=isFinishedGood(),multi=el('multiple').checked;

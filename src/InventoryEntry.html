@@ -202,7 +202,6 @@ document.getElementById('multiple').addEventListener('change',()=>{if(!el('multi
 let locations=[],locationIndex=new Map(),resolvedLocation=null;
 const el=id=>document.getElementById(id);
 let entriesVersion=0,entriesNextOffset=null;
-const entriesShownBatches=new Set();
 function showEntryHistory(expand){
  const panel=el('myEntriesView'),tab=el('navMyEntriesTop');
  if(expand&&(busy||pending)){el('saveStatus').textContent='Resolve the pending submission before opening My Entries.';return;}
@@ -228,7 +227,7 @@ function loadMyEntries(offset){
  const sessionId=el('session').value,body=el('myEntriesRows'),status=el('myEntriesStatus'),more=el('myEntriesMore');
  const refresh=el('myEntriesRefresh'),version=++entriesVersion;
  el('myEntriesSession').textContent=sessionId?'Session: '+el('sessionLabel').textContent:'No active inventory session.';
- if(offset===0){entriesShownBatches.clear();body.replaceChildren();entriesNextOffset=null;more.hidden=true;}
+ if(offset===0){body.replaceChildren();entriesNextOffset=null;more.hidden=true;}
  if(!sessionId){status.textContent='Open an inventory session before viewing entries.';refresh.disabled=false;return;}
  status.textContent='Loading your entries…';refresh.disabled=more.disabled=true;
  invRun().withSuccessHandler(result=>{
@@ -250,10 +249,6 @@ function loadMyEntries(offset){
    if(entry.entryId&&!entry.needsReview){
     if(entry.canEdit)entryAction(actions,'Edit qty',()=>openEntryCorrection(entry,'EDIT_QTY'));
     if(entry.canVoid)entryAction(actions,'Delete line',()=>openEntryCorrection(entry,'VOID_LINE'),true);
-    if(entry.canVoid&&entry.batchSize>1&&!entriesShownBatches.has(entry.parentId)){
-     entriesShownBatches.add(entry.parentId);
-     entryAction(actions,'Void submission',()=>openEntryCorrection(entry,'VOID_SUBMISSION'),true);
-    }
     entryAction(actions,'View history',()=>openEntryLineHistory(entry));
    }
    tr.append(actions);body.append(tr);
@@ -279,16 +274,15 @@ let correction=null,correctionBusy=false;
 const qtyPreview=()=>{if(correction?.action==='EDIT_QTY')el('entryCorrectionPreview').textContent=
  'Quantity: '+correction.entry.quantity+' → '+(el('entryCorrectionQty').value||'—')+' '+correction.entry.otherUnit;};
 function openEntryCorrection(entry,action){
- const edit=action==='EDIT_QTY',family=action==='VOID_SUBMISSION';
+ const edit=action==='EDIT_QTY';
  correction={entry,action,request:null};
- el('entryCorrectionTitle').textContent=edit?'Edit quantity':family?'Void entire submission':'Delete count line';
- el('entryCorrectionTarget').textContent=entry.location+' · '+entry.item+(family?'':' · '+entry.kind);
+ el('entryCorrectionTitle').textContent=edit?'Edit quantity':'Delete count line';
+ el('entryCorrectionTarget').textContent=entry.location+' · '+entry.item+' · '+entry.kind;
  el('entryCorrectionQtyField').hidden=!edit;
  el('entryCorrectionQty').value=edit?String(entry.quantity):'';
  el('entryCorrectionReason').value='';
  el('entryCorrectionStatus').textContent='';el('entryCorrectionCancel').textContent='Cancel';
- el('entryCorrectionPreview').textContent=family?'Void all '+entry.batchSize+' active lines in this submission. All original lines will stay in the audit trail.':
-  edit?'':'Void this line only. It will no longer count toward inventory.';
+ el('entryCorrectionPreview').textContent=edit?'':'Void this line only. It will no longer count toward inventory.';
  qtyPreview();
  for(const id of ['entryCorrectionQty','entryCorrectionReason','entryCorrectionConfirm','entryCorrectionCancel'])el(id).disabled=false;
  el('entryCorrectionConfirm').dataset.danger=String(!edit);
@@ -298,7 +292,7 @@ function openEntryCorrection(entry,action){
 }
 function sendEntryCorrection(){
  if(!correction||correctionBusy)return;
- const {entry,action}=correction,edit=action==='EDIT_QTY',family=action==='VOID_SUBMISSION';
+ const {entry,action}=correction,edit=action==='EDIT_QTY';
  const status=el('entryCorrectionStatus'),confirm=el('entryCorrectionConfirm'),cancel=el('entryCorrectionCancel');
  if(!correction.request){
   const reason=el('entryCorrectionReason').value.trim(),quantity=Number(el('entryCorrectionQty').value);
@@ -306,8 +300,7 @@ function sendEntryCorrection(){
   if(edit&&(!Number.isSafeInteger(quantity)||quantity<1||quantity===entry.quantity)){status.textContent='Enter a different positive whole quantity, or use Delete.';return;}
   if(!globalThis.crypto?.randomUUID){status.textContent='Secure correction ID unavailable.';return;}
   correction.request={sessionId:el('session').value,operationId:crypto.randomUUID(),action,
-   target:family?entry.parentId:entry.entryId, revision:entry.revision,reason,
-   expectedCount:family?entry.batchSize:0, revisionKey:family?entry.revisionKey:'',quantity:edit?quantity:null};
+   target:entry.entryId,revision:entry.revision,reason,quantity:edit?quantity:null};
  }
  correctionBusy=true;confirm.disabled=cancel.disabled=true;
  el('entryCorrectionQty').disabled=el('entryCorrectionReason').disabled=true;

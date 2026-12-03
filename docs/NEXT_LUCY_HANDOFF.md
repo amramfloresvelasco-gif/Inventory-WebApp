@@ -1680,3 +1680,6 @@ Choosing Team A or B colors the left edge of the Counts workspace blue or green.
 
 ## 2026-12-03 — My Entries corrections
 My Entries now lists count lines newest-first, keeping pallet children in journal order. The admin-development gate and own-account, open-session scope remain. Quantity correction, line void, and whole-submission void require a reason and append revisions to CountEntryAudit under the script lock; original CountEntries quantity and EntryID, and original pallet intent, stay unchanged. The newest revision drives reconciliation and the location map. Void writes VOIDED to CountEntries Status after the audit is verified; the audit remains authoritative if that status write needs a same-operation retry. Stale revisions and incomplete audit batches fail closed. My Entries hides voided lines unless requested, and View history shows original plus each revision. No schema migration or automatic deploy. Before employee approval, test in a designated test session, including review of independent accounts. WS item-ID scanning remains unchanged per Amram's hold.
+
+## 2026-12-03 — My Entries per-line actions only
+Removed the confusing Void submission button and the bulk-confirmation UI. Edit qty, Delete line and View history remain. This is a UI-only change; individual void behavior and historical audit records are unchanged.

@@ -1674,3 +1674,6 @@ Counts and Admin are stacked together at the top of the left menu on both routes
 
 ## 2026-12-03 — Counts polish and performance
 Counts shows the deployed GitHub commit in the upper-right (hover for build time) and Stats for Nerds next to My Entries. The monitor captures request durations, error status and available save server time without logging inventory values. The compact Location row keeps Empty/No Count exclusive. Scan or product name comes before the Packaging and Finished Goods checkboxes; choosing one clears the other and clearing both restores all products. Finished Goods still exposes detailed filters. Exact barcode matching and writes are unchanged.
+
+## 2026-12-03 — Team color rail and top history tab
+Choosing Team A or B colors the left edge of the Counts workspace blue or green. The bottom My Entries shortcut opens history in the same workspace and adds a top tab beside Product for switching back without losing the draft. Quantities is hidden only while viewing history, and the timing controls remain reachable from both views. No inventory write, permission, or schema changes.

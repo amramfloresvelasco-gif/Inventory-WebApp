@@ -85,6 +85,7 @@ for(const [markup,counts,admin] of [[entryHtml,'navCounts','backAdmin'],[html,'o
  const sidebar=markup.match(/<nav class="inv-sidebar"[^>]*>(.*?)<\/nav>/s)[1];
  assert.deepStrictEqual([...sidebar.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),[counts,admin]);
 }
+assert(entryHtml.indexOf('id="entryTopTabs"')<entryHtml.indexOf('id="navMyEntriesTop"'));
 assert(entryHtml.indexOf('id="saveStatus"')<entryHtml.indexOf('id="navMyEntries"'));
 assert.match(entryHtml,/<main id="countView">[\s\S]*id="myEntriesView"[\s\S]*<\/main>/);
 const entryScript=entryHtml.match(/<script>([\s\S]*?)<\/script>/);
@@ -93,14 +94,14 @@ const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
-  id,hidden:['myEntriesView','invPerfPanel'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
+  id,hidden:['myEntriesView','invPerfPanel','navMyEntriesTop','invPerfTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
   click(){this.events.click?.();},setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
 };
 let elementNumber=0;
-const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
+const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-tab]'?[Object.assign(entryEl('productTab'),{dataset:{countTab:'2'}}),Object.assign(entryEl('quantitiesTab'),{dataset:{countTab:'3'}})]:selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
 let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
@@ -132,8 +133,12 @@ entryEl('invPerfToggle').events.click();
 assert.strictEqual(entryEl('invPerfPanel').hidden,false);
 entryEl('invPerfClose').events.click();
 assert.strictEqual(entryEl('invPerfPanel').hidden,true);
-entryEl('team').value='A';
-entryEl('team').events.change();
+assert.strictEqual(entryEl('countWorkspace').dataset.team,undefined,'No color before choosing a team');
+for(const team of ['B','A']){
+ entryEl('team').value=team;
+ entryEl('team').events.change();
+ assert.strictEqual(entryEl('countWorkspace').dataset.team,team);
+}
 const lookupLocation=scan=>{entryEl('location').value=scan;entryEl('location').events.input();return entryEl('locationStatus').textContent;};
 for(const scan of ['LRA-C1-L1','lra-c1-l1','LrA-c1-L1','  lra-c1-l1  ','sCaN-101']){
  assert.strictEqual(lookupLocation(scan),'Warehouse: Lynnville | Bay: Bay 1 | Location: LRA-C1-L1');
@@ -297,10 +302,18 @@ assert(!entryEl('invPerfLog').value.includes('My count'),'Timing never includes 
 assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.map(td=>td.textContent),
  ['LRA-C1-L1','Test Product','Finished Good','100','1','—','My count']);
 assert.strictEqual(entryEl('location').value,draftLocation);
-entryEl('navMyEntries').events.click();
+assert.strictEqual(entryEl('entryForm').hidden,true);
+assert.strictEqual(entryEl('navMyEntriesTop').hidden,false);
+assert.strictEqual(entryEl('invPerfTop').hidden,false);
+assert.strictEqual(entryEl('quantitiesTab').hidden,true);
+assert.strictEqual(focusedEntry,'navMyEntriesTop');
+entryEl('productTab').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
+assert.strictEqual(entryEl('entryForm').hidden,false);
+assert.strictEqual(entryEl('quantitiesTab').hidden,false);
+assert.strictEqual(entryEl('invPerfTop').hidden,true);
 assert.strictEqual(myEntryReads,1,'Closing history does not reload it');
-entryEl('navMyEntries').events.click();
+entryEl('navMyEntriesTop').events.click();
 assert.strictEqual(myEntryReads,2,'Reopening shows fresh entries');
 entryEl('navCounts').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);

@@ -154,7 +154,9 @@ function invPlanProductIndexSync_(preview, existingRows) {
       continue;
     }
     const changed=fields.filter(key=>String(old[key]??'')!==String(row[key]??''));
-    if(changed.length)updates.push({id,changed,row});
+    if(changed.length)updates.push({id,changed,row,changes:changed.map(field=>({
+      field,before:String(old[field]??''),after:String(row[field]??'')
+    }))});
     else unchanged.push(id);
   }
   const missing=current.filter(row=>!seen.has(String(row.WSItemID||'').trim()))

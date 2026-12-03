@@ -62,6 +62,7 @@ function apiInventoryAdminProductIndexPreview() {
     sourceRows,
     diff:{adds:plan.adds.length,updates:plan.updates.length,
       unchanged:plan.unchanged.length,missing:plan.missing.length},
+    updateDetails:plan.updates.slice(0,50).map(u=>({id:u.id,name:u.row.ItemName,changes:u.changes})),
     issueCount:issues.length,issues:issues.slice(0,50),
     elapsedMs:Date.now()-started,phases,
     note:'Read-only preview. No ProductIndex import is exposed by this action.'

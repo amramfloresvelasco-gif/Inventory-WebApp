@@ -574,3 +574,12 @@ assert.equal(validation.productIndexValidationMessage({...sample,diff:{adds:0,up
 const issues={...sample,ready:false,issueCount:1,issues:[{reason:'Bottles per case not verified'}]};
 assert.match(validation.productIndexValidationMessage(issues),/NOT READY[\s\S]+Issues: 1[\s\S]+Read WS raw materials: 3147 ms[\s\S]+Bottles per case not verified/);
 assert.equal(validation.productIndexReadyToImport({...empty,issueCount:1}),false);
+
+const changeStart=script[1].indexOf('function productIndexChangeFields');
+const changeEnd=script[1].indexOf('function renderProductIndexChanges',changeStart);
+const renderedChanges=new Function(script[1].slice(changeStart,changeEnd)+'\nreturn productIndexChangeFields;')();
+assert.deepEqual(renderedChanges({updateDetails:[{id:'166656',name:'New name',changes:[
+ {field:'ItemName',before:'Old name',after:'New name'},{field:'Barcode',before:'',after:'0000123'}]}]}),[
+ ['166656 · New name','Item name','Old name','New name'],['166656 · New name','Barcode','(blank)','0000123']
+]);
+assert.deepEqual(renderedChanges(null),[]);

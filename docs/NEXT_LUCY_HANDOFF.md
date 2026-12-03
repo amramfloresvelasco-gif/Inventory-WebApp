@@ -1725,3 +1725,6 @@ The Apps Script deployment remains Workspace-domain-only and still requires an a
 
 ## 2026-12-03 — Short ProductIndex validation results
 Clean validation is concise: Ready to Import for an eligible empty catalog, up to date when unchanged, or a short change count with the current import limitation if the catalog already exists. Source issues still show the full diagnostic output and timing. Stats for Nerds retains successful phase timing. The import remains initial-only, with unchanged server checks; no catalog write was performed.
+
+## 2026-12-03 — Show exact fields changed in ProductIndex validation
+Validation now shows a read-only table of changed items (up to 50), WS item ID, field, current catalog value, and source value. The short success message and full issue log are unchanged; neither validation nor this display applies catalog updates. A read-only comparison against the connected source sheets reproduced Amram’s 740 items and one update: WS item 166656 changed only ItemName from “BMD Gen 28 P/P TE Gold Lined Cap” to “BMD SAC Generic Cap 1L Gold Lined 28 P/P”.

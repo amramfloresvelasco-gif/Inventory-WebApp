@@ -83,7 +83,7 @@ console.log('Stage 79: stale pallet preview clearing guards passed');
 const entryHtml=fs.readFileSync('src/InventoryEntry.html','utf8');
 for(const [markup,counts,admin] of [[entryHtml,'navCounts','backAdmin'],[html,'openCountEntry','navAdmin']]){
  const sidebar=markup.match(/<nav class="inv-sidebar"[^>]*>(.*?)<\/nav>/s)[1];
- assert.deepStrictEqual([...sidebar.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),[counts,admin]);
+ assert.deepStrictEqual([...sidebar.matchAll(/id="([^"]+)"/g)].map(m=>m[1]),[counts,'navMap',admin,'navDiscrepancies','navReports','navTools']);
 }
 assert(entryHtml.indexOf('id="entryTopTabs"')<entryHtml.indexOf('id="navMyEntriesTop"'));
 assert(entryHtml.indexOf('id="saveStatus"')<entryHtml.indexOf('id="navMyEntries"'));
@@ -504,3 +504,44 @@ assert.equal(countFit(980,0,844,true),1,'Missing screen metrics must not change 
 
 assert(!entryHtml.includes('Stats for Nerds'),'Counts no longer exposes the performance monitor');
 assert(html.includes('Stats for Nerds'),'Admin retains the performance monitor');
+
+// Navigation arranges existing controls without moving or invoking their endpoints.
+const moduleTabs={
+ map:['locations'],admin:['session','users','product-index','ws-snapshot'],
+ discrepancies:['location-comparison','erp-comparison'],reports:['executive-report','corporate-report'],
+ tools:['legacy-catalog','ownership-exclusions','legacy-uom']
+};
+for(const [key,tabs] of Object.entries(moduleTabs)){
+ assert(html.includes('id="module-'+key+'"'));
+ for(const tab of tabs)assert(html.includes('aria-controls="view-'+tab+'"'));
+}
+assert.match(html,/id="view-users"[\s\S]*?id="users"[\s\S]*?<\/section>/);
+assert.match(html,/id="view-ws-snapshot"[\s\S]*?id="extendedSnapshot"[\s\S]*?<\/section>/);
+assert.match(html,/id="view-location-comparison"[\s\S]*?id="refreshMap"[\s\S]*?<\/section>/);
+const navStart=script[1].indexOf('const inventoryModules=');
+const navEnd=script[1].indexOf('for(const button of inventoryMenuButtons())button.addEventListener',navStart);
+const navEls=new Map();
+const getNav=id=>{
+ if(!navEls.has(id))navEls.set(id,{hidden:true,attributes:{},setAttribute(k,v){this.attributes[k]=v;},removeAttribute(k){delete this.attributes[k];}});
+ return navEls.get(id);
+};
+const buttons=Object.keys(moduleTabs).map(key=>Object.assign(getNav(key),{dataset:{inventoryMenu:key}}));
+const loadNav=new Function('el','document','data',script[1].slice(navStart,navEnd)+'\nreturn {showInventoryMenu,inventoryDestination};');
+const fakeNavDoc={querySelectorAll:()=>buttons};
+const adminNav=loadNav(getNav,fakeNavDoc,{user:{role:'administrator'}});
+assert.deepStrictEqual(adminNav.inventoryDestination('constructor','erp-comparison'),['admin','session']);
+assert.deepStrictEqual(adminNav.inventoryDestination('map','session'),['map','locations']);
+for(const [key,tabs] of Object.entries(moduleTabs)){
+ for(const tab of tabs){
+  adminNav.showInventoryMenu(key,tab);
+  for(const [other,otherTabs] of Object.entries(moduleTabs)){
+   assert.equal(getNav('module-'+other).hidden,other!==key);
+   for(const otherTab of otherTabs)assert.equal(getNav('view-'+otherTab).hidden,otherTab!==tab);
+  }
+  assert.equal(getNav(key).attributes['aria-current'],'page');
+  assert.equal(getNav('invPerfToggle').hidden,key!=='admin');
+ }
+}
+navEls.clear();
+loadNav(getNav,fakeNavDoc,{user:{role:'counter'}}).showInventoryMenu('reports','executive-report');
+assert(getNav('admin').hidden,'Non-administrators cannot reveal admin modules through navigation');

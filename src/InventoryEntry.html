@@ -13,6 +13,8 @@ small{color:#4a5870}a{color:#1755a5}
 body{--menu-width:calc(48px + env(safe-area-inset-left,0px));padding-inline-start:var(--menu-width)}
 .inv-sidebar{position:fixed;inset:0 auto 0 0;width:var(--menu-width);padding:calc(8px + env(safe-area-inset-top,0px)) 0 8px env(safe-area-inset-left,0px);background:#fff;border-inline-end:1px solid #dbe1e9;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:10}
 .inv-sidebar button{flex:none;inline-size:auto;min-block-size:44px;min-inline-size:78px;padding:10px 7px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:700;writing-mode:vertical-rl;transform:rotate(180deg)}
+.inv-sidebar{max-height:100%;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;gap:5px}
+.inv-sidebar button{min-inline-size:58px;padding-block:6px;padding-inline:8px;font-size:14px}
 .inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}
 main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 .count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
@@ -133,7 +135,7 @@ html[data-count-fit] #reviewDialog,html[data-count-fit] .entry-dialog,html[data-
 html[data-count-fit] .review-buttons{display:grid;grid-template-columns:minmax(0,1fr)}
 html[data-count-fit] .review-buttons button{min-height:44px}
 
-</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
+</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="navMap">Map</button><button type="button" id="backAdmin">Admin</button><button type="button" id="navDiscrepancies">Discrepancies</button><button type="button" id="navReports">Reports</button><button type="button" id="navTools">Tools</button></nav><main id="countView">
 <header class="count-header"><h1>BMD Inventory — Count Entry</h1>
 <nav class="count-tabs" id="entryTopTabs" aria-label="Count views">
 <button type="button" id="navMyEntriesTop" aria-controls="myEntriesView" aria-selected="false" hidden>My Entries</button>
@@ -241,7 +243,14 @@ google.script.run.withSuccessHandler(info=>{
  document.getElementById('invBuild').textContent='Version unavailable';
 }).apiInventoryBuildInfo();
 
-document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
+for(const [id,section] of [['navMap','map'],['backAdmin','admin'],['navDiscrepancies','discrepancies'],['navReports','reports'],['navTools','tools']]){
+ document.getElementById(id).addEventListener('click',()=>{
+  if(busy||pending){alert('Resolve the pending submission before leaving.');return;}
+  google.script.run.withSuccessHandler(url=>{
+   const link=document.createElement('a');link.href=url+'?section='+encodeURIComponent(section);link.target='_top';link.click();
+  }).apiInventoryEntryUrl();
+ });
+}
 let productIndex=new Map(),searchableProducts=[],resolvedProduct=null,selectedByName=null,scannedProduct=null,cameraProductIds=new Map(),productsReady=false;
 let readiness=null,pending=null,reviewDraft=null,busy=false,storageBlocked=false;
 const facets=[["brand","filterBrand","All brands"],["subtype","filterSubtype","All subtypes"],["flavor","filterFlavor","All flavors"],["size","filterSize","All sizes"]];

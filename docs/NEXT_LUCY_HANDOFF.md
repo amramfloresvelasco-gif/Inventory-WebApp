@@ -1710,3 +1710,6 @@ The selected catalog name appears immediately below Quantities and before the fi
 
 ## 2026-12-03 — Remove Counts performance monitor
 Removed both Stats for Nerds buttons and the browser timing panel from Counts, including its client timing wrapper. Admin’s monitor is unchanged. Counts retains the build version, My Entries, phone sizing, and existing Apps Script callbacks.
+
+## 2026-12-03 — Inventory navigation first pass
+The left rail now lists Counts, Map, Admin, Discrepancies, Reports, and Tools. Counts keeps its existing entry and My Entries workflow. Admin tabs regroup Session (existing controls), Manage Users (including the existing list), ProductIndex Validation, and the saved WS Snapshot picker. The existing Team A/B comparison is under Discrepancies, and the three legacy tools are under Tools. The snapshot picker and Legacy UOM tool use the same selection and link to each other. Stats for Nerds remains Admin-only. Map/Locations, ERP Comparison, Executive Report, and Corporate Report are clearly marked placeholders; none gains a new backend. Session creation and selection, authorization, counting, and inventory data remain unchanged. Test one tab at a time before building additional functionality.

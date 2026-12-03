@@ -507,7 +507,7 @@ assert(html.includes('Stats for Nerds'),'Admin retains the performance monitor')
 
 // Navigation arranges existing controls without moving or invoking their endpoints.
 const moduleTabs={
- map:['locations'],admin:['session','users','product-index','ws-snapshot'],
+ map:['locations'],admin:['session','users','ws-snapshot'],
  discrepancies:['location-comparison','erp-comparison'],reports:['executive-report','corporate-report'],
  tools:['legacy-catalog','ownership-exclusions','legacy-uom']
 };
@@ -546,9 +546,13 @@ navEls.clear();
 loadNav(getNav,fakeNavDoc,{user:{role:'counter'}}).showInventoryMenu('reports','executive-report');
 assert(getNav('admin').hidden,'Non-administrators cannot reveal admin modules through navigation');
 
-const adminSessionPanel=html.match(/<section[^>]*id="view-session"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+const adminSessionPanel=html.slice(html.indexOf('id="view-session"'),html.indexOf('id="view-users"'));
 assert(adminSessionPanel&&!adminSessionPanel.includes('<select'),'Admin Session has no session selector');
 assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includes('id="newSessionControls"')&&adminSessionPanel.includes('id="recentSessions"'));
+
+assert(adminSessionPanel.indexOf('id="createSession"')<adminSessionPanel.indexOf('id="sessionProductIndex"'));
+assert(adminSessionPanel.indexOf('id="sessionProductIndex"')<adminSessionPanel.indexOf('id="recentSessions"'));
+assert(!html.includes('id="tab-product-index"'));
 
 // The CI entry for this suite also runs the server-side session lifecycle checks.
 require('./admin-session-lifecycle.test.js');
@@ -562,15 +566,15 @@ require('./inventory-counter-access.test.js');
 const validationStart=script[1].indexOf('function productIndexReadyToImport');
 const validationEnd=script[1].indexOf("el('previewProductIndex').addEventListener",validationStart);
 const validation=new Function(script[1].slice(validationStart,validationEnd)+'\nreturn {productIndexReadyToImport,productIndexValidationMessage};')();
-const sample={ready:true,issueCount:0,counts:{products:740,raw:504,finishedGoods:236},
+const sample={sessionId:'INV-DECEMBER',record:{status:'REVIEW',checkId:'review-1'},ready:true,issueCount:0,counts:{products:740,raw:504,finishedGoods:236},
  sourceRows:{verifiedCasePacks:236},diff:{adds:0,updates:1,unchanged:739,missing:0},elapsedMs:8319,
  phases:[{name:'Read WS raw materials',elapsedMs:3147}],issues:[]};
-assert.equal(validation.productIndexValidationMessage(sample),'No Errors. 1 update found. Import only supports an empty catalog.');
+assert.equal(validation.productIndexValidationMessage(sample),'No Errors. 1 update found. These changes need review; the initial import cannot update an existing catalog.');
 assert.equal(validation.productIndexReadyToImport(sample),false);
-const empty={...sample,diff:{adds:740,updates:0,unchanged:0,missing:0}};
+const empty={...sample,record:{status:'IMPORT_REQUIRED',checkId:'import-1'},diff:{adds:740,updates:0,unchanged:0,missing:0}};
 assert.equal(validation.productIndexValidationMessage(empty),'No Errors. Ready to Import.');
 assert.equal(validation.productIndexReadyToImport(empty),true);
-assert.equal(validation.productIndexValidationMessage({...sample,diff:{adds:0,updates:0,unchanged:740,missing:0}}),'No Errors. Catalog is up to date.');
+assert.equal(validation.productIndexValidationMessage({...sample,diff:{adds:0,updates:0,unchanged:740,missing:0}}),'No Errors. Catalog is up to date for this session.');
 const issues={...sample,ready:false,issueCount:1,issues:[{reason:'Bottles per case not verified'}]};
 assert.match(validation.productIndexValidationMessage(issues),/NOT READY[\s\S]+Issues: 1[\s\S]+Read WS raw materials: 3147 ms[\s\S]+Bottles per case not verified/);
 assert.equal(validation.productIndexReadyToImport({...empty,issueCount:1}),false);
@@ -589,28 +593,56 @@ const renameSample={...sample,updateDetails:[{id:'166656',changes:[{field:'ItemN
 assert.equal(validation.productIndexValidationMessage(renameSample),'No Errors. 1 update found. Review name changes below.');
 assert.equal(validation.productIndexReadyToImport(renameSample),false);
 require('./product-index-rename.test.js');
+require('./session-product-index.test.js');
 {
  const nodes=new Map(),requests=[];
- let rpcSuccess,refreshes=0,confirmAction=false;
+ let rpcSuccess,refreshes=0,confirmAction=false,isEmpty=false,loadStatus;
  const get=id=>{if(!nodes.has(id))nodes.set(id,{id,children:[],append(node){this.children.push(node);},
   replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
  const run={
   withSuccessHandler(fn){rpcSuccess=fn;return this;},
   withFailureHandler(){return this;},
-  apiInventoryAdminRenameProductIndexItem(payload){requests.push(payload);rpcSuccess({id:payload.id,name:payload.after});}
+  apiInventoryAdminSessionProductIndexStatus(payload){requests.push(['status',payload]);loadStatus=rpcSuccess;},
+  apiInventoryAdminProductIndexPreview(payload){requests.push(['validate',payload]);rpcSuccess(isEmpty?empty:renameSample);},
+  apiInventoryAdminImportInitialProductIndex(payload){requests.push(['import',payload]);rpcSuccess({imported:740,record:{status:'READY'}});},
+  apiInventoryAdminRenameProductIndexItem(payload){requests.push(['rename',payload]);rpcSuccess({id:payload.id,name:payload.after,record:{status:'RECHECK'}});}
  };
- const ui=new Function('el','document','confirm','invRun','bootstrap','preview',
-  'let invLastProductPreview=preview;\n'+script[1].slice(validationStart,validationEnd)+'\nreturn renderProductIndexChanges;')(
-  get,{createElement:()=>get('created-'+nodes.size)},()=>confirmAction,()=>run,()=>refreshes++,renameSample);
- ui(renameSample);
+ const ui=new Function('el','document','confirm','invRun','bootstrap','invPerfLog',
+  'let invLastProductPreview=null,invLastProductPreviewError=null,sessionCatalogId=null,sessionCatalogBusy=false,sessionSaving=false;\n'+
+  script[1].slice(validationStart,validationEnd)+'\nreturn {syncSessionCatalogPanel,validateSessionCatalog,importSessionCatalog};')(
+  get,{createElement:()=>get('created-'+nodes.size)},()=>confirmAction,()=>run,()=>refreshes++,()=>{});
+ ui.syncSessionCatalogPanel(null);
+ assert(get('sessionProductIndex').hidden);
+ ui.syncSessionCatalogPanel({id:'INV-DECEMBER'});
+ assert(!get('sessionProductIndex').hidden);
+ assert(get('importProductIndex').hidden);
+ assert.deepEqual(requests[0],['status',{sessionId:'INV-DECEMBER'}]);
+ const oldCallback=loadStatus;
+ loadStatus({sessionId:'INV-DECEMBER',record:null});
+ assert.match(get('sessionCatalogLastCheck').textContent,/not been validated for this session/);
+ ui.validateSessionCatalog();
+ assert.deepEqual(requests[1],['validate',{sessionId:'INV-DECEMBER'}]);
  assert.equal(get('productIndexChangeRows').children[0].children[3].textContent,'BMD SAC Generic Cap 1L Gold Lined 28 P/P');
+ oldCallback({sessionId:'INV-DECEMBER',record:null});
+ assert.match(get('sessionCatalogLastCheck').textContent,/need review/);
  const apply=get('productIndexRenameActions').children[0];
- assert.equal(apply.textContent,'Apply name update · 166656');
- apply.click();assert.equal(requests.length,0);
+ apply.click();assert.equal(requests.length,2);
  confirmAction=true;apply.click();
- assert.deepEqual(requests,[{id:'166656',before:'BMD Gen 28 P/P TE Gold Lined Cap',
-  after:'BMD SAC Generic Cap 1L Gold Lined 28 P/P',confirm:'RENAME_PRODUCT_INDEX_ITEM'}]);
+ assert.deepEqual(requests[2],['rename',{sessionId:'INV-DECEMBER',checkId:'review-1',id:'166656',
+  before:'BMD Gen 28 P/P TE Gold Lined Cap',after:'BMD SAC Generic Cap 1L Gold Lined 28 P/P',confirm:'RENAME_PRODUCT_INDEX_ITEM'}]);
  assert.equal(refreshes,1);
  assert.match(get('productIndexStatus').textContent,/Updated WS item 166656/);
- assert.equal(get('productIndexRenameActions').children.length,0);
+ isEmpty=true;ui.validateSessionCatalog();assert(!get('importProductIndex').hidden);
+ ui.importSessionCatalog();
+ assert.deepEqual(requests.at(-1),['import',{sessionId:'INV-DECEMBER',checkId:'import-1',confirm:'IMPORT_INITIAL_PRODUCT_INDEX'}]);
+ assert(get('importProductIndex').hidden);
+ assert.match(get('productIndexStatus').textContent,/Catalog ready for this session/);
+ ui.syncSessionCatalogPanel({id:'INV-JANUARY'});
+ assert(get('importProductIndex').hidden);
+ oldCallback({sessionId:'INV-DECEMBER',record:{status:'READY'}});
+ assert.match(get('sessionCatalogLastCheck').textContent,/Loading/);
+ loadStatus({sessionId:'INV-JANUARY',record:null});
+ assert.match(get('sessionCatalogLastCheck').textContent,/not been validated/);
+ ui.syncSessionCatalogPanel(null);
+ assert(get('sessionProductIndex').hidden);
 }

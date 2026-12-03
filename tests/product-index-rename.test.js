@@ -20,13 +20,18 @@ const context=vm.createContext({
  }};},
  SpreadsheetApp:{flush(){assert(held);},newRichTextValue:()=>({setText:text=>({build:()=>text})})},
  CacheService:{getScriptCache:()=>({remove:key=>{assert.equal(key,'inv_reference_v1');cacheClears++;}})},
- existing,incoming
+ existing,incoming,
+ invActiveCatalogSession_:input=>{assert.equal(input.sessionId,'SESSION1');return input.sessionId;},
+ invRequireSessionCatalogReview_:(id,input,status)=>{assert.equal(id,'SESSION1');assert.equal(input.checkId,'CHECK1');assert.equal(status,'REVIEW');return {count:2,fingerprint:'fingerprint'};},
+ invSessionCatalogOutcome_:()=>({fingerprint:'fingerprint'}),
+ invRecordSessionCatalog_:(id,admin,outcome)=>{assert(held);assert.equal(outcome.status,'RECHECK');return outcome;},
+ invPublicSessionCatalog_:r=>r
 });
 for(const file of ['ProductIndexPreview.gs','ProductIndexLivePreview.gs'])vm.runInContext(fs.readFileSync('src/'+file,'utf8'),context);
 vm.runInContext(`invProductIndexFreshPlan_=()=>{assertLock();const plan=invPlanProductIndexSync_({ready:true,products:incoming},existing);
  return {ready:plan.ready,plan,existing};};`,Object.assign(context,{assertLock:()=>assert(held)}));
 const rename=vm.runInContext('apiInventoryAdminRenameProductIndexItem',context);
-const req={id:'166656',before,after,confirm:'RENAME_PRODUCT_INDEX_ITEM'};
+const req={sessionId:'SESSION1',checkId:'CHECK1',id:'166656',before,after,confirm:'RENAME_PRODUCT_INDEX_ITEM'};
 allow=false;assert.throws(()=>rename(req),/Administrator/);allow=true;
 held=true;assert.throws(()=>rename(req),/busy/);held=false;
 assert.throws(()=>rename({...req,confirm:''}),/confirm/);

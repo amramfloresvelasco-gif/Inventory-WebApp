@@ -71,7 +71,8 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inventory-user-row{justify-content:space-between;padding:9px 0;border-top:1px solid #dbe1e9}
 .inventory-user-row>div{min-width:0;overflow-wrap:anywhere}
 .inventory-user-row .user-detail{margin:4px 0 0}
-#productIndexChanges[hidden]{display:none}
+#sessionProductIndex{border-top:1px solid #dbe1e9;margin-top:16px;padding-top:8px}
+#sessionProductIndex[hidden],#importProductIndex[hidden],#productIndexChanges[hidden]{display:none}
 .product-change-scroll{max-width:100%;overflow-x:auto}
 .product-change-table{width:100%;min-width:430px;border-collapse:collapse}
 .product-change-table th,.product-change-table td{text-align:left;padding:8px;vertical-align:top;border-bottom:1px solid #dbe1e9;overflow-wrap:anywhere}
@@ -90,9 +91,23 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
 <div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3><p class="muted">Location management is not available yet.</p></section></div>
-<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-product-index" data-inventory-tab="product-index" aria-controls="view-product-index" aria-pressed="false">ProductIndex Validation</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
+<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026"><button id="createSession" type="button">Create New Session</button></div></div>
+<section id="sessionProductIndex" aria-labelledby="sessionProductIndexTitle" hidden>
+<h4 id="sessionProductIndexTitle">ProductIndex</h4>
+<p class="muted">Validate the catalog for this session. Import is only needed if the shared catalog is empty.</p>
+<p id="sessionCatalogLastCheck" class="muted" role="status"></p>
+<button id="previewProductIndex" type="button">Validate ProductIndex sources</button>
+<button id="importProductIndex" type="button" hidden disabled>Import initial product catalog</button>
+<pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre>
+<div id="productIndexChanges" hidden>
+<h4>Catalog changes to review</h4>
+<p class="muted" id="productIndexChangeNote"></p>
+<div class="product-change-scroll" role="region" aria-label="ProductIndex changes" tabindex="0"><table class="product-change-table">
+<thead><tr><th scope="col">WS item</th><th scope="col">Field</th><th scope="col">Current ProductIndex</th><th scope="col">From source</th></tr></thead>
+<tbody id="productIndexChangeRows"></tbody></table></div><div id="productIndexRenameActions"></div></div>
+</section>
 <h4>Recent Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden>
 <div class="users-header"><h3>Manage Users</h3><button id="addInventoryUser" type="button" disabled>Add User</button></div>
 <p class="muted">Administrator: Counts and administrative menus. Counter: Counts only once employee access is released. Inactive: no app access.</p>
@@ -103,12 +118,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <label for="userEmail">Workspace email</label><input id="userEmail" type="email" maxlength="254" autocomplete="off" placeholder="person@company.com">
 <div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
 <div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
-<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources. Review name changes before applying them.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre><div id="productIndexChanges" hidden>
-<h4>Catalog changes to review</h4>
-<p class="muted" id="productIndexChangeNote"></p>
-<div class="product-change-scroll" role="region" aria-label="ProductIndex changes" tabindex="0"><table class="product-change-table">
-<thead><tr><th scope="col">WS item</th><th scope="col">Field</th><th scope="col">Current ProductIndex</th><th scope="col">From source</th></tr></thead>
-<tbody id="productIndexChangeRows"></tbody></table></div><div id="productIndexRenameActions"></div></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
+<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">ERP Comparison is not available yet.</p></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button type="button" id="jumpToSnapshot" class="inventory-link">Choose WS snapshot</button><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
@@ -124,6 +134,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 const invPerfEvents=[];
 let invLastProductPreview=null;
 let invLastProductPreviewError=null;
+let sessionCatalogId=null,sessionCatalogBusy=false;
 const invPerfStart=performance.now();
 function invPerfLog(message){
  const elapsed=Math.round(performance.now()-invPerfStart);
@@ -447,7 +458,8 @@ function renderAdminSession(){
   !known?'Active session unavailable.':openCount>1?'Multiple open sessions need administrator review.':'No active session';
  el('closeSession').hidden=!known||!active;
  el('newSessionControls').hidden=!canStart;
- el('closeSession').disabled=sessionSaving;
+ el('closeSession').disabled=sessionSaving||sessionCatalogBusy;
+ syncSessionCatalogPanel(known?active:null);
  el('createSession').disabled=sessionSaving;
  const recent=el('recentSessions');recent.replaceChildren();
  const history=adminSessionHistory.filter(r=>r.id&&String(r.status).trim().toUpperCase()!=='OPEN').slice(-10).reverse();
@@ -467,7 +479,7 @@ function renderAdminSession(){
  }
 }
 function changeSession(action,session){
- if(sessionSaving||data?.user?.role!=='administrator')return;
+ if(sessionSaving||sessionCatalogBusy||data?.user?.role!=='administrator')return;
  const active=activeSession(),canStart=data?.sessions?.length===0;
  if(action==='close'?!active:!canStart)return;
  const name=el('inventoryName').value.trim();
@@ -490,7 +502,7 @@ el('createSession').addEventListener('click',()=>changeSession('create'));
 el('closeSession').addEventListener('click',()=>changeSession('close'));
 function productIndexReadyToImport(result){
  const d=result?.diff;
- return result?.ready===true&&result.issueCount===0&&!!d&&d.adds>0&&d.updates===0&&d.unchanged===0&&d.missing===0;
+ return result?.record?.status==='IMPORT_REQUIRED'&&result.ready===true&&result.issueCount===0&&!!d&&d.adds>0&&d.updates===0&&d.unchanged===0&&d.missing===0;
 }
 function productIndexRenameOptions(r){
  if(r?.ready!==true||r.issueCount!==0)return [];
@@ -505,8 +517,8 @@ function productIndexValidationMessage(r){
   const changes=[change(d.adds,'addition','additions'),change(d.updates,'update','updates'),
    change(d.missing,'missing item','missing items')].filter(Boolean);
   if(productIndexRenameOptions(r).length)return 'No Errors. '+changes.join(', ')+' found. Review name changes below.';
-  return changes.length?'No Errors. '+changes.join(', ')+' found. Import only supports an empty catalog.':
-   'No Errors. Catalog is up to date.';
+  return changes.length?'No Errors. '+changes.join(', ')+' found. These changes need review; the initial import cannot update an existing catalog.':
+   'No Errors. Catalog is up to date for this session.';
  }
  return 'ProductIndex NOT READY'+
    '\nProducts: '+r.counts.products+' (raw '+r.counts.raw+', finished goods '+r.counts.finishedGoods+')'+
@@ -543,41 +555,95 @@ function renderProductIndexChanges(result){
   button.addEventListener('click',()=>applyProductIndexRename(item));actions.append(button);
  }
 }
+function showSessionCatalogRecord(record,readStatus=false){
+ const labels={READY:'Catalog ready for this session',IMPORT_REQUIRED:'Initial catalog import needed',
+  REVIEW:'Catalog changes need review',FAILED:'Validation found errors',RECHECK:'Run validation again'};
+ const checked=record?.checkedAt?new Date(record.checkedAt):null;
+ const when=checked&&!Number.isNaN(checked.getTime())?' · '+checked.toLocaleString():'';
+ el('sessionCatalogLastCheck').textContent=record?'Last saved check: '+(labels[record.status]||'Unknown')+when:
+  'ProductIndex has not been validated for this session.';
+ if(readStatus&&record&&['IMPORT_REQUIRED','REVIEW','FAILED','RECHECK'].includes(record.status))
+  el('productIndexStatus').textContent='Run Validate to view the current results and available actions.';
+}
+function syncSessionCatalogPanel(active){
+ const id=active?.id||null;
+ el('sessionProductIndex').hidden=!id;
+ if(id===sessionCatalogId)return;
+ sessionCatalogId=id;invLastProductPreview=null;invLastProductPreviewError=null;sessionCatalogBusy=false;
+ renderProductIndexChanges(null);el('importProductIndex').hidden=true;el('importProductIndex').disabled=true;
+ el('previewProductIndex').disabled=!id;el('productIndexStatus').textContent='';
+ if(!id)return;
+ el('sessionCatalogLastCheck').textContent='Loading last saved check…';
+ invRun().withSuccessHandler(r=>{
+  if(sessionCatalogId!==id||r.sessionId!==id||sessionCatalogBusy||invLastProductPreview)return;
+  showSessionCatalogRecord(r.record,true);
+ }).withFailureHandler(e=>{
+  if(sessionCatalogId===id&&!sessionCatalogBusy&&!invLastProductPreview)
+   el('sessionCatalogLastCheck').textContent='Could not load the last check: '+(e.message||String(e));
+ }).apiInventoryAdminSessionProductIndexStatus({sessionId:id});
+}
+function beginSessionCatalogAction(text){
+ sessionCatalogBusy=true;invLastProductPreview=null;invLastProductPreviewError=null;
+ el('previewProductIndex').disabled=true;el('importProductIndex').disabled=true;el('importProductIndex').hidden=true;
+ el('closeSession').disabled=true;renderProductIndexChanges(null);el('productIndexStatus').textContent=text;
+}
+function endSessionCatalogAction(id){
+ if(sessionCatalogId!==id)return false;
+ sessionCatalogBusy=false;el('previewProductIndex').disabled=false;el('closeSession').disabled=sessionSaving;
+ return true;
+}
+function sessionCatalogFailure(id,prefix,e){
+ if(!endSessionCatalogAction(id))return;
+ invLastProductPreviewError=e.message||String(e);
+ el('productIndexStatus').textContent=prefix+invLastProductPreviewError;
+ el('sessionCatalogLastCheck').textContent='This action was not confirmed. Validate again to verify the current state.';
+}
 function applyProductIndexRename(item){
- if(!productIndexRenameOptions(invLastProductPreview).includes(item))return;
- const {before,after}=item.changes[0];
+ const review=invLastProductPreview,id=sessionCatalogId;
+ if(!id||sessionCatalogBusy||review?.sessionId!==id||!productIndexRenameOptions(review).includes(item))return;
+ const {before,after}=item.changes[0],checkId=review.record.checkId;
  if(!confirm('Update the name for WS item '+item.id+'?\n\nCurrent: '+before+'\nNew: '+after+
   '\n\nExisting counts and audit history will not be rewritten.'))return;
- const validate=el('previewProductIndex'),status=el('productIndexStatus');
- validate.disabled=true;el('importProductIndex').disabled=true;invLastProductPreview=null;renderProductIndexChanges(null);
- status.textContent='Revalidating and applying the name update…';
+ beginSessionCatalogAction('Revalidating and applying the name update…');
  invRun().withSuccessHandler(r=>{
-  validate.disabled=false;status.textContent='Updated WS item '+r.id+' to '+r.name+'. Existing counts now use the new name. Run Validate again to check the catalog.';
+  if(!endSessionCatalogAction(id))return;
+  showSessionCatalogRecord(r.record);
+  el('productIndexStatus').textContent='Updated WS item '+r.id+' to '+r.name+'. Run Validate again to finish this session’s catalog check.';
   bootstrap();
- }).withFailureHandler(e=>{
-  validate.disabled=false;status.textContent='Name update not confirmed: '+(e.message||String(e));
- }).apiInventoryAdminRenameProductIndexItem({id:item.id,before,after,confirm:'RENAME_PRODUCT_INDEX_ITEM'});
+ }).withFailureHandler(e=>sessionCatalogFailure(id,'Name update not confirmed: ',e))
+ .apiInventoryAdminRenameProductIndexItem({sessionId:id,checkId,id:item.id,before,after,confirm:'RENAME_PRODUCT_INDEX_ITEM'});
 }
-el('previewProductIndex').addEventListener('click',()=>{
- const button=el('previewProductIndex'),status=el('productIndexStatus');
- button.disabled=true;el('importProductIndex').disabled=true;invLastProductPreview=null;renderProductIndexChanges(null);status.textContent='Validating fresh WS and SPIRITS sources…';
+function validateSessionCatalog(){
+ const id=sessionCatalogId;
+ if(!id||sessionSaving||sessionCatalogBusy)return;
+ beginSessionCatalogAction('Validating fresh WS and SPIRITS sources…');
  invRun().withSuccessHandler(r=>{
-  button.disabled=false;el('importProductIndex').disabled=!productIndexReadyToImport(r);invLastProductPreview=r;invLastProductPreviewError=null;
+  if(!endSessionCatalogAction(id))return;
+  invLastProductPreview=r;
+  const canImport=productIndexReadyToImport(r);
+  el('importProductIndex').hidden=!canImport;el('importProductIndex').disabled=!canImport;
+  showSessionCatalogRecord(r.record);
   (r.phases||[]).forEach(p=>invPerfLog('SERVER phase '+p.name+' elapsedMs='+p.elapsedMs));
-  status.textContent=productIndexValidationMessage(r);renderProductIndexChanges(r);
- }).withFailureHandler(e=>{
-  button.disabled=false;el('importProductIndex').disabled=true;invLastProductPreviewError=e.message||String(e);status.textContent='Validation failed: '+invLastProductPreviewError;
- }).apiInventoryAdminProductIndexPreview();
-});
-el('importProductIndex').addEventListener('click',()=>{
- const r=invLastProductPreview;if(!productIndexReadyToImport(r))return;
- if(!confirm('Import '+r.diff.adds+' products into the actual empty Inventory catalog? Sources will be revalidated.'))return;
- el('importProductIndex').disabled=true;el('previewProductIndex').disabled=true;
- el('productIndexStatus').textContent='Importing catalog…';
- invRun().withSuccessHandler(result=>{el('previewProductIndex').disabled=false;invLastProductPreview=null;el('productIndexStatus').textContent='Imported '+result.imported+' products. Refresh to load the catalog.';})
- .withFailureHandler(e=>{el('previewProductIndex').disabled=false;invLastProductPreview=null;el('productIndexStatus').textContent='Import not confirmed: '+(e.message||String(e))+' — validate again before retrying.';})
- .apiInventoryAdminImportInitialProductIndex({confirm:'IMPORT_INITIAL_PRODUCT_INDEX'});
-});
+  el('productIndexStatus').textContent=productIndexValidationMessage(r);renderProductIndexChanges(r);
+ }).withFailureHandler(e=>sessionCatalogFailure(id,'Validation failed: ',e))
+ .apiInventoryAdminProductIndexPreview({sessionId:id});
+}
+function importSessionCatalog(){
+ const id=sessionCatalogId,r=invLastProductPreview;
+ if(!id||sessionSaving||sessionCatalogBusy||r?.sessionId!==id||!productIndexReadyToImport(r))return;
+ if(!confirm('Import '+r.diff.adds+' products into the empty catalog and complete this session’s catalog setup? Sources will be revalidated.'))return;
+ const checkId=r.record.checkId;
+ beginSessionCatalogAction('Importing catalog…');
+ invRun().withSuccessHandler(result=>{
+  if(!endSessionCatalogAction(id))return;
+  showSessionCatalogRecord(result.record);
+  el('productIndexStatus').textContent='Imported '+result.imported+' products. Catalog ready for this session.';
+  bootstrap();
+ }).withFailureHandler(e=>sessionCatalogFailure(id,'Import not confirmed: ',e))
+ .apiInventoryAdminImportInitialProductIndex({sessionId:id,checkId,confirm:'IMPORT_INITIAL_PRODUCT_INDEX'});
+}
+el('previewProductIndex').addEventListener('click',validateSessionCatalog);
+el('importProductIndex').addEventListener('click',importSessionCatalog);
 el('previewCatalog').addEventListener('click',()=>{
  el('previewCatalog').disabled=true;
  el('catalogStatus').textContent='Checking SPIRITS reference data…';
@@ -671,7 +737,7 @@ el('exportExtended').addEventListener('click',()=>{
  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='extended-source-'+extendedMeta.snapshotId.replace(/[^a-zA-Z0-9_-]/g,'_')+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
 const inventoryModules={
- map:['locations'],admin:['session','users','product-index','ws-snapshot'],
+ map:['locations'],admin:['session','users','ws-snapshot'],
  discrepancies:['location-comparison','erp-comparison'],reports:['executive-report','corporate-report'],
  tools:['legacy-catalog','ownership-exclusions','legacy-uom']
 };

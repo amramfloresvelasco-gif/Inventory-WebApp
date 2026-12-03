@@ -1795,3 +1795,6 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### Reconciliation User columns
 - User columns in the Reconciliation Zone appear only while one or more item details are expanded. Users are shown only on those individual lines, not on product summaries. The bottom Count Entries table is unchanged.
+
+### Automatic Location Comparison updates
+- The administrator's visible Location Comparison checks for committed counts every 15 seconds and when the browser tab becomes visible again. The map, selected location's Reconciliation Zone and Count Entries use one consistent read. Warehouse, bay, status, selected location, expanded items and loaded pages are preserved. The refresh pauses during an administrator correction, does not overlap other background checks, and keeps the last successful data if a check fails. ERP Comparison and employee release controls are unchanged.

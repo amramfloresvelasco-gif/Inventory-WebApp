@@ -123,7 +123,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
 <div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3><p class="muted">Location management is not available yet.</p></section></div>
-<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS History</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><div class="setup-grid">
+<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><div class="setup-grid">
 <section><h3>Session</h3><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026">
@@ -152,18 +152,13 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <label for="userEmail">Workspace email</label><input id="userEmail" type="email" maxlength="254" autocomplete="off" placeholder="person@company.com">
 <div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
 <div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
-<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot History</h3>
-<p class="muted">Browse saved versions. Use Admin → Session to validate and upload.</p>
-<label for="wsUploadSession">Inventory session</label><select id="wsUploadSession"></select>
-<p id="wsVersionStatus" role="status">Loading sessions…</p>
-<ol id="wsVersionHistory" aria-label="WS snapshot history"></ol>
-<h4>Legacy UOM report</h4><p class="muted">Choose a saved version for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
+<h4>Users</h4><div id="users"></div></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Read-only comparison. Team A/B totals must agree for an item to show a physical count. This preview does not finalize or freeze counts.</p>
 <label for="erpSession">Inventory session</label><select id="erpSession"></select>
 <button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button>
 <p id="erpComparisonStatus" role="status"></p><div id="erpComparisonResults"></div></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
-<div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button type="button" id="jumpToSnapshot" class="inventory-link">Choose WS snapshot</button><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
+<div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
 </div></main>
 <button id="invPerfToggle" class="inv-perf-button" type="button" hidden aria-expanded="false">Stats for Nerds</button>
 <section id="invPerfPanel" class="inv-perf-panel" hidden aria-label="Performance monitor">
@@ -412,7 +407,9 @@ function loadAdmin(){
   el('employeeCountsState').textContent=r.employeeCountsEnabled===true?'Employee counting is on for active Counters.':'Employee counting is off. Adding a Counter does not turn it on.';
   listedUsers=Array.isArray(r.users)?r.users:[];signedInAdmin=String(r.currentUserEmail||'').trim().toLowerCase();usersReady=true;
   renderInventoryUsers();if(firstLoad)userMessage('');
-  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();refreshWsSessionOptions();
+  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();refreshErpSessionOptions(
+   adminSessionHistory.filter(r=>r.id&&['OPEN','CLOSED','FROZEN'].includes(String(r.status).toUpperCase())).slice().reverse(),
+   activeSession()?.id||'');
  }).withFailureHandler(e=>{
   usersReady=false;renderInventoryUsers();userMessage('Could not refresh users. '+(e.message||String(e)));
  }).apiInventoryAdminOverview();
@@ -703,7 +700,6 @@ function importSessionSetupUpload(mode){
   // Either balance pointer can change on a grounded upload; throw away all earlier reviews.
   for(const m of setupModes)delete setupReview[m];
   setupLock(false);setupMessage(mode,mode==='GROUNDED'?'Saved as WS Baseline Inventory and Latest WS Snapshot.':mode==='LATEST'?'Latest snapshot saved. WS Baseline Inventory is unchanged.':'Product Index imported.');
-  if(wsSelectedSession&&payload.sessionId===wsSelectedSession)loadWsVersions(wsSelectedSession);
   loadSessionSetup(payload.sessionId,true);
   if(mode!=='CATALOG')clearErpResults('Snapshot changed. Run the comparison again.');
  }).withFailureHandler(e=>{
@@ -780,39 +776,6 @@ function runErpComparison(){
 el('erpSession').addEventListener('change',()=>clearErpResults());
 el('loadErpComparison').addEventListener('click',runErpComparison);
 
-let wsSelectedSession='',wsHistory=null,wsHistoryEpoch=0;
-function refreshWsSessionOptions(){
- const select=el('wsUploadSession'),active=activeSession()?.id||'';
- const rows=adminSessionHistory.filter(r=>r.id&&['OPEN','CLOSED','FROZEN'].includes(String(r.status).toUpperCase())).slice().reverse();
- const next=rows.some(r=>r.id===wsSelectedSession)?wsSelectedSession:(active||rows[0]?.id||'');
- select.replaceChildren();
- for(const r of rows){
-  const option=document.createElement('option');option.value=r.id;option.textContent=r.name||r.id;select.append(option);
- }
- if(next)select.value=next;
- if(next!==wsSelectedSession||!wsHistory)loadWsVersions(next);
- refreshErpSessionOptions(rows,active);
-}
-function loadWsVersions(id){
- wsSelectedSession=id;wsHistory=null;
- const epoch=++wsHistoryEpoch,status=el('wsVersionStatus'),history=el('wsVersionHistory');
- history.replaceChildren();
- status.textContent=id?'Loading snapshot history…':'No inventory session selected.';
- if(!id)return;
- invRun().withSuccessHandler(r=>{
-  if(epoch!==wsHistoryEpoch||r.sessionId!==id)return;
-  wsHistory=r;status.textContent=r.versions.length?'Saved WS versions':'No WS snapshots saved for this session.';
-  for(const v of r.versions){
-   const item=document.createElement('li');
-   item.textContent='Version '+v.version+' · '+(v.role||(v.current?'Official':'History'))+
-    (v.uploadedAt?' · '+new Date(v.uploadedAt).toLocaleString():'')+(v.reason?' · '+v.reason:'');
-   history.append(item);
-  }
- }).withFailureHandler(e=>{if(epoch===wsHistoryEpoch)status.textContent=e.message||String(e);})
-  .apiInventoryAdminWSSnapshotHistory({sessionId:id});
-}
-el('wsUploadSession').addEventListener('change',()=>loadWsVersions(el('wsUploadSession').value));
-
 let extendedRows=null,extendedMeta=null;
 function extendedStatus(t){el('extendedStatus').textContent=t}
 function snapshotStatus(t){el('snapshotStatus').textContent=t}
@@ -857,7 +820,7 @@ el('exportExtended').addEventListener('click',()=>{
  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='extended-source-'+extendedMeta.snapshotId.replace(/[^a-zA-Z0-9_-]/g,'_')+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
 const inventoryModules={
- map:['locations'],admin:['session','users','ws-snapshot'],
+ map:['locations'],admin:['session','users'],
  discrepancies:['location-comparison','erp-comparison'],reports:['executive-report','corporate-report'],
  tools:['legacy-catalog','ownership-exclusions','legacy-uom']
 };
@@ -896,8 +859,6 @@ for(const button of document.querySelectorAll('[data-inventory-tab]'))button.add
  showInventoryMenu(activeInventoryMenu,button.dataset.inventoryTab);
  if(activeInventoryMenu==='admin'&&activeInventoryTab==='session')loadSessionSetup(activeSession()?.id||'',true);
 });
-el('jumpToSnapshot').addEventListener('click',()=>{showInventoryMenu('admin','ws-snapshot');el('tab-ws-snapshot').focus();window.scrollTo(0,0);});
-el('jumpToLegacyReport').addEventListener('click',()=>{showInventoryMenu('tools','legacy-uom');el('tab-legacy-uom').focus();window.scrollTo(0,0);});
 if(google.script.url?.getLocation)google.script.url.getLocation(location=>{
  if(!location?.parameter?.section)return;
  [activeInventoryMenu,activeInventoryTab]=inventoryDestination(location.parameter.section);

@@ -507,7 +507,7 @@ assert(html.includes('Stats for Nerds'),'Admin retains the performance monitor')
 
 // Navigation arranges existing controls without moving or invoking their endpoints.
 const moduleTabs={
- map:['locations'],admin:['session','users','ws-snapshot'],
+ map:['locations'],admin:['session','users'],
  discrepancies:['location-comparison','erp-comparison'],reports:['executive-report','corporate-report'],
  tools:['legacy-catalog','ownership-exclusions','legacy-uom']
 };
@@ -516,7 +516,9 @@ for(const [key,tabs] of Object.entries(moduleTabs)){
  for(const tab of tabs)assert(html.includes('aria-controls="view-'+tab+'"'));
 }
 assert.match(html,/id="view-users"[\s\S]*?id="users"[\s\S]*?<\/section>/);
-assert.match(html,/id="view-ws-snapshot"[\s\S]*?id="extendedSnapshot"[\s\S]*?<\/section>/);
+assert(!html.includes('id="view-ws-snapshot"')&&!html.includes('id="tab-ws-snapshot"'));
+const legacyPanel=html.match(/<section[^>]*id="view-legacy-uom"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+assert(legacyPanel&&['loadExtendedSnapshots','extendedSnapshot','snapshotStatus','viewExtended'].every(id=>legacyPanel.includes('id="'+id+'"')));
 assert.match(html,/id="view-location-comparison"[\s\S]*?id="refreshMap"[\s\S]*?<\/section>/);
 const navStart=script[1].indexOf('const inventoryModules=');
 const navEnd=script[1].indexOf('for(const button of inventoryMenuButtons())button.addEventListener',navStart);
@@ -588,9 +590,9 @@ require('./product-index-name-refresh.test.js');
    this.success({ok:true});
   },
  };
- const start=script[1].indexOf('let sessionSetup='),end=script[1].indexOf('let wsSelectedSession=',start);
+ const start=script[1].indexOf('let sessionSetup='),end=script[1].indexOf('let extendedRows=',start);
  const ui=new Function('el','document','invRun','confirm','prompt','data',
-  'let wsSelectedSession="",sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload,setupTimestampDetails};')(
+  'let sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload,setupTimestampDetails};')(
   el,{createElement:()=>el('node-'+nodes.size)},()=>run,()=>true,()=>{promptCount++;return replacementWord;},{sessions:[]});
  ui.loadSessionSetup('');
  el('inventoryName').value='Test session';el('inventoryName').input();

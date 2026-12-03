@@ -1778,3 +1778,6 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 ### Session timestamps: uploaded versus WS source
 - Product Index, WS Baseline Inventory and Latest WS Snapshot show the time the app uploaded their current version separately from the source snapshot time. Distinct raw and finished goods source times are shown individually; older snapshots can use the saved cutoff where that is the only source timestamp available.
 - From this build, initial Product Index imports bind both source timestamps to the review and preserve them in the catalog metadata. A legacy base ProductIndex with unrecorded dates shows “Not recorded” rather than using a validation timestamp or today’s source snapshot. Validate Names does not reset import provenance.
+
+### WS History tab removed
+- Admin now has Session and Manage Users. Tools → Extended Report 2 · Legacy UOM contains its own Load snapshots button and WS snapshot picker; the report and CSV export still use the selected saved version. No saved history was deleted. Discrepancies navigation and comparison logic are unchanged.

@@ -552,3 +552,8 @@ assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includ
 
 // The CI entry for this suite also runs the server-side session lifecycle checks.
 require('./admin-session-lifecycle.test.js');
+
+const userPanel=html.match(/<section[^>]*id="view-users"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+assert(userPanel&&['addInventoryUser','inventoryUserEditor','cancelUserEdit','users'].every(id=>userPanel.includes('id="'+id+'"')));
+assert(userPanel.includes('admin-only test'));
+require('./admin-manage-users.test.js');

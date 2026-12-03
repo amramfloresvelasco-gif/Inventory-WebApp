@@ -62,6 +62,15 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 #closeSession,#createSession,.recent-session button{width:auto;max-width:100%;min-height:44px}
 .session-close{background:#9b2c36}
 .recent-session{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 0;border-top:1px solid #dbe1e9}
+#inventoryUserEditor[hidden]{display:none}
+.users-header,.user-actions,.inventory-user-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.users-header{justify-content:space-between}.users-header h3{margin:0}
+.users-header button,.user-actions button,.inventory-user-row button{width:auto;min-height:44px;margin:0}
+.user-editor{max-width:42rem;padding:12px;margin:10px 0;border:1px solid #cbd7e7;background:#f6f8fc;border-radius:8px}
+.user-editor h4{margin:0 0 8px}.user-actions{margin-top:12px}
+.inventory-user-row{justify-content:space-between;padding:9px 0;border-top:1px solid #dbe1e9}
+.inventory-user-row>div{min-width:0;overflow-wrap:anywhere}
+.inventory-user-row .user-detail{margin:4px 0 0}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry">Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
@@ -79,7 +88,17 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-product-index" data-inventory-tab="product-index" aria-controls="view-product-index" aria-pressed="false">ProductIndex Validation</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026"><button id="createSession" type="button">Create New Session</button></div></div>
-<h4>Recent Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden><h3>Manage Users</h3><label for="userEmail">Workspace email</label><input id="userEmail" type="email" placeholder="person@company.com"><div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div><button id="saveUser">Save user</button><h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources before importing into the empty catalog.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
+<h4>Recent Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden>
+<div class="users-header"><h3>Manage Users</h3><button id="addInventoryUser" type="button" disabled>Add User</button></div>
+<p class="muted">Administrator: Counts and administrative menus. Counter: Counts only once employee access is released. Inactive: no app access.</p>
+<p class="muted">This is still an admin-only test. Adding a Counter does not release employee counting.</p>
+<p id="manageUserStatus" role="status">Loading users…</p>
+<div id="inventoryUserEditor" class="user-editor" hidden>
+<h4 id="inventoryUserEditorTitle">Add User</h4>
+<label for="userEmail">Workspace email</label><input id="userEmail" type="email" maxlength="254" autocomplete="off" placeholder="person@company.com">
+<div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
+<div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
+<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources before importing into the empty catalog.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">ERP Comparison is not available yet.</p></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button type="button" id="jumpToSnapshot" class="inventory-link">Choose WS snapshot</button><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
@@ -333,18 +352,77 @@ function refreshLocationMap(){
 }
 el('refreshMap').addEventListener('click',refreshLocationMap);
 function adminMessage(t){el('adminStatus').textContent=t}
-function loadAdmin(){invRun().withSuccessHandler(r=>{
- el('users').replaceChildren(...r.users.map(u=>{const p=document.createElement('p');
- p.textContent=u.email+' — '+u.role+' — '+u.status+(u.team?' — Team '+u.team:'');
- return p}));adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();}).withFailureHandler(e=>adminMessage(e.message||String(e))).apiInventoryAdminOverview()}
+let listedUsers=[],signedInAdmin='',usersReady=false,userEditing=null,userSaving=false;
+const userMessage=text=>{el('manageUserStatus').textContent=text;};
+function loadAdmin(){
+ invRun().withSuccessHandler(r=>{
+  const firstLoad=!usersReady;
+  listedUsers=Array.isArray(r.users)?r.users:[];signedInAdmin=String(r.currentUserEmail||'').trim().toLowerCase();usersReady=true;
+  renderInventoryUsers();if(firstLoad)userMessage('');
+  adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();
+ }).withFailureHandler(e=>{
+  usersReady=false;renderInventoryUsers();userMessage('Could not refresh users. '+(e.message||String(e)));
+ }).apiInventoryAdminOverview();
+}
+function renderInventoryUsers(){
+ el('addInventoryUser').disabled=!usersReady||userSaving||!el('inventoryUserEditor').hidden;
+ const list=el('users');list.replaceChildren();
+ if(!usersReady){list.textContent='User list unavailable.';return;}
+ if(!listedUsers.length){list.textContent='No users listed.';return;}
+ for(const user of [...listedUsers].sort((a,b)=>a.email.localeCompare(b.email))){
+  const row=document.createElement('div'),info=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('p');
+  row.className='inventory-user-row';detail.className='muted user-detail';
+  const self=user.email.trim().toLowerCase()===signedInAdmin;
+  name.textContent=user.email+(self?' (you)':'');
+  detail.textContent=user.role+' · '+user.status+(self?' · Your administrator account is protected':'');
+  info.append(name,detail);row.append(info);
+  if(!self){const edit=document.createElement('button');edit.type='button';edit.className='inventory-link';edit.textContent='Edit';
+   edit.setAttribute('aria-label','Edit '+user.email);edit.disabled=userSaving||!el('inventoryUserEditor').hidden;
+   edit.addEventListener('click',()=>openInventoryUserEditor(user));row.append(edit);}
+  list.append(row);
+ }
+}
+function openInventoryUserEditor(user){
+ if(!usersReady||userSaving||!el('inventoryUserEditor').hidden)return;
+ userEditing=user||null;userMessage('');
+ el('inventoryUserEditorTitle').textContent=user?'Edit User':'Add User';
+ el('userEmail').value=user?.email||'';el('userEmail').readOnly=!!user;
+ el('userRole').value=String(user?.role||'').trim().toLowerCase()==='administrator'?'Administrator':'Counter';
+ el('userStatus').value=String(user?.status||'').trim().toLowerCase()==='inactive'?'Inactive':'Active';
+ el('inventoryUserEditor').hidden=false;renderInventoryUsers();
+ el(user?'userRole':'userEmail').focus();
+}
+function closeInventoryUserEditor(){
+ userEditing=null;el('inventoryUserEditor').hidden=true;renderInventoryUsers();
+}
+function lockUserEditor(locked){
+ userSaving=locked;
+ for(const id of ['userEmail','userRole','userStatus','saveUser','cancelUserEdit'])el(id).disabled=locked;
+ renderInventoryUsers();
+}
+el('addInventoryUser').addEventListener('click',()=>openInventoryUserEditor(null));
+el('cancelUserEdit').addEventListener('click',()=>{if(userSaving)return;closeInventoryUserEditor();userMessage('');el('addInventoryUser').focus();});
 el('saveUser').addEventListener('click',()=>{
- const request={email:el('userEmail').value,role:el('userRole').value,
- status:el('userStatus').value};
- el('saveUser').disabled=true;
- invRun().withSuccessHandler(r=>{el('saveUser').disabled=false;
- adminMessage('Saved '+r.email);loadAdmin()}).withFailureHandler(e=>{
- el('saveUser').disabled=false;adminMessage(e.message||String(e))
- }).apiInventoryAdminUpsertUser(request)
+ if(!usersReady||userSaving||el('inventoryUserEditor').hidden)return;
+ const mode=userEditing?'update':'create';
+ const email=(userEditing?.email||el('userEmail').value).trim().toLowerCase();
+ if(!email||!el('userEmail').checkValidity()){userMessage('Enter a valid Workspace email.');el('userEmail').focus();return;}
+ const role=el('userRole').value,status=el('userStatus').value;
+ if(mode==='create'&&listedUsers.some(u=>u.email.trim().toLowerCase()===email)){
+  userMessage('This email is already listed. Cancel and use Edit to change it.');return;
+ }
+ const changed=userEditing&&(role.toLowerCase()!==userEditing.role.trim().toLowerCase()||status.toLowerCase()!==userEditing.status.trim().toLowerCase());
+ if((changed||mode==='create'&&role==='Administrator')&&
+    !confirm((mode==='create'?'Add ':'Update ')+email+' as '+role+' ('+status+')?'))return;
+ lockUserEditor(true);userMessage('Saving…');
+ invRun().withSuccessHandler(r=>{
+  lockUserEditor(false);closeInventoryUserEditor();userMessage(r.unchanged?'No changes.':(mode==='create'?'Added ':'Updated ')+r.email+'.');
+  loadAdmin();
+ }).withFailureHandler(e=>{
+  lockUserEditor(false);const error=e.message||String(e);
+  if(mode==='update'&&/changed elsewhere/i.test(error))closeInventoryUserEditor();
+  userMessage(error);loadAdmin();
+ }).apiInventoryAdminUpsertUser({mode,email,role,status,revision:userEditing?.revision||''});
 });
 let sessionSaving=false,adminSessionHistory=[];
 function activeSession(){

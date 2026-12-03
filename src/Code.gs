@@ -244,11 +244,12 @@ function apiInventoryDeleteEntry(request) {
 }
 /** Administrator operations: all permissions checked server-side. */
 function apiInventoryAdminOverview() {
-  invRequireAdmin_();
+  const admin=invRequireAdmin_();
   return {
+    currentUserEmail:admin.email,
     users:invRows_('AppUsers').map(r=>({
       email:String(r.Email),role:String(r.Role),status:String(r.Status),
-      team:String(r.AssignedTeam||''),teamLocked:String(r.TeamLocked).toLowerCase()==='true'
+      team:String(r.AssignedTeam||''),teamLocked:String(r.TeamLocked).toLowerCase()==='true',revision:invAppUserRevision_(r)
     })),
     sessions:invRows_('InventorySessions').map(r=>({
       id:String(r.SessionID),name:String(r.Notes||r.SessionID),date:r.InventoryDate instanceof Date ?
@@ -257,29 +258,41 @@ function apiInventoryAdminOverview() {
     }))
   };
 }
+function invAppUserRevision_(r) {
+  return JSON.stringify([String(r.Email).trim().toLowerCase(),String(r.Role).trim().toLowerCase(),
+    String(r.Status).trim().toLowerCase(),String(r.UpdatedAt||''),String(r.UpdatedBy||''),
+    String(r.AssignedTeam||''),String(r.TeamLocked||'')]);
+}
 function apiInventoryAdminUpsertUser(input) {
   const admin=invRequireAdmin_();
-  const email=String(input&&input.email||'').trim().toLowerCase();
-  const role=String(input&&input.role||'').trim().toLowerCase();
-  const status=String(input&&input.status||'').trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Invalid email.');
-  if(!['administrator','counter'].includes(role)) throw new Error('Invalid role.');
-  if(!['active','inactive'].includes(status)) throw new Error('Invalid status.');
+  const mode=String(input?.mode||'');
+  const email=String(input?.email||'').trim().toLowerCase();
+  const role=String(input?.role||'').trim().toLowerCase();
+  const status=String(input?.status||'').trim().toLowerCase();
+  if(!['create','update'].includes(mode))throw new Error('Choose Add User or Edit from Manage Users.');
+  if(email.length>254||!(/^[a-z0-9][a-z0-9._%+'-]*@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/).test(email))throw new Error('Enter a valid Workspace email.');
+  if(!['administrator','counter'].includes(role))throw new Error('Invalid role.');
+  if(!['active','inactive'].includes(status))throw new Error('Invalid status.');
   if(email===admin.email && (role!=='administrator'||status!=='active'))
     throw new Error('Cannot revoke your own administrator access.');
   const lock=LockService.getScriptLock();
-  if(!lock.tryLock(15000)) throw new Error('Busy; retry.');
+  if(!lock.tryLock(15000)) throw new Error('Inventory is busy. Try again shortly.');
   try {
-    const s=invSheet_('AppUsers'), rows=invRows_('AppUsers');
+    const rows=invRows_('AppUsers');
     const matches=rows.map((r,i)=>({r,i})).filter(x=>String(x.r.Email).trim().toLowerCase()===email);
-    if(matches.length>1) throw new Error('Duplicate user records need review.');
-    const target=matches.length?matches[0].i+2:s.getLastRow()+1;
-    const existing=matches.length?matches[0].r:null;
+    if(matches.length>1) throw new Error('Duplicate user records need administrator review.');
+    const existing=matches[0]?.r;
+    if(mode==='create'&&existing)throw new Error('This email is already listed. Use Edit to change it.');
+    if(mode==='update'&&(!existing||typeof input.revision!=='string'||input.revision!==invAppUserRevision_(existing)))
+      throw new Error('This user was changed elsewhere. Reopen Edit to review the latest values.');
+    if(existing&&String(existing.Role).trim().toLowerCase()===role&&String(existing.Status).trim().toLowerCase()===status)
+      return {ok:true,email,unchanged:true};
+    const s=invSheet_('AppUsers'),target=existing?matches[0].i+2:s.getLastRow()+1;
     const preservedTeam=existing?String(existing.AssignedTeam||''):'';
-    const preservedLock=existing?(existing.TeamLocked===true||
-      String(existing.TeamLocked).toLowerCase()==='true'):false;
+    const preservedLock=existing&&(existing.TeamLocked===true||String(existing.TeamLocked).toLowerCase()==='true');
     s.getRange(target,1,1,7).setValues([[email,role==='administrator'?'Administrator':'Counter',
-      status==='active'?'Active':'Inactive',preservedTeam,preservedLock,new Date(),admin.email]]);
+      status==='active'?'Active':'Inactive',preservedTeam,!!preservedLock,new Date(),admin.email]]);
+    SpreadsheetApp.flush();
     return {ok:true,email};
   } finally {lock.releaseLock();}
 }

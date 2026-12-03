@@ -199,7 +199,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div class="location-map-filter"><label for="mapBay">Bay</label><select id="mapBay" disabled><option value="">All bays</option></select></div>
 <div class="location-map-filter"><label for="mapStatus">Status</label><select id="mapStatus">
 <option value="">All statuses</option><option value="neutral">Neutral</option><option value="yellow">Yellow</option><option value="red">Red</option><option value="green">Green</option></select></div>
-</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below. Counts update automatically while this view is open.</p>
+</div><p class="muted">Count 1 vs. Count 2 by location. The filters apply to both the map and the entries below. Automatic updates run only during an active session, 7:00 a.m. to 7:00 p.m. Central time.</p>
 <p id="locationLiveStatus" class="muted" role="status" hidden></p>
 <div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div>
 <section id="locationReconciliation" class="location-reconciliation" aria-labelledby="locationZoneTitle" hidden>
@@ -439,8 +439,13 @@ el('markEmpty').addEventListener('click',()=>{
 });
 let locationMapData=null,locationMapVersion=0,locationEntriesVersion=0,locationEntriesNext=null;
 let locationMapLoading=false,focusedMapLocation='',adminCountEdit=null,adminCountBusy=false;
-let locationEntriesLoading=false,locationLiveLoading=false,locationVisibleRows=[],locationZoneSignature='';
+let locationEntriesLoading=false,locationLiveLoading=false,locationVisibleRows=[],locationZoneSignature='',locationPollingStoppedFor='';
 const LOCATION_REFRESH_MS=15000;
+const locationCentralHour=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'2-digit',hourCycle:'h23'});
+function locationPollingWithinHours(now=new Date()){
+ const hour=Number(locationCentralHour.format(now));
+ return hour>=7&&hour<19;
+}
 const expandedZoneItems=new Set();
 function mapFilters(){return {warehouse:el('mapWarehouse').value,bay:el('mapBay').value,status:el('mapStatus').value};}
 function setLocationMapOptions(id,values,allLabel,preferred){
@@ -555,19 +560,25 @@ function applyLocationMap(r){
 }
 function locationViewIsLive(){
  return !document.hidden&&data?.user?.role==='administrator'&&
-  activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison';
+  activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison'&&locationPollingWithinHours();
 }
 function pollLocationComparison(){
  const sessionId=activeSession()?.id;
- if(!sessionId||!locationViewIsLive()||locationMapLoading||locationEntriesLoading||locationLiveLoading||adminCountEdit)return;
- if(!locationMapData){refreshLocationMap();return;}
+ if(!sessionId||sessionId===locationPollingStoppedFor||!locationViewIsLive()||locationMapLoading||locationEntriesLoading||locationLiveLoading||adminCountEdit)return;
  const token=locationEntriesVersion,mapToken=locationMapVersion,locationId=focusedMapLocation;
  const filters=mapFilters(),match=()=>locationViewIsLive()&&!adminCountEdit&&activeSession()?.id===sessionId&&
   token===locationEntriesVersion&&mapToken===locationMapVersion;
  locationLiveLoading=true;
  invRun().withSuccessHandler(r=>{
   locationLiveLoading=false;
-  if(!match())return;
+  if(r.polling==='inactive'&&activeSession()?.id===sessionId&&mapToken===locationMapVersion){
+   locationPollingStoppedFor=sessionId;
+   const status=el('locationLiveStatus');
+   status.textContent='Automatic updates stopped because this session is no longer active.';
+   status.hidden=false;
+   return;
+  }
+  if(r.polling==='outside-hours'||!match())return;
   if(JSON.stringify(locationMapData)!==JSON.stringify(r.map))applyLocationMap(r.map);
   // A location may have been removed or moved to another warehouse/bay.
   if(locationId!==focusedMapLocation||JSON.stringify(filters)!==JSON.stringify(mapFilters())){loadLocationEntries();return;}
@@ -581,7 +592,7 @@ function pollLocationComparison(){
  }).apiInventoryAdminLocationEntries({sessionId,...filters,locationId,includeMap:true,through:locationVisibleRows.at(-1)?.entryId||''});
 }
 function resetLocationComparison(){
- locationMapData=null;locationMapLoading=false;++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
+ locationMapData=null;locationMapLoading=false;locationPollingStoppedFor='';++locationMapVersion;++locationEntriesVersion;locationEntriesNext=null;
  clearFocusedLocation();locationEntriesLoading=false;locationVisibleRows=[];el('locationLiveStatus').hidden=true;
  for(const id of ['mapSummary','mapEntriesStatus'])el(id).textContent='';
  el('locationMap').replaceChildren();el('locationMap').hidden=false;el('mapSummary').hidden=false;
@@ -599,7 +610,7 @@ function refreshLocationMap(){
  if(focusedMapLocation)el('locationZoneStatus').textContent='Refreshing Count 1 and Count 2…';
  invRun().withSuccessHandler(r=>{
   if(token!==locationMapVersion||activeSession()?.id!==sessionId)return;
-  locationMapLoading=false;applyLocationMap(r);loadLocationEntries();
+  locationMapLoading=false;locationPollingStoppedFor='';applyLocationMap(r);loadLocationEntries();
  }).withFailureHandler(e=>{
   if(token!==locationMapVersion)return;
   locationMapLoading=false;locationEntriesLoading=false;el('mapEntriesMore').disabled=false;

@@ -204,7 +204,16 @@ function apiInventoryAdminLocationEntries(input){
   throw Error('Invalid count entry filters.');
  const sessionId=input.sessionId.trim(),warehouse=input.warehouse||'',bay=input.bay||'',after=input.after||'',
   status=input.status||'',locationId=input.locationId||'',includeMap=input.includeMap===true;
- const products=invSessionProductRows_(invSession_(sessionId));
+ let session;
+ if(includeMap){
+  // A stale browser may not know another admin closed its session.
+  const hour=Number(Utilities.formatDate(new Date(),'America/Chicago','HH'));
+  if(hour<7||hour>=19)return {sessionId,polling:'outside-hours'};
+  const open=invRows_('InventorySessions').filter(r=>String(r.Status).toUpperCase()==='OPEN');
+  if(open.length!==1||String(open[0].SessionID)!==sessionId)return {sessionId,polling:'inactive'};
+  session=open[0];
+ }else session=invSession_(sessionId);
+ const products=invSessionProductRows_(session);
  const view=invLocationEntryView_(sessionId,products);
  const locations=includeMap||warehouse||bay||status||locationId?invRows_('Locations'):null;
  const detail=locationId?{locationId,valid:[]}:null;

@@ -18,7 +18,13 @@ function invLocationDifferences_(a,b,emptyA,emptyB,countA,countB) {
 function invLocationComparison_(sessionId) {
   const session=invSession_(sessionId);
   const products=invSessionProductRows_(session),view=invLocationEntryView_(sessionId,products);
-  return invBuildLocationComparison_(sessionId,invRows_('Locations'),products,invLocationEffectiveRows_(view));
+  return invBuildLocationComparison_(sessionId,invLocationRowsWithHistory_(invRows_('Locations'),view.rows),products,invLocationEffectiveRows_(view));
+}
+// A reopened session can still show counts for locations since deactivated.
+function invLocationRowsWithHistory_(locations,lines){
+ const used=new Set(lines.map(r=>r.location));
+ return locations.map(r=>String(r.Active).toLowerCase()!=='true'&&used.has(String(r.LocationID))?
+  {...r,Active:true,HistoricalOnly:true}:r);
 }
 /** Pure builder for fixture tests; endpoint always validates session and reads live sheets. */
 function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRows,detail) {
@@ -108,7 +114,7 @@ function invBuildLocationComparison_(sessionId,locationRows,productRows,entryRow
     const duplicateLocation=locationIdCounts.get(id)>1;
     const blankLocation=!id.trim();
     const color=duplicateLocation||blankLocation||invalidCount>0||[...skipped].some(team=>empty.has(team)||g['count'+team]>0)?'red':invLocationColor_(startedA,startedB,differences.length);
-    return {locationId:id,warehouse:String(l.Warehouse),bay:String(l.Bay),
+    return {locationId:id,warehouse:String(l.Warehouse),bay:String(l.Bay),...(l.HistoricalOnly?{retired:true}:{}),
       color,startedA,startedB,emptyA:empty.has('A'),emptyB:empty.has('B'),noCountA:skipped.has('A'),noCountB:skipped.has('B'),entryCountA:g.countA,entryCountB:g.countB,
       mismatchCount:differences.length,differences,invalidCount,duplicateLocation,blankLocation};
   });
@@ -158,7 +164,7 @@ function invLocationReconciliation_(location,valid,invalid,rows){
   if(!items.has(key))items.set(key,{id,name,unit,totalA:0,totalB:0,linesA:[],linesB:[]});
   const item=items.get(key);
   item['total'+team]+=amount;
-  const eligible=r.canAdminEdit===true;
+  const eligible=r.canAdminEdit===true&&!location.retired;
   item['lines'+team].push({entryId,revision:r.revision,qty:r.quantity,unit:r.otherUnit,user:r.user,
     stamp:r.stamp,kind:r.kind,canEdit:eligible,canVoid:eligible});
  }
@@ -215,7 +221,7 @@ function apiInventoryAdminLocationEntries(input){
  }else session=invSession_(sessionId);
  const products=invSessionProductRows_(session);
  const view=invLocationEntryView_(sessionId,products);
- const locations=includeMap||warehouse||bay||status||locationId?invRows_('Locations'):null;
+ const locations=includeMap||warehouse||bay||status||locationId?invLocationRowsWithHistory_(invRows_('Locations'),view.rows):null;
  const detail=locationId?{locationId,valid:[]}:null;
  const comparison=includeMap||status||locationId?invBuildLocationComparison_(sessionId,locations,products,invLocationEffectiveRows_(view),detail):null;
  const allowed=locations?new Set((comparison?comparison.locations:locations.filter(r=>String(r.Active).toLowerCase()==='true').map(r=>

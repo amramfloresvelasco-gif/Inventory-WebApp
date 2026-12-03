@@ -88,14 +88,14 @@ function invSessionProductRows_(session,versions){
 }
 function invReference_(session) {
   const cache=CacheService.getScriptCache(), key=invReferenceCacheKey_(session);
-  const hit=cache.get(key);
-  if(hit) return JSON.parse(hit);
+  // Location availability must be fresh, including when saving from a stale counter tab.
   const locations=invRows_('Locations').filter(r=>String(r.Active).toLowerCase()==='true');
+  const hit=cache.get(key);
+  if(hit)return {locations,products:JSON.parse(hit).products};
   const products=invSessionProductRows_(session).filter(r=>String(r.Active).toLowerCase()==='true');
-  const value={locations,products};
-  const json=JSON.stringify(value);
+  const json=JSON.stringify({products});
   if(json.length<90000) cache.put(key,json,300);
-  return value;
+  return {locations,products};
 }
 function apiInventoryBootstrap() {
   const user=invUser_();

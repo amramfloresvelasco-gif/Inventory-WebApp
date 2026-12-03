@@ -150,6 +150,12 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .product-change-table{width:100%;min-width:430px;border-collapse:collapse}
 .product-change-table th,.product-change-table td{text-align:left;padding:8px;vertical-align:top;border-bottom:1px solid #dbe1e9;overflow-wrap:anywhere}
 .product-change-table th{background:#edf2f9}
+.location-admin-toolbar,.location-admin-actions{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}
+.location-admin-toolbar label{flex:1 1 10rem;min-width:0}
+.location-admin-toolbar button,.location-admin-actions button{margin:0;width:auto;min-height:44px}
+#managedLocationDialog{width:min(30rem,calc(100% - 2rem));max-height:90vh;overflow:auto;border:1px solid #bac8db;border-radius:12px;padding:1rem;box-sizing:border-box}
+#managedLocationDialog::backdrop{background:#0f172a80}
+#managedLocationDialog input{width:100%;box-sizing:border-box}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
@@ -163,7 +169,27 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div><label for="qty">Quantity</label><input id="qty" type="number" min="0" step="1" value="1"></div></div>
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
-<div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3><p class="muted">Location management is not available yet.</p></section></div>
+<div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3>
+<div class="location-admin-toolbar">
+<label for="managedLocationSearch">Search locations<input id="managedLocationSearch" type="search" placeholder="Location ID, warehouse, or bay"></label>
+<label for="managedLocationFilter">Status<select id="managedLocationFilter"><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All locations</option></select></label>
+<button id="addManagedLocation" type="button" disabled>Add Location</button></div>
+<p id="managedLocationStatus" role="status"></p>
+<div class="product-change-scroll" tabindex="0" role="region" aria-label="Inventory locations">
+<table class="product-change-table"><thead><tr><th scope="col">Location ID</th><th scope="col">Warehouse</th><th scope="col">Bay</th><th scope="col">Location type</th><th scope="col">Sort order</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+<tbody id="managedLocationRows"></tbody></table></div>
+<dialog id="managedLocationDialog" aria-labelledby="managedLocationTitle">
+<form id="managedLocationForm"><h3 id="managedLocationTitle">Add Location</h3>
+<p class="muted">The location ID is also its barcode and cannot be changed after saving.</p>
+<label for="managedLocationId">Location ID<input id="managedLocationId" required maxlength="100"></label>
+<label for="managedLocationWarehouse">Warehouse<input id="managedLocationWarehouse" required maxlength="100" list="managedWarehouseOptions"></label>
+<datalist id="managedWarehouseOptions"></datalist>
+<label for="managedLocationBay">Bay<input id="managedLocationBay" required maxlength="100"></label>
+<label for="managedLocationType">Location type (optional)<input id="managedLocationType" maxlength="100"></label>
+<label for="managedLocationOrder">Sort order (optional)<input id="managedLocationOrder" type="number" min="0" max="999999999" step="1"></label>
+<p id="managedLocationEditorStatus" role="status"></p>
+<div class="location-admin-actions"><button id="cancelManagedLocation" type="button" class="inventory-link">Cancel</button>
+<button id="saveManagedLocation" type="submit">Save Location</button></div></form></dialog></section></div>
 <div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><div class="setup-grid">
 <section><h3>Session</h3><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
@@ -364,7 +390,7 @@ function message(text,error=false){el('message').textContent=text;el('message').
 function updateTeamControls(){if(!data)return;el('save').disabled=busy||!activeSession();el('markEmpty').disabled=busy||!activeSession();el('myTeam').disabled=busy;el('teamStatus').textContent='Each entry is saved under Count '+el('myTeam').value+'.';}
 el('myTeam').addEventListener('change',()=>{pendingId=null;pendingEmptyId=null;updateTeamControls();});
 function bootstrap(){invRun().withSuccessHandler(r=>{data=r;el('identity').textContent='Role: '+r.user.role;
- sessionSaving=false;el('openCountEntry').hidden=r.countAccess!==true;el('openCountEntry').disabled=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
+ sessionSaving=false;el('openCountEntry').hidden=r.countAccess!==true;el('openCountEntry').disabled=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);if(activeInventoryMenu==='map')loadManagedLocations();if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
  message(r.user.role==='administrator'?(r.sessions.length>1?'Multiple open sessions need administrator review.':activeSession()?'Inventory session open.':'No open inventory session.'):(r.countAccess===true?'Open Counts to begin.':'Employee counting is not yet released.'));
  updateTeamControls();
  }).withFailureHandler(e=>{sessionSaving=false;data=null;el('openCountEntry').hidden=true;el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;renderAdminSession();message(e.message||String(e),true);}).apiInventoryBootstrap()}
@@ -475,7 +501,7 @@ function renderLocationMap(){
  const grid=el('locationMap'),summary=el('mapSummary');
  grid.hidden=summary.hidden=!!focus;
  el('locationReconciliation').hidden=!focus;
- if(focus){el('locationZoneContext').textContent='Location: '+focus.locationId;return;}
+ if(focus){el('locationZoneContext').textContent='Location: '+focus.locationId+(focus.retired?' (inactive; saved counts only)':'');return;}
  grid.replaceChildren();
  const locations=r.locations.filter(x=>(!warehouse||x.warehouse===warehouse)&&(!bay||x.bay===bay)&&(!status||x.color===status));
  const counts={neutral:0,yellow:0,red:0,green:0};
@@ -488,7 +514,7 @@ function renderLocationMap(){
  for(const x of locations){
   const cell=document.createElement('button');cell.type='button';
   cell.className='map-cell '+x.color;
-  cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase();
+  cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase()+(x.retired?' · INACTIVE':'');
   cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId;
   cell.addEventListener('click',()=>{
    if(focusedMapLocation!==x.locationId)expandedZoneItems.clear();
@@ -1188,6 +1214,107 @@ el('exportExtended').addEventListener('click',()=>{
  const blob=new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='extended-source-'+extendedMeta.snapshotId.replace(/[^a-zA-Z0-9_-]/g,'_')+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
+let managedLocations=[],managedLocationEdit=null,managedLocationBusy=false,managedLocationRead=0;
+const managedFields={id:'managedLocationId',warehouse:'managedLocationWarehouse',bay:'managedLocationBay',
+ type:'managedLocationType',sortOrder:'managedLocationOrder'};
+function renderManagedLocations(){
+ const target=el('managedLocationRows'),filter=el('managedLocationFilter').value;
+ const query=el('managedLocationSearch').value.trim().toLowerCase();
+ const compare=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+ const rank=x=>x.sortOrder!==''&&Number.isFinite(Number(x.sortOrder))?Number(x.sortOrder):Infinity;
+ const rows=managedLocations.filter(r=>(!filter||filter==='all'||r.active===(filter==='active'))&&
+  [r.id,r.warehouse,r.bay,r.type].some(v=>v.toLowerCase().includes(query)))
+  .sort((a,b)=>compare(a.warehouse,b.warehouse)||compare(a.bay,b.bay)||rank(a)-rank(b)||compare(a.id,b.id));
+ target.replaceChildren();
+ if(!rows.length){
+  const row=document.createElement('tr'),cell=document.createElement('td');
+  cell.colSpan=7;cell.textContent='No locations match these filters.';row.append(cell);target.append(row);
+ }
+ for(const item of rows){
+  const row=document.createElement('tr');
+  for(const value of [item.id,item.warehouse,item.bay,item.type||'—',item.sortOrder||'—',item.active?'Active':'Inactive']){
+   const cell=document.createElement('td');cell.textContent=value;row.append(cell);
+  }
+  const actions=document.createElement('td');
+  for(const [label,fn] of [['Edit',()=>openManagedLocation(item)],
+    [item.active?'Deactivate':'Reactivate',()=>changeManagedLocationStatus(item)]]){
+   const button=document.createElement('button');button.type='button';button.className='inventory-link';button.textContent=label;
+   button.setAttribute('aria-label',label+' '+item.id);button.disabled=managedLocationBusy||!item.id.trim();
+   button.addEventListener('click',fn);actions.append(button);
+  }
+  row.append(actions);target.append(row);
+ }
+}
+function loadManagedLocations(keepMessage=false){
+ if(data?.user?.role!=='administrator'||managedLocationBusy)return;
+ const token=++managedLocationRead,status=el('managedLocationStatus');
+ el('addManagedLocation').disabled=true;
+ if(!keepMessage)status.textContent='Loading locations…';
+ invRun().withSuccessHandler(r=>{
+  if(token!==managedLocationRead)return;
+  managedLocations=r.rows;el('addManagedLocation').disabled=false;renderManagedLocations();
+  if(!keepMessage)status.textContent='';
+ }).withFailureHandler(e=>{if(token===managedLocationRead)status.textContent=e.message||String(e);})
+ .apiInventoryAdminListLocations();
+}
+function openManagedLocation(row=null){
+ if(managedLocationBusy||data?.user?.role!=='administrator')return;
+ managedLocationEdit=row;
+ el('managedLocationTitle').textContent=row?'Edit Location':'Add Location';
+ el('managedLocationEditorStatus').textContent='';
+ for(const [key,id] of Object.entries(managedFields))el(id).value=row?.[key]??'';
+ el('managedLocationId').readOnly=!!row;
+ const choices=el('managedWarehouseOptions');choices.replaceChildren();
+ for(const value of [...new Set(managedLocations.map(x=>x.warehouse).filter(Boolean))].sort()){
+  const option=document.createElement('option');option.value=value;choices.append(option);
+ }
+ el('managedLocationDialog').showModal();el(row?'managedLocationWarehouse':'managedLocationId').focus();
+}
+function lockManagedLocation(busy){
+ managedLocationBusy=busy;
+ for(const id of [...Object.values(managedFields),'cancelManagedLocation','saveManagedLocation','addManagedLocation'])el(id).disabled=busy;
+ renderManagedLocations();
+}
+function closeManagedLocation(){
+ if(managedLocationBusy)return;
+ el('managedLocationDialog').close();managedLocationEdit=null;
+ el('addManagedLocation').focus();
+}
+function saveManagedLocation(payload,editingForm){
+ if(managedLocationBusy||data?.user?.role!=='administrator')return;
+ ++managedLocationRead;lockManagedLocation(true);
+ const status=el(editingForm?'managedLocationEditorStatus':'managedLocationStatus');
+ status.textContent='Saving…';
+ invRun().withSuccessHandler(({row})=>{
+  lockManagedLocation(false);
+  if(editingForm)closeManagedLocation();
+  const index=managedLocations.findIndex(x=>x.id===row.id);
+  if(index===-1)managedLocations.push(row);else managedLocations[index]=row;
+  data.locations=data.locations.filter(x=>String(x.LocationID)!==row.id);
+  if(row.active)data.locations.push({LocationID:row.id,Warehouse:row.warehouse,Bay:row.bay,LocationType:row.type,Active:true,SortOrder:row.sortOrder});
+  renderManagedLocations();
+  el('managedLocationStatus').textContent=row.id+' '+({create:'added',edit:'updated',deactivate:'deactivated',reactivate:'reactivated'})[payload.mode]+'.';
+ }).withFailureHandler(e=>{
+  lockManagedLocation(false);status.textContent=e.message||String(e);
+  if(payload.mode!=='create'&&/changed elsewhere/i.test(status.textContent))loadManagedLocations(true);
+ }).apiInventoryAdminSaveLocation(payload);
+}
+function changeManagedLocationStatus(row){
+ if(managedLocationBusy)return;
+ if(row.active&&!confirm('Deactivate '+row.id+'? It will no longer accept new counts. Saved inventory stays in history.'))return;
+ saveManagedLocation({mode:row.active?'deactivate':'reactivate',id:row.id,revision:row.revision},false);
+}
+el('managedLocationSearch').addEventListener('input',renderManagedLocations);
+el('managedLocationFilter').addEventListener('change',renderManagedLocations);
+el('addManagedLocation').addEventListener('click',()=>openManagedLocation());
+el('cancelManagedLocation').addEventListener('click',closeManagedLocation);
+el('managedLocationDialog').addEventListener('cancel',e=>{e.preventDefault();closeManagedLocation();});
+el('managedLocationForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const fields=Object.fromEntries(Object.entries(managedFields).map(([k,id])=>[k,el(id).value.trim()]));
+ const edit=managedLocationEdit;
+ saveManagedLocation({...fields,mode:edit?'edit':'create',...(edit?{id:edit.id,revision:edit.revision}:{})},true);
+});
 const inventoryModules={
  map:['locations'],admin:['session','users'],
  discrepancies:['location-comparison','erp-comparison'],reports:['executive-report','corporate-report'],
@@ -1223,11 +1350,13 @@ function showInventoryMenu(menu,tab){
 }
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{
  showInventoryMenu(button.dataset.inventoryMenu);
+ if(activeInventoryMenu==='map')loadManagedLocations();
  if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
  window.scrollTo(0,0);
 });
 for(const button of document.querySelectorAll('[data-inventory-tab]'))button.addEventListener('click',()=>{
  showInventoryMenu(activeInventoryMenu,button.dataset.inventoryTab);
+ if(activeInventoryMenu==='map')loadManagedLocations();
  if(activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
  if(activeInventoryMenu==='admin'&&activeInventoryTab==='session')loadSessionSetup(activeSession()?.id||'',true);
 });
@@ -1235,6 +1364,7 @@ if(google.script.url?.getLocation)google.script.url.getLocation(location=>{
  if(!location?.parameter?.section)return;
  [activeInventoryMenu,activeInventoryTab]=inventoryDestination(location.parameter.section);
  showInventoryMenu(activeInventoryMenu,activeInventoryTab);
+ if(activeInventoryMenu==='map')loadManagedLocations();
  if(data?.user?.role==='administrator'&&activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap();
 });
 el('openCountEntry').addEventListener('click',()=>{if(data?.countAccess!==true)return;google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url+'?view=entry';a.target='_top';a.click();}).withFailureHandler(e=>message(e.message||String(e),true)).apiInventoryEntryUrl();});

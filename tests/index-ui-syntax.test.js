@@ -790,3 +790,49 @@ require('./location-entries.test.js');
 
 require('./admin-count-edit.test.js');
 require('./location-zone.test.js');
+
+require('./location-admin.test.js');
+{
+ const nodes=new Map(),requests=[],initial={id:'L-1',warehouse:'Main',bay:'01',type:'Rack',sortOrder:'1',active:true,revision:'r1'};
+ let confirmDeactivation=false;
+ const node=id=>{
+  if(!nodes.has(id))nodes.set(id,{id,value:id==='managedLocationFilter'?'active':'',children:[],
+   append(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;},
+   showModal(){this.open=true;},close(){this.open=false;},focus(){},setAttribute(k,v){this[k]=v;}});
+  return nodes.get(id);
+ };
+ let rows=[initial];
+ const runner={
+  withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
+  apiInventoryAdminListLocations(){this.success({rows});},
+  apiInventoryAdminSaveLocation(input){
+   requests.push(input);
+   const prior=rows.find(r=>r.id===input.id);
+   const row={...prior,id:input.id,active:input.mode!=='deactivate',revision:'r'+requests.length,
+    ...(input.mode==='create'||input.mode==='edit'?{warehouse:input.warehouse,bay:input.bay,type:input.type,sortOrder:input.sortOrder}:{})};
+   rows=[...rows.filter(x=>x.id!==row.id),row];this.success({row});
+  }
+ };
+ const start=script[1].indexOf('let managedLocations='),end=script[1].indexOf('const inventoryModules=',start);
+ const ui=new Function('el','document','invRun','data','confirm',script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
+  node,{createElement:()=>node('element-'+nodes.size)},()=>runner,{user:{role:'administrator'},locations:[]},()=>confirmDeactivation);
+ ui.loadManagedLocations();
+ const displayed=()=>node('managedLocationRows').children;
+ const submit=()=>node('managedLocationForm').submit({preventDefault(){}});
+ const actions=(n=0)=>displayed()[n].children[6].children;
+ assert.equal(displayed()[0].children[0].textContent,'L-1');
+ node('addManagedLocation').click();assert(node('managedLocationDialog').open);
+ node('managedLocationId').value='L-2';node('managedLocationWarehouse').value='Main';node('managedLocationBay').value='02';
+ submit();assert.equal(requests.at(-1).mode,'create');assert.equal(displayed().length,2);
+ actions()[0].click();assert(node('managedLocationId').readOnly);
+ node('managedLocationId').value='INVALID';node('managedLocationType').value='Floor';submit();
+ assert.equal(requests.at(-1).id,'L-1');assert.equal(requests.at(-1).mode,'edit');
+ const before=requests.length;actions()[1].click();assert.equal(requests.length,before);
+ confirmDeactivation=true;actions()[1].click();
+ assert.equal(requests.at(-1).mode,'deactivate');assert.equal(displayed().length,1);
+ node('managedLocationFilter').value='inactive';node('managedLocationFilter').change();
+ assert.equal(displayed()[0].children[0].textContent,'L-1');
+ actions()[1].click();assert.equal(requests.at(-1).mode,'reactivate');
+ assert.match(displayed()[0].children[0].textContent,/No locations/);
+ console.log('PASS: Map add/edit, fixed ID, confirmation and inactive status filter');
+}

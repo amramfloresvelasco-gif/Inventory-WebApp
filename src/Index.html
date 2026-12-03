@@ -273,7 +273,7 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 </section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Team A/B totals must agree for an item to show a physical count. Status and notes are for reviewing the baseline difference; they do not change counts or WS snapshots.</p>
 <div class="erp-toolbar">
 <p id="erpSessionName" role="status">Checking active session…</p>
-<label for="erpMaterialFilter">Class of material<select id="erpMaterialFilter" disabled><option value="">All classes</option></select></label>
+<label for="erpMaterialFilter">Class of material<select id="erpMaterialFilter" disabled><option value="">Both classes</option></select></label>
 <button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button></div>
 <div id="erpLocationWarning" class="erp-location-warning" hidden><p id="erpLocationWarningText" role="alert"></p>
 <button id="erpOpenLocationComparison" class="inventory-link" type="button">Open Location Comparison</button></div>
@@ -1151,7 +1151,7 @@ el('inventoryName').addEventListener('input',renderSessionSetup);
 
 const erpStatusChoices=['Match','Explained','Unexplained'];
 const erpColumns=[
- ['item','Item',x=>x.name],['material','Class of material',x=>x.materialClass],['count','Count',x=>x.physical],
+ ['item','Item',x=>x.name],['material','Class of material',erpClass],['count','Count',x=>x.physical],
  ['baseline','WS Baseline',x=>x.originalWS],['baselineDiff','Difference',x=>x.originalDifference,'Count minus WS Baseline'],
  ['status','Status',x=>x.review?.status],['note','Note',x=>x.review?.note],['latest','WS Latest Snapshot',x=>x.officialWS],
  ['latestDiff','Difference',x=>x.difference,'Count minus WS Latest Snapshot']
@@ -1183,20 +1183,33 @@ function showErpLocationWarning(ready){
  message.textContent='Location Comparison is not all green. Treat these ERP figures as a preview.'+(details?' '+details:'');
  panel.hidden=false;
 }
-function erpClass(x){return String(x.materialClass||'').trim()||'Unclassified';}
+const erpEligibleClasses=['Packaging','Finished Goods'];
+function erpClass(x){
+ const key=String(x.materialClass||'').trim().toLowerCase();
+ if(key==='packaging')return 'Packaging';
+ if(key==='finished good'||key==='finished goods')return 'Finished Goods';
+ return '';
+}
+function erpHasPositiveQuantity(x){
+ // Keep ERP-only shortages and unresolved counts, even without an agreed physical total.
+ return [x.physical,x.teamA,x.teamB,x.originalWS,x.officialWS].some(q=>Number.isFinite(q)&&q>0);
+}
 function erpRefreshClassOptions(){
  const select=el('erpMaterialFilter'),old=select.value||'';
- const values=[...new Set(erpReport.items.map(erpClass))].sort(erpCompareText.compare);
+ const values=erpEligibleClasses;
  select.replaceChildren();
  for(const value of ['',...values]){
-  const option=document.createElement('option');option.value=value;option.textContent=value||'All classes';select.append(option);
+  const option=document.createElement('option');option.value=value;option.textContent=value||'Both classes';select.append(option);
  }
  select.value=values.includes(old)?old:'';
- select.disabled=!values.length;
+ select.disabled=false;
 }
 function erpVisibleItems(){
  const filter=el('erpMaterialFilter').value;
- const items=erpReport.items.filter(x=>!filter||erpClass(x)===filter);
+ const items=erpReport.items.filter(x=>{
+  const material=erpClass(x);
+  return material&&(!filter||material===filter)&&erpHasPositiveQuantity(x);
+ });
  const column=erpColumns.find(c=>c[0]===erpSort.key);
  if(!column)return items;
  return items.sort((a,b)=>{
@@ -1255,7 +1268,7 @@ function renderErpComparison(){
  const items=erpVisibleItems();
  if(!items.length){
   const row=document.createElement('tr'),cell=document.createElement('td');
-  cell.colSpan=erpColumns.length;cell.textContent='No items match this filter.';row.append(cell);tbody.append(row);
+  cell.colSpan=erpColumns.length;cell.textContent='No items with a positive count or WS balance match this filter.';row.append(cell);tbody.append(row);
  }
  for(const [index,x] of items.entries()){
   const row=document.createElement('tr');row.className='erp-summary-row';
@@ -1272,7 +1285,7 @@ function renderErpComparison(){
   const itemCell=document.createElement('td');itemCell.append(toggle);row.append(itemCell);
   const unit=x.unit?' '+x.unit:'',count=x.teamsMatch?show(x.physical)+unit:erpReport.bothTeamsStarted===false?'Waiting for both teams':
    'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
-  const values=[x.materialClass||'—',count,show(x.originalWS),show(x.originalDifference)];
+  const values=[erpClass(x),count,show(x.originalWS),show(x.originalDifference)];
   for(const v of values){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
   const status=x.review?.status||'',statusCell=document.createElement('td');
   statusCell.className='erp-review-status'+(erpStatusChoices.includes(status)?' erp-status-'+status.toLowerCase():'');

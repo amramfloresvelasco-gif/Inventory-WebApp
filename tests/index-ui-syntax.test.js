@@ -896,7 +896,7 @@ require('./location-admin.test.js');
  assert.equal(head.children[0].children[8].title,'Count minus WS Latest Snapshot');
  const rowValues=row=>row.children.filter((_,i)=>i!==5&&i!==6).map((n,i)=>i===0?n.children[0].textContent:n.textContent);
  assert.deepEqual(rowValues(body.children[0]),['+ Water Bottles','Packaging','2 Each','5','-3','2','0']);
- assert.deepEqual(rowValues(body.children[1]),['+ Sample FG','Finished Good','A 3 / B 2 Case','1','—','2','—']);
+ assert.deepEqual(rowValues(body.children[1]),['+ Sample FG','Finished Goods','A 3 / B 2 Case','1','—','2','—']);
  const rows=()=>getTable().children[1].children;
  const header=i=>getTable().children[0].children[0].children[i];
  header(3).children[0].click();assert.equal(rows()[0].children[0].children[0].textContent,'+ Sample FG');
@@ -915,7 +915,7 @@ require('./location-admin.test.js');
  assert.equal(rows()[2].children[0].children[0].children[1].children[0].children[1].textContent,'A 3 Case / B 2 Case');
  rows()[1].children[0].children[0].click({stopPropagation(){}});
  const filter=node('erpMaterialFilter');
- assert.deepEqual(filter.children.map(x=>x.value),['','Finished Good','Packaging']);
+ assert.deepEqual(filter.children.map(x=>x.value),['','Packaging','Finished Goods']);
  filter.value='Packaging';filter.change();assert.equal(rows().length,1);
  const selectStatus=value=>{const sel=rows()[0].children[5].children[0];sel.value=value;sel.change();};
  selectStatus('Match');
@@ -937,5 +937,19 @@ require('./location-admin.test.js');
  report.bothTeamsStarted=false;report.locationReadiness={allGreen:true,total:3};node('loadErpComparison').click();
  assert(node('erpLocationWarning').hidden);
  assert.equal(rows()[1].children[2].textContent,'Waiting for both teams');
+ const fixture={physical:0,teamA:0,teamB:0,originalWS:0,officialWS:0,teamsMatch:true};
+ report.items=[
+  {...fixture,id:'1',name:'Packaging zero',materialClass:'Packaging'},
+  {...fixture,id:'2',name:'Other class positive',materialClass:'Bulk Liquid',originalWS:30},
+  {...fixture,id:'3',name:'Finished goods baseline only',materialClass:'Finished Goods',originalWS:5},
+  {...fixture,id:'4',name:'Packaging latest only',materialClass:' packaging ',officialWS:7},
+  {...fixture,id:'5',name:'Packaging counted only',materialClass:'Packaging',physical:0.5,teamA:0.5,teamB:0.5},
+  {...fixture,id:'6',name:'FG one team counted',materialClass:'Finished Good',physical:null,teamA:1,teamsMatch:false}
+ ];
+ report.bothTeamsStarted=true;node('loadErpComparison').click();
+ const names=()=>rows().map(r=>r.children[0].children[0].textContent.slice(2)).sort();
+ assert.deepEqual(names(),['FG one team counted','Finished goods baseline only','Packaging counted only','Packaging latest only']);
+ filter.value='Finished Goods';filter.change();
+ assert.deepEqual(names(),['FG one team counted','Finished goods baseline only']);
  console.log('PASS: ERP filter, bidirectional sort, independent differences and all review statuses and notes');
 }

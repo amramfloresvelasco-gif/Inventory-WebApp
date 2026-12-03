@@ -291,7 +291,7 @@ function apiInventoryAdminCreateSession(input) {
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(15000)) throw new Error('Busy; retry.');
   try {
-    if(invRows_('InventorySessions').some(r=>String(r.Status).toUpperCase()==='OPEN'))
+    if(invRows_('InventorySessions').some(r=>String(r.Status).trim().toUpperCase()==='OPEN'))
       throw new Error('Close or freeze the existing open session before starting another.');
     const id='INV-'+date+'-'+Utilities.getUuid().slice(0,8).toUpperCase();
     const s=invSheet_('InventorySessions');
@@ -299,6 +299,78 @@ function apiInventoryAdminCreateSession(input) {
       '','','','',name]]);
     return {ok:true,id,name};
   } finally {lock.releaseLock();}
+}
+/** Close and reopen are serialized with count writes and session creation. */
+function apiInventoryAdminCloseSession(input) {
+  return invSetSessionState_(input,'CLOSED');
+}
+function apiInventoryAdminReopenSession(input) {
+  return invSetSessionState_(input,'OPEN');
+}
+function invSetSessionState_(input,nextStatus) {
+  const admin=invRequireAdmin_();
+  const id=String(input?.sessionId||'').trim();
+  if(!id||id.length>120) throw new Error('A valid inventory session is required.');
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(15000)) throw new Error('Inventory is busy. Try again shortly.');
+  try {
+    const rows=invRows_('InventorySessions');
+    const status=r=>String(r.Status).trim().toUpperCase();
+    const target=rows.map((r,index)=>({r,index})).filter(x=>String(x.r.SessionID).trim()===id);
+    if(target.length!==1) throw new Error('Inventory session not found or duplicated. Refresh before trying again.');
+    const {r,index}=target[0],open=rows.filter(x=>status(x)==='OPEN');
+    if(open.length>1) throw new Error('Multiple open sessions need administrator review.');
+    const name=String(r.Notes||id);
+    if(status(r)===nextStatus && (nextStatus==='CLOSED'||open.length===1)) return {ok:true,id,name,unchanged:true};
+    if(nextStatus==='CLOSED'){
+      if(status(r)!=='OPEN'||open.length!==1) throw new Error('That session is no longer active. Refresh and try again.');
+      invAssertSessionCanClose_(id);
+      // Update existing status and closing metadata together. Count records are untouched.
+      invSheet_('InventorySessions').getRange(index+2,3,1,5)
+        .setValues([['CLOSED',r.CreatedAt,r.CreatedBy,new Date(),admin.email]]);
+    }else{
+      if(open.length) throw new Error('Close the active session before reopening another.');
+      if(status(r)!=='CLOSED') throw new Error('Only a closed session can be reopened.');
+      // Preserve the original session ID, count history, and most recent close metadata.
+      invSheet_('InventorySessions').getRange(index+2,3).setValue('OPEN');
+    }
+    SpreadsheetApp.flush();
+    return {ok:true,id,name};
+  } finally {lock.releaseLock();}
+}
+function invAssertSessionCanClose_(id) {
+  const raw=invRows_('CountEntries'),journal=invPalletJournalRows_();
+  const groups=new Map(),byEntry=new Map(),records=new Map(),parents=new Set();
+  const add=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
+  const original=raw.some(r=>String(r.SessionID)===id&&String(r.ParentEntryID||'')&&String(r.Status).toUpperCase()==='VOIDED')
+    ?invOriginalPalletRows_(raw,invRows_('CountEntryAudit'),id):raw;
+  for(const r of original){
+    const entry=String(r.EntryID||''),parent=String(r.ParentEntryID||'');
+    if(entry)add(byEntry,entry,r);
+    if(parent){add(groups,parent,r);if(String(r.SessionID)===id)parents.add(parent);}
+  }
+  for(const j of journal){
+    const parent=String(j.ParentSubmissionID||'');
+    add(records,parent,j);
+    if(String(j.SessionID)===id)parents.add(parent);
+  }
+  for(const parent of parents){
+    try{
+      const matches=records.get(parent)||[],record=matches[0],intent=JSON.parse(String(record?.IntentJSON||''));
+      if(!parent||matches.length!==1||!intent||intent.version!==1||intent.parentSubmissionId!==parent||
+         intent.sessionId!==id||String(record.SessionID)!==id||
+         String(record.CreatedBy).trim().toLowerCase()!==intent.email||
+         !['PREPARED','COMMITTED'].includes(String(record.Status).toUpperCase())||
+         !Array.isArray(intent.children)||!intent.children.length||intent.children.length>102||
+         intent.children.length!==intent.childCount||new Set(intent.children.map(c=>c.entryId)).size!==intent.children.length||
+         !intent.children.every(c=>c.entryId&&['Case','Bottle'].includes(c.uom)&&Number.isSafeInteger(c.quantity)&&c.quantity>0))
+        throw new Error('Unverified pallet intent.');
+      const related=new Set(groups.get(parent)||[]);
+      for(const child of intent.children)for(const row of byEntry.get(child.entryId)||[])related.add(row);
+      if(invPalletJournalReconcile_(intent,[...related],intent).state!=='COMPLETE')
+        throw new Error('Unresolved pallet rows.');
+    }catch(_){throw new Error('Cannot close: a pallet submission is unresolved. Review or retry it before closing.');}
+  }
 }
 function doGet(e) {
   const entry=!!(e&&e.parameter&&e.parameter.view==='entry');

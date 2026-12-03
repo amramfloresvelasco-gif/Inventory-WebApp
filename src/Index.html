@@ -56,6 +56,12 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inventory-view{min-width:0;overflow-wrap:anywhere}
 .inv-perf-button,.inv-perf-panel{left:calc(var(--inventory-rail) + 8px)}
 .inv-perf-panel{width:min(420px,calc(100% - var(--inventory-rail) - 16px))}
+#closeSession[hidden],#newSessionControls[hidden]{display:none}
+.current-session{max-width:34rem}
+.current-session p{font-weight:700}
+#closeSession,#createSession,.recent-session button{width:auto;max-width:100%;min-height:44px}
+.session-close{background:#9b2c36}
+.recent-session{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:9px 0;border-top:1px solid #dbe1e9}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry">Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
@@ -70,7 +76,10 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <div id="palletPreviewPanel" class="panel" style="padding:12px"><strong>Finished goods pallet preview</strong><p class="muted">Preview only. Multi-pallet saving is not enabled yet.</p><div class="row"><div><label for="palletCount">Full pallets (default 1)</label><input id="palletCount" type="number" min="0" max="100" step="1" value="1"></div><div><label for="partialCases">Partial pallet cases</label><input id="partialCases" type="number" min="0" step="1" value="0"></div></div><label for="looseBottles">Loose bottles</label><input id="looseBottles" type="number" min="0" step="1" value="0"><div id="palletPreview" role="status"></div><div id="palletPreviewDetails" class="muted" aria-live="polite"></div><button id="savePalletFamily" type="button" disabled aria-disabled="true" title="Pending staging end-to-end approval">Save pallet family — not enabled</button><p class="muted" id="palletSaveStatus" role="status">Pallet-family submission is locked pending Team A/B staging approval. The separate Save count button records one count only.</p></div><label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 <button id="save">Save count</button><button id="markEmpty" type="button" style="background:#52657e">Mark location EMPTY</button><button id="loadEntries" type="button" style="background:#52657e">Review my entries</button><div id="entryList" aria-live="polite"></div></div></section><div id="admin" hidden><div id="adminStatus" role="status"></div>
 <div id="module-map" data-module-panel="map" hidden><h2>Map</h2><nav class="inventory-tabs" aria-label="Map tabs"><button type="button" id="tab-locations" data-inventory-tab="locations" aria-controls="view-locations" aria-pressed="false">Locations</button></nav><section class="panel inventory-view" id="view-locations" aria-labelledby="tab-locations" hidden><h3>Locations</h3><p class="muted">Location management is not available yet.</p></section></div>
-<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-product-index" data-inventory-tab="product-index" aria-controls="view-product-index" aria-pressed="false">ProductIndex Validation</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><label for="session">Inventory session</label><select id="session"></select><p class="muted">Changes are verified by the server.</p><h3>Start inventory session</h3><label for="inventoryName">Inventory session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026"><button id="createSession">Create session</button></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden><h3>Manage Users</h3><label for="userEmail">Workspace email</label><input id="userEmail" type="email" placeholder="person@company.com"><div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div><button id="saveUser">Save user</button><h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources before importing into the empty catalog.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
+<div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button><button type="button" id="tab-product-index" data-inventory-tab="product-index" aria-controls="view-product-index" aria-pressed="false">ProductIndex Validation</button><button type="button" id="tab-ws-snapshot" data-inventory-tab="ws-snapshot" aria-controls="view-ws-snapshot" aria-pressed="false">WS Snapshot</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><h3>Session</h3><div class="current-session"><p id="activeSessionName" role="status">Checking the active session…</p>
+<button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
+<div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026"><button id="createSession" type="button">Create New Session</button></div></div>
+<h4>Recent Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden><h3>Manage Users</h3><label for="userEmail">Workspace email</label><input id="userEmail" type="email" placeholder="person@company.com"><div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div><button id="saveUser">Save user</button><h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources before importing into the empty catalog.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">ERP Comparison is not available yet.</p></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button type="button" id="jumpToSnapshot" class="inventory-link">Choose WS snapshot</button><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
@@ -216,16 +225,16 @@ function updatePalletPreview(){
 for(const id of ['palletCount','qty','partialCases','looseBottles'])
  el(id).addEventListener('input',updatePalletPreview);
 function message(text,error=false){el('message').textContent=text;el('message').className=error?'error':''}
-function updateTeamControls(){if(!data)return;el('save').disabled=busy||!data.sessions.length;el('markEmpty').disabled=busy||!data.sessions.length;el('myTeam').disabled=busy;el('teamStatus').textContent='Each entry is saved under Count '+el('myTeam').value+'.';}
+function updateTeamControls(){if(!data)return;el('save').disabled=busy||!activeSession();el('markEmpty').disabled=busy||!activeSession();el('myTeam').disabled=busy;el('teamStatus').textContent='Each entry is saved under Count '+el('myTeam').value+'.';}
 el('myTeam').addEventListener('change',()=>{pendingId=null;pendingEmptyId=null;updateTeamControls();});
 function bootstrap(){invRun().withSuccessHandler(r=>{data=r;el('identity').textContent='Role: '+r.user.role;
- options('session',r.sessions.map(s=>s.id));for(const o of el('session').options){const session=r.sessions.find(s=>s.id===o.value);if(session)o.textContent=session.name||session.id;}options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
- message(r.user.role==='administrator'?(r.sessions.length?'Inventory session open.':'No open inventory session. Create one below.'):'Employee counting is not yet released.');
+ sessionSaving=false;renderAdminSession();options('warehouse',[...new Set(r.locations.map(x=>x.Warehouse))]);locations();search();updateLocationLock();if(r.user.role==='administrator'){showInventoryMenu(activeInventoryMenu,activeInventoryTab);loadAdmin();}else{el('admin').hidden=true;for(const button of inventoryMenuButtons())button.hidden=true;el('invPerfToggle').hidden=true;el('invPerfPanel').hidden=true;}
+ message(r.user.role==='administrator'?(r.sessions.length>1?'Multiple open sessions need administrator review.':activeSession()?'Inventory session open.':'No open inventory session.'):'Employee counting is not yet released.');
  updateTeamControls();
- }).withFailureHandler(e=>message(e.message||String(e),true)).apiInventoryBootstrap()}
+ }).withFailureHandler(e=>{sessionSaving=false;data=null;renderAdminSession();message(e.message||String(e),true);}).apiInventoryBootstrap()}
 function save(){if(busy)return;
  if(!data){message('Load inventory before counting.',true);return;}
- if(!el('session').value||!el('location').value||!el('product').value){message('Select a session, location and product.',true);return;}
+ if(!activeSession()?.id||!el('location').value||!el('product').value){message('Select a session, location and product.',true);return;}
  const qtyText=el('qty').value;
  if(!/^[0-9]+$/.test(qtyText)||!Number.isSafeInteger(Number(qtyText))){message('Enter a whole-number quantity.',true);return;}
  const chosen=data.products.find(p=>p.id===el('product').value);
@@ -240,7 +249,7 @@ function save(){if(busy)return;
  }
  busy=true;updateTeamControls();
  if(!pendingId)pendingId='inv_'+crypto.randomUUID().replace(/-/g,'');
- const request={team:el('myTeam').value,entryId:pendingId,sessionId:el('session').value,locationId:el('location').value,
+ const request={team:el('myTeam').value,entryId:pendingId,sessionId:activeSession()?.id,locationId:el('location').value,
  productId:el('product').value,uom:el('uom').value,quantity:Number(qtyText),
  notes:el('notes').value,entryMethod:el('barcode').value?'Barcode':'Manual'};
  invRun().withSuccessHandler(r=>{busy=false;pendingId=null;updateTeamControls();el('qty').value='1';el('notes').value='';
@@ -250,7 +259,7 @@ el('warehouse').addEventListener('change',locations);el('bay').addEventListener(
 el('barcode').addEventListener('input',search);el('product').addEventListener('change',selectUom);
 el('save').addEventListener('click',save);
 function loadEntries(){
- const sessionId=el('session').value,locationId=el('location').value;
+ const sessionId=activeSession()?.id,locationId=el('location').value;
  if(!sessionId||!locationId){message('Select a session and location.',true);return;}
  invRun().withSuccessHandler(rows=>{
   const list=el('entryList');list.replaceChildren();
@@ -276,11 +285,10 @@ function loadEntries(){
 }
 el('loadEntries').addEventListener('click',loadEntries);
 el('location').addEventListener('change',()=>el('entryList').replaceChildren());
-el('session').addEventListener('change',()=>el('entryList').replaceChildren());
 el('markEmpty').addEventListener('click',()=>{
  if(busy)return;
  if(!data){message('Load inventory before marking EMPTY.',true);return;}
- const sessionId=el('session').value,locationId=el('location').value;
+ const sessionId=activeSession()?.id,locationId=el('location').value;
  if(!sessionId||!locationId){message('Select an open session and location.',true);return;}
  if(!confirm('Mark location '+locationId+' EMPTY for your team?'))return;
  if(!pendingEmptyId)pendingEmptyId='empty_'+crypto.randomUUID().replace(/-/g,'');
@@ -294,11 +302,11 @@ el('markEmpty').addEventListener('click',()=>{
  }).apiInventoryMarkEmpty({team:el('myTeam').value,entryId:pendingEmptyId,sessionId,locationId});
 });
 function refreshLocationMap(){
- const sessionId=el('session').value;
+ const sessionId=activeSession()?.id;
  if(!sessionId){el('mapSummary').textContent='No open session.';el('locationMap').replaceChildren();return;}
  const btn=el('refreshMap');btn.disabled=true;el('mapSummary').textContent='Loading locations…';
  invRun().withSuccessHandler(r=>{
-  btn.disabled=false;
+  btn.disabled=false;if(activeSession()?.id!==sessionId)return;
   const counts={neutral:0,yellow:0,red:0,green:0};
   r.locations.forEach(x=>counts[x.color]++);
   el('mapSummary').textContent='Neutral '+counts.neutral+' · Yellow '+counts.yellow+
@@ -328,7 +336,7 @@ function adminMessage(t){el('adminStatus').textContent=t}
 function loadAdmin(){invRun().withSuccessHandler(r=>{
  el('users').replaceChildren(...r.users.map(u=>{const p=document.createElement('p');
  p.textContent=u.email+' — '+u.role+' — '+u.status+(u.team?' — Team '+u.team:'');
- return p}));}).withFailureHandler(e=>adminMessage(e.message||String(e))).apiInventoryAdminOverview()}
+ return p}));adminSessionHistory=Array.isArray(r.sessions)?r.sessions:[];renderAdminSession();}).withFailureHandler(e=>adminMessage(e.message||String(e))).apiInventoryAdminOverview()}
 el('saveUser').addEventListener('click',()=>{
  const request={email:el('userEmail').value,role:el('userRole').value,
  status:el('userStatus').value};
@@ -338,13 +346,59 @@ el('saveUser').addEventListener('click',()=>{
  el('saveUser').disabled=false;adminMessage(e.message||String(e))
  }).apiInventoryAdminUpsertUser(request)
 });
-el('createSession').addEventListener('click',()=>{
- el('createSession').disabled=true;
- invRun().withSuccessHandler(r=>{el('createSession').disabled=false;
- adminMessage('Created session '+r.name);bootstrap();loadAdmin()}).withFailureHandler(e=>{
- el('createSession').disabled=false;adminMessage(e.message||String(e))
- }).apiInventoryAdminCreateSession({name:el('inventoryName').value})
-});
+let sessionSaving=false,adminSessionHistory=[];
+function activeSession(){
+ const list=data?.sessions;
+ return list?.length===1&&list[0]?.id?list[0]:null;
+}
+function renderAdminSession(){
+ const active=activeSession(),known=data?.user?.role==='administrator',openCount=data?.sessions?.length;
+ const canStart=known&&openCount===0;
+ el('activeSessionName').textContent=active?'Active session: '+(active.name||active.id):
+  !known?'Active session unavailable.':openCount>1?'Multiple open sessions need administrator review.':'No active session';
+ el('closeSession').hidden=!known||!active;
+ el('newSessionControls').hidden=!canStart;
+ el('closeSession').disabled=sessionSaving;
+ el('createSession').disabled=sessionSaving;
+ const recent=el('recentSessions');recent.replaceChildren();
+ const history=adminSessionHistory.filter(r=>r.id&&String(r.status).trim().toUpperCase()!=='OPEN').slice(-10).reverse();
+ if(!history.length){recent.textContent='No recent closed sessions.';return;}
+ for(const session of history){
+  const row=document.createElement('div'),label=document.createElement('span');
+  row.className='recent-session';
+  const status=String(session.status||'').trim();
+  label.textContent=(session.name||session.id)+(session.date?' · '+session.date:'')+(status?' · '+status.toLowerCase():'');
+  row.append(label);
+  if(canStart&&status.toUpperCase()==='CLOSED'){
+   const action=document.createElement('button');action.type='button';action.className='inventory-link';
+   action.textContent='Reopen';action.setAttribute('aria-label','Reopen '+(session.name||session.id));action.disabled=sessionSaving;
+   action.addEventListener('click',()=>changeSession('reopen',session));row.append(action);
+  }
+  recent.append(row);
+ }
+}
+function changeSession(action,session){
+ if(sessionSaving||data?.user?.role!=='administrator')return;
+ const active=activeSession(),canStart=data?.sessions?.length===0;
+ if(action==='close'?!active:!canStart)return;
+ const name=el('inventoryName').value.trim();
+ if(action==='create'&&!name){adminMessage('Enter a new session name.');el('inventoryName').focus();return;}
+ if(action==='close'&&!confirm('Close "'+(active.name||active.id)+'"? New counts and edits will stop until the session is reopened. Existing counts stay saved.'))return;
+ if(action==='reopen'&&!confirm('Reopen "'+(session.name||session.id)+'" and resume counts in it?'))return;
+ sessionSaving=true;renderAdminSession();
+ const run=invRun().withSuccessHandler(r=>{
+  if(action==='create')el('inventoryName').value='';
+  const verb=action==='close'?'Closed':action==='reopen'?'Reopened':'Created';
+  adminMessage(verb+' session '+r.name+'.');el('entryList').replaceChildren();
+  el('mapSummary').textContent='';el('locationMap').replaceChildren();el('mapDetail').hidden=true;
+  bootstrap();
+ }).withFailureHandler(e=>{adminMessage(e.message||String(e));bootstrap();});
+ if(action==='close')run.apiInventoryAdminCloseSession({sessionId:active.id});
+ else if(action==='reopen')run.apiInventoryAdminReopenSession({sessionId:session.id});
+ else run.apiInventoryAdminCreateSession({name});
+}
+el('createSession').addEventListener('click',()=>changeSession('create'));
+el('closeSession').addEventListener('click',()=>changeSession('close'));
 el('previewProductIndex').addEventListener('click',()=>{
  const button=el('previewProductIndex'),status=el('productIndexStatus');
  button.disabled=true;status.textContent='Validating fresh WS and SPIRITS sources…';
@@ -476,7 +530,7 @@ function inventoryDestination(menu,tab){
  return [key,inventoryModules[key].includes(tab)?tab:inventoryModules[key][0]];
 }
 function showInventoryMenu(menu,tab){
- if(data?.user.role!=='administrator')return;
+ if(data?.user?.role!=='administrator')return;
  [activeInventoryMenu,activeInventoryTab]=inventoryDestination(menu,tab);
  el('admin').hidden=false;
  for(const button of inventoryMenuButtons()){

@@ -23,8 +23,8 @@ assert(script[1].includes("if(!/^[0-9]+$/.test(qtyText)"),'Client must reject bl
 assert(script[1].includes("team:el('myTeam').value"),'Each count must submit the selected A/B side');
 assert(script[1].includes("updateTeamControls();"),'Submission controls must restore availability');
 assert(script[1].includes("el('myTeam').disabled=busy"),'Count selection must be frozen while a submission is in flight');
-assert(script[1].includes("el('save').disabled=busy||!data.sessions.length"),'Save must stay disabled during pending RPC');
-assert(script[1].includes("el('markEmpty').disabled=busy||!data.sessions.length"),'EMPTY must stay disabled during pending RPC');
+assert(script[1].includes("el('save').disabled=busy||!activeSession()"),'Save must stay disabled during pending RPC');
+assert(script[1].includes("el('markEmpty').disabled=busy||!activeSession()"),'EMPTY must stay disabled during pending RPC');
 assert(!html.includes('id="teamAction"'),'Count selection must not require locking');
 console.log('Inventory counting UI guard checks passed');
 
@@ -545,3 +545,10 @@ for(const [key,tabs] of Object.entries(moduleTabs)){
 navEls.clear();
 loadNav(getNav,fakeNavDoc,{user:{role:'counter'}}).showInventoryMenu('reports','executive-report');
 assert(getNav('admin').hidden,'Non-administrators cannot reveal admin modules through navigation');
+
+const adminSessionPanel=html.match(/<section[^>]*id="view-session"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+assert(adminSessionPanel&&!adminSessionPanel.includes('<select'),'Admin Session has no session selector');
+assert(adminSessionPanel.includes('id="closeSession"')&&adminSessionPanel.includes('id="newSessionControls"')&&adminSessionPanel.includes('id="recentSessions"'));
+
+// The CI entry for this suite also runs the server-side session lifecycle checks.
+require('./admin-session-lifecycle.test.js');

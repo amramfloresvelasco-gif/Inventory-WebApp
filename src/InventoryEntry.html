@@ -10,27 +10,32 @@ button{padding:11px 16px;border:0;border-radius:7px;background:#1755a5;color:whi
 button:disabled{opacity:.5}#preview{white-space:pre-wrap;background:#eef2f7;padding:12px;border-radius:8px}
 small{color:#4a5870}a{color:#1755a5}
 
-.inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;gap:8px;padding:20px 10px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}.inv-perf-button{left:124px}.inv-perf-panel{left:124px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px}body{padding-left:76px}main{padding:12px}.inv-perf-button,.inv-perf-panel{left:82px}}
+.inv-sidebar{position:fixed;inset:0 auto 0 0;width:112px;background:#fff;border-right:1px solid #dbe1e9;display:flex;flex-direction:column;gap:8px;padding:20px 10px;box-sizing:border-box;z-index:10}.inv-sidebar button{width:100%;margin:0;padding:12px 5px;border-radius:7px;background:#eef2f7;color:#17243b;font-weight:600}.inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}body{padding-left:112px}main{max-width:none;margin:0;padding:24px}@media(max-width:600px){.inv-sidebar{width:76px;padding:12px 5px}body{padding-left:76px}main{padding:12px}}
 .count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
 .count-tabs{background:#e3eaf4;border-bottom:0;padding:6px 6px 0;gap:4px}.count-tabs button{background:#d5dfed;border:0;border-radius:10px 10px 0 0;padding:12px 24px}.count-tabs button[aria-selected="true"]{background:white;color:#1755a5;border:0}#manualFields[hidden],#teamSquare[hidden],#team[hidden],#session[hidden]{display:none}.manual-toggle{display:flex;align-items:center;gap:8px}.manual-toggle input{width:auto}#teamSquare{width:100%;height:36px;padding:0;border-radius:0;border:0;cursor:pointer}
- #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}#fgFilters[hidden],#productPanel[hidden],#conditionAction[hidden],#retryAction[hidden]{display:none}#reviewDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:18px;color:#1a2940}#reviewDialog::backdrop{background:#14203999}#reviewDialog #preview{overflow-wrap:anywhere}.review-buttons{display:flex;flex-wrap:wrap;gap:8px}.review-buttons button{flex:1 1 140px}#reviewEdit{background:#e3eaf4;color:#17243b}.location-condition{margin:12px 0 0;padding:0;border:0}.location-condition legend{font-weight:600;padding:0}.location-condition .manual-toggle{margin:8px 0;min-height:34px}.location-condition input{flex:none}.entry-history{margin-top:20px;border-top:1px solid #ccd5e2}.entry-history .count-tabs{margin:0;padding:0 6px 6px}.entry-history .count-tabs button{border-radius:0 0 10px 10px}.entry-history .count-tabs button[aria-expanded="true"]{background:white;color:#1755a5;font-weight:600}#myEntriesView[hidden],#myEntriesMore[hidden]{display:none}.entries-scroll{overflow:auto}.entries-table{border-collapse:collapse;width:100%;min-width:650px}.entries-table th,.entries-table td{padding:9px;text-align:left;border-bottom:1px solid #dbe1e9;vertical-align:top}.entries-table th{background:#e3eaf4}.entries-review{display:block;color:#835416;font-size:.9em;margin-top:4px}</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
-<h1>BMD Inventory — Count Entry</h1>
+ #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}#fgFilters[hidden],#productPanel[hidden],#conditionAction[hidden],#retryAction[hidden]{display:none}#reviewDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:18px;color:#1a2940}#reviewDialog::backdrop{background:#14203999}#reviewDialog #preview{overflow-wrap:anywhere}.review-buttons{display:flex;flex-wrap:wrap;gap:8px}.review-buttons button{flex:1 1 140px}#reviewEdit{background:#e3eaf4;color:#17243b}.compact-options{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:10px 0}.compact-options .manual-toggle{margin:0;min-height:36px;white-space:nowrap}.compact-options input{flex:none;margin:0}.entry-history{margin-top:20px;border-top:1px solid #ccd5e2}.entry-history .count-tabs{margin:0;padding:0 6px 6px}.entry-history .count-tabs button{border-radius:0 0 10px 10px}.entry-history .count-tabs button[aria-expanded="true"]{background:white;color:#1755a5;font-weight:600}#myEntriesView[hidden],#myEntriesMore[hidden]{display:none}.entries-scroll{overflow:auto}.entries-table{border-collapse:collapse;width:100%;min-width:650px}.entries-table th,.entries-table td{padding:9px;text-align:left;border-bottom:1px solid #dbe1e9;vertical-align:top}.entries-table th{background:#e3eaf4}.entries-review{display:block;color:#835416;font-size:.9em;margin-top:4px}
+.count-header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:12px 0 16px}.count-header h1{margin:0}.count-build{margin-left:auto;background:#e3eaf4;color:#42536a;border-radius:6px;padding:5px 8px;font-size:.8em;white-space:nowrap}
+.entry-history .entry-bottom-bar{align-items:center}.entry-history #invPerfToggle{margin-left:auto;border-radius:6px;background:#17243b;color:white;padding:8px 10px;font-size:.85em}.inv-perf-panel{position:fixed;right:12px;bottom:12px;z-index:15;width:min(420px,calc(100% - 24px));max-height:80vh;overflow:auto;box-sizing:border-box;background:#17243b;color:white;margin:0;box-shadow:0 5px 22px #14203966}.inv-perf-panel[hidden]{display:none}.inv-perf-panel textarea{min-height:110px;height:min(32vh,220px);font:12px monospace;resize:vertical}.inv-perf-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.inv-perf-actions button{flex:1 0 auto;padding:8px 10px}
+</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="backAdmin">Admin</button></nav><main id="countView">
+<header class="count-header"><h1>BMD Inventory — Count Entry</h1><span class="count-build" id="invBuild" title="GitHub commit deployed">Version: checking…</span></header>
 <section class="notice"><strong>INVENTORY — ADMIN DEVELOPMENT</strong><p>Actual inventory database. Administrator access only during development.</p></section>
 <nav class="count-tabs" aria-label="Count steps"><button type="button" data-count-tab="2" aria-selected="true">Product</button><button type="button" data-count-tab="3" aria-selected="false" disabled>Quantities</button></nav><section data-count-panel="2">
 <div class="row"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><label for="team">Counting team</label><button id="teamSquare" type="button" hidden title="Change counting team"></button><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
 <label for="location">Location barcode / location ID</label><input id="location" autocomplete="off" placeholder="Scan or enter location ID">
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><label for="warehouse">Warehouse</label><select id="warehouse" disabled><option value="">Choose warehouse</option></select></div><div><label for="bay">Bay</label><select id="bay" disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
-<fieldset class="location-condition"><legend>Location condition (optional)</legend>
+<div class="compact-options" role="group" aria-labelledby="locationConditionLabel"><strong id="locationConditionLabel">Location</strong>
 <label class="manual-toggle"><input id="locationEmpty" type="checkbox" disabled> Empty</label>
-<label class="manual-toggle"><input id="locationNoCount" type="checkbox" disabled> No Count (outside inventory scope)</label></fieldset>
+<label class="manual-toggle"><input id="locationNoCount" type="checkbox" title="Outside inventory scope" disabled> No Count</label></div>
 <p id="conditionAction" hidden><button id="conditionChange" type="button" disabled>Submit &amp; Change Location</button></p>
 </section>
 <section data-count-panel="2" id="productPanel"><h2>Product</h2>
-<label for="productType">Filter by product type</label><select id="productType" disabled><option value="">All products</option><option value="packaging">Packaging</option><option value="finished good">Finished Goods</option></select>
-<div id="fgFilters" class="row" hidden><div><label for="filterBrand">Brand</label><select id="filterBrand" disabled><option value="">All brands</option></select></div><div><label for="filterSubtype">Subtype</label><select id="filterSubtype" disabled><option value="">All subtypes</option></select></div><div><label for="filterFlavor">Flavor</label><select id="filterFlavor" disabled><option value="">All flavors</option></select></div><div><label for="filterSize">Size</label><select id="filterSize" disabled><option value="">All sizes</option></select></div></div><p><small id="filterStatus" role="status"></small></p>
 <label for="product">Product barcode or name</label><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan a barcode or type a product name"><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
 <p id="productStatus" role="status">Loading inventory products…</p><input id="category" type="hidden" value="">
-
+<strong id="productTypeLabel">Filter by product type</strong>
+<div class="compact-options" role="group" aria-labelledby="productTypeLabel">
+<label class="manual-toggle"><input id="filterPackaging" type="checkbox" disabled> Packaging</label>
+<label class="manual-toggle"><input id="filterFinishedGoods" type="checkbox" disabled> Finished Goods</label>
+</div><div id="fgFilters" class="row" hidden><div><label for="filterBrand">Brand</label><select id="filterBrand" disabled><option value="">All brands</option></select></div><div><label for="filterSubtype">Subtype</label><select id="filterSubtype" disabled><option value="">All subtypes</option></select></div><div><label for="filterFlavor">Flavor</label><select id="filterFlavor" disabled><option value="">All flavors</option></select></div><div><label for="filterSize">Size</label><select id="filterSize" disabled><option value="">All sizes</option></select></div></div><p><small id="filterStatus" role="status"></small></p>
 </section>
 <section data-count-panel="3" hidden><h2>Quantities</h2>
 <label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label><input id="casesPerPallet" type="number" min="0" step="1">
@@ -46,7 +51,7 @@ small{color:#4a5870}a{color:#1755a5}
 <p id="retryAction" hidden><button id="retryPending" type="button" disabled>Review &amp; Retry Submission</button></p>
 <p><small><span id="saveStatus" role="status">Loading inventory…</span></small></p>
 <div class="entry-history">
- <div class="count-tabs"><button type="button" id="navMyEntries" aria-controls="myEntriesView" aria-expanded="false" disabled>My Entries</button></div>
+ <div class="count-tabs entry-bottom-bar"><button type="button" id="navMyEntries" aria-controls="myEntriesView" aria-expanded="false" disabled>My Entries</button><button id="invPerfToggle" type="button" aria-expanded="false" aria-controls="invPerfPanel">Stats for Nerds</button></div>
  <div id="myEntriesView" role="region" aria-labelledby="navMyEntries" hidden>
  <h2>My Entries</h2>
  <p id="myEntriesSession"></p>
@@ -64,9 +69,65 @@ small{color:#4a5870}a{color:#1755a5}
  </div>
 </div>
 </main>
+<section id="invPerfPanel" class="inv-perf-panel" hidden aria-label="Performance monitor"><strong>Inventory Performance Monitor</strong>
+<p>RPC durations include the network and Apps Script. Server time is listed separately when available.</p>
+<textarea id="invPerfLog" readonly aria-label="Performance events"></textarea>
+<div class="inv-perf-actions"><button id="invPerfCopy" type="button">Copy Results</button><button id="invPerfClear" type="button">Clear</button><button id="invPerfClose" type="button">Close</button></div></section>
 <dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p class="review-buttons"><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewAccept" type="button">Confirm &amp; Submit</button></p></dialog><script>
 
-document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}google.script.run.withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
+const invPerfEvents=[];
+const invPerfStart=performance.now();
+function invPerfLog(message){
+ const elapsed=Math.round(performance.now()-invPerfStart);
+ const entry=new Date().toLocaleTimeString()+' INV_PERF +'+elapsed+'ms '+message;
+ invPerfEvents.push(entry);if(invPerfEvents.length>500)invPerfEvents.shift();
+ const output=document.getElementById('invPerfLog');
+ if(output){output.value=invPerfEvents.join('\\n');output.scrollTop=output.scrollHeight;}
+}
+function invRun(){
+ let success=null,failure=null;
+ const chain=new Proxy({}, {get(_target,property){
+  if(property==='withSuccessHandler')return fn=>{success=fn;return chain;};
+  if(property==='withFailureHandler')return fn=>{failure=fn;return chain;};
+  if(typeof property!=='string'||!/^apiInventory[A-Za-z0-9_]+$/.test(property))
+   return undefined;
+  return (...args)=>{
+   const started=performance.now();invPerfLog('RPC start '+property);
+   google.script.run.withSuccessHandler(result=>{
+    invPerfLog('RPC end '+property+' elapsedMs='+Math.round(performance.now()-started)+' status=OK'+(Number.isFinite(result?.elapsedMs)?' serverMs='+result.elapsedMs:''));
+    if(success)success(result);
+   }).withFailureHandler(error=>{
+    invPerfLog('RPC end '+property+' elapsedMs='+Math.round(performance.now()-started)+' status=ERROR');
+    if(failure)failure(error);
+   })[property](...args);
+  };
+ }});
+ return chain;
+}
+document.getElementById('invPerfToggle').addEventListener('click',()=>{
+ const panel=document.getElementById('invPerfPanel');panel.hidden=!panel.hidden;
+ document.getElementById('invPerfToggle').setAttribute('aria-expanded',String(!panel.hidden));
+});
+document.getElementById('invPerfClose').addEventListener('click',()=>document.getElementById('invPerfToggle').click());
+document.getElementById('invPerfClear').addEventListener('click',()=>{invPerfEvents.length=0;document.getElementById('invPerfLog').value='';});
+document.getElementById('invPerfCopy').addEventListener('click',()=>{
+ const value=invPerfEvents.join('\\n');
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(value)
+  .catch(()=>{document.getElementById('invPerfLog').select();document.execCommand('copy');});
+ else{document.getElementById('invPerfLog').select();document.execCommand('copy');}
+});
+invRun().withSuccessHandler(info=>{
+ const badge=document.getElementById('invBuild');
+ badge.textContent=info?.commit?'Version '+info.commit:'Version unavailable';
+ if(!info?.commit)return;
+ invPerfLog('VERSION '+info.commit);
+ document.getElementById('invBuild').title='GitHub commit '+info.commit+' · '+info.builtAt;
+}).withFailureHandler(e=>{
+ document.getElementById('invBuild').textContent='Version unavailable';
+ invPerfLog('Build version unavailable');
+}).apiInventoryBuildInfo();
+
+document.getElementById('backAdmin').addEventListener('click',()=>{if(busy||pending){alert('Resolve the pending submission before leaving.');return;}invRun().withSuccessHandler(url=>{const a=document.createElement('a');a.href=url;a.target='_top';a.click();}).apiInventoryEntryUrl();});
 let productIndex=new Map(),searchableProducts=[],resolvedProduct=null,selectedByName=null,productsReady=false;
 let readiness=null,pending=null,reviewDraft=null,busy=false,storageBlocked=false;
 const facets=[["brand","filterBrand","All brands"],["subtype","filterSubtype","All subtypes"],["flavor","filterFlavor","All flavors"],["size","filterSize","All sizes"]];
@@ -127,7 +188,7 @@ function loadMyEntries(offset){
  if(offset===0){body.replaceChildren();entriesNextOffset=null;more.hidden=true;}
  if(!sessionId){status.textContent='Open an inventory session before viewing entries.';refresh.disabled=false;return;}
  status.textContent='Loading your entries…';refresh.disabled=more.disabled=true;
- google.script.run.withSuccessHandler(result=>{
+ invRun().withSuccessHandler(result=>{
   if(version!==entriesVersion)return;
   refresh.disabled=more.disabled=false;
   if(!result||!Array.isArray(result.rows)){status.textContent='Could not read your entries. Try Refresh.';return;}
@@ -230,7 +291,7 @@ function hideProductMatches(){
 function renderProductMatches(){
  hideProductMatches();
  if(el('product').disabled||resolvedProduct||locationCondition()!=='COUNT')return;
- const query=productSearchKey(el('product').value),type=el('productType').value;
+ const query=productSearchKey(el('product').value),type=selectedProductType();
  if(query.length===1||(!query&&!type))return;
  const words=query?query.split(' '):[];
  const matches=searchableProducts.filter(item=>matchesProductType(item.product,type)&&
@@ -267,8 +328,8 @@ function matchesFacets(product,limit){
  return facets.slice(0,limit).every(([key,id])=>!el(id).value||el(id).value===facetValue(product,key));
 }
 function refreshFacetOptions(){
- const enabled=!el('productType').disabled&&el('productType').value==='finished good';
- el('fgFilters').hidden=el('productType').value!=='finished good';
+ const enabled=!el('filterPackaging').disabled&&selectedProductType()==='finished good';
+ el('fgFilters').hidden=selectedProductType()!=='finished good';
  for(let i=0;i<facets.length;i++){
   const [key,id,label]=facets[i],old=el(id).value;
   const candidates=enabled&&facetState==='ready'?searchableProducts.filter(x=>matchesProductType(x.product,'finished good')&&matchesFacets(x.product,i))
@@ -277,15 +338,16 @@ function refreshFacetOptions(){
   const values=candidates.some(value=>value!==unknownFacet)?candidates:[];
   options(id,values,label,true);if(values.includes(old))el(id).value=old;
  }
- el('filterStatus').textContent=el('productType').disabled?'':enabled&&facetState==='loading'?'Loading finished-goods filters…':
+ el('filterStatus').textContent=el('filterPackaging').disabled?'':enabled&&facetState==='loading'?'Loading finished-goods filters…':
   enabled&&facetState==='failed'?'Detailed filters could not load. Barcode scans and name search still work. Change the product type to retry.':
   'Filters apply to name search. Exact barcode scans still work.';
 }
+function selectedProductType(){return el('filterFinishedGoods').checked?'finished good':el('filterPackaging').checked?'packaging':'';}
 function onProductTypeChanged(){
  refreshFacetOptions();productFiltersChanged();
- if(el('productType').value!=='finished good'||['ready','loading'].includes(facetState))return;
+ if(selectedProductType()!=='finished good'||['ready','loading'].includes(facetState))return;
  facetState='loading';refreshFacetOptions();
- google.script.run.withSuccessHandler(rows=>{
+ invRun().withSuccessHandler(rows=>{
   if(Array.isArray(rows)){facetIndex=new Map(rows.map(x=>[String(x.id),x]));facetState='ready';}
   else facetState='failed';
   refreshFacetOptions();renderProductMatches();
@@ -295,7 +357,10 @@ function productFiltersChanged(){
  if(selectedByName){selectedByName=null;el('product').value='';}
  update();setSaveButtons();
 }
-el('productType').addEventListener('change',onProductTypeChanged);
+for(const [id,other] of [['filterPackaging','filterFinishedGoods'],['filterFinishedGoods','filterPackaging']])el(id).addEventListener('change',()=>{
+ if(el(id).checked)el(other).checked=false;
+ onProductTypeChanged();
+});
 facets.forEach(([,id],i)=>el(id).addEventListener('change',()=>{
  for(const [,later] of facets.slice(i+1))el(later).value='';
  refreshFacetOptions();productFiltersChanged();
@@ -317,10 +382,10 @@ el('product').addEventListener('keydown',e=>{
 function contextReady(){return !!(readiness&&el('session').value&&['A','B'].includes(el('team').value)&&resolvedLocation);}
 function canEnterQuantities(){return contextReady()&&locationCondition()==='COUNT'&&!!resolvedProduct;}
 function syncCountSteps(){
- const ready=contextReady(),allowed=canEnterQuantities(),count=locationCondition()==='COUNT',wasDisabled=el('productType').disabled;
+ const ready=contextReady(),allowed=canEnterQuantities(),count=locationCondition()==='COUNT',wasDisabled=el('filterPackaging').disabled;
  el('productPanel').hidden=!count;
- el('product').disabled=el('productType').disabled=!!pending||busy||!ready||!productsReady||!count;
- if(el('productType').disabled){for(const [,id] of facets)el(id).disabled=true;}
+ el('product').disabled=el('filterPackaging').disabled=el('filterFinishedGoods').disabled=!!pending||busy||!ready||!productsReady||!count;
+ if(el('filterPackaging').disabled){for(const [,id] of facets)el(id).disabled=true;}
  else if(wasDisabled)refreshFacetOptions();
  for(const id of conditionIds)el(id).disabled=!!pending||busy||!ready;
  el('conditionAction').hidden=count||!!pending;
@@ -339,7 +404,7 @@ function setSaveButtons(){
  el('conditionChange').disabled=!(ready&&condition&&readiness.empty);
  el('retryPending').disabled=busy||storageBlocked||!readiness||!pending;
 }
-function lockInputs(locked){for(const e of document.querySelectorAll('input,select,textarea')){if(locked){e.dataset.wasDisabled=String(e.disabled);e.disabled=true;}else if(e.dataset.wasDisabled!==undefined){e.disabled=e.dataset.wasDisabled==='true';delete e.dataset.wasDisabled;}}}
+function lockInputs(locked){for(const e of document.querySelectorAll('#countView input,#countView select,#countView textarea')){if(locked){e.dataset.wasDisabled=String(e.disabled);e.disabled=true;}else if(e.dataset.wasDisabled!==undefined){e.disabled=e.dataset.wasDisabled==='true';delete e.dataset.wasDisabled;}}}
 function collectSubmission(change){
  const mode=locationCondition(),count=mode==='COUNT';
  if(!contextReady()||!['COUNT','EMPTY','NO_COUNT'].includes(mode))return null;
@@ -392,7 +457,7 @@ function confirmReview(){
   lockInputs(true);
  }
  busy=true;setSaveButtons();el('saveStatus').textContent='Saving…';
- google.script.run.withSuccessHandler(r=>{
+ invRun().withSuccessHandler(r=>{
   busy=false;
   if(!r||r.ok!==true){el('saveStatus').textContent='Unconfirmed — retry same submission';setSaveButtons();return;}
   const move=pending.change,saved=pending.request;pending=null;try{sessionStorage.removeItem('inventoryActualPending1');}catch(e){el('saveStatus').textContent='Saved; retry storage could not be cleared';return;}lockInputs(false);el('location').disabled=!locations.length;el('product').disabled=!productsReady;el('session').value=saved.sessionId;el('team').value=saved.team;renderTeam();el('location').value=saved.locationId;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
@@ -411,6 +476,6 @@ el('reviewEdit').addEventListener('click',dismissReview);
 el('reviewAccept').addEventListener('click',confirmReview);
 el('reviewDialog').addEventListener('cancel',()=>{reviewDraft=null;});
 document.addEventListener('input',e=>{if(e.target!==el('product'))setSaveButtons();});document.addEventListener('change',setSaveButtons);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+invRun().withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
 </script></body></html>

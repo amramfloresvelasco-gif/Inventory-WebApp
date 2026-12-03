@@ -1671,3 +1671,6 @@ Counts has a bottom My Entries tab. It reads the active session only, always sco
 
 ## 2026-12-03 — Separate module navigation from entry tabs
 Counts and Admin are stacked together at the top of the left menu on both routes. Product and Quantities remain at the top of Count Entry; My Entries sits below the form and opens inline. Opening or closing history preserves the draft, loads history only on demand, and keeps the existing pending-save guard. No server, data, or permission changes.
+
+## 2026-12-03 — Counts polish and performance
+Counts shows the deployed GitHub commit in the upper-right (hover for build time) and Stats for Nerds next to My Entries. The monitor captures request durations, error status and available save server time without logging inventory values. The compact Location row keeps Empty/No Count exclusive. Scan or product name comes before the Packaging and Finished Goods checkboxes; choosing one clears the other and clearing both restores all products. Finished Goods still exposes detailed filters. Exact barcode matching and writes are unchanged.

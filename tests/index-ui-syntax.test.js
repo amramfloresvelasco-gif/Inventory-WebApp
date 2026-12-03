@@ -93,8 +93,8 @@ const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
-  id,hidden:id==='myEntriesView',checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
-  setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
+  id,hidden:['myEntriesView','invPerfPanel'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
+  click(){this.events.click?.();},setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
@@ -104,6 +104,7 @@ const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>sele
 let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
+ apiInventoryBuildInfo(){onSuccess({commit:'abcd1234',builtAt:'2026-12-03T14:56:00.000Z'});},
  apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[
   {id:'P-1',barcode:'Exact-123',name:'Glass Bottle 750 mL',category:'Packaging',uom:'EACH'},
   {id:'P-2',barcode:'',name:'Clear Bottle 1 L',category:'Packaging',uom:'EACH'},
@@ -123,6 +124,14 @@ const entryRpc={
 new Function('document','Option','google','sessionStorage','globalThis','crypto','window',entryScript[1])(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
  {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'},{scrollTo(){}});
+assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"'));
+assert.strictEqual(entryEl('invBuild').textContent,'Version abcd1234');
+assert.match(entryEl('invBuild').title,/2026-12-03T14:56:00/);
+assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntryBootstrap elapsedMs=\d+ status=OK/);
+entryEl('invPerfToggle').events.click();
+assert.strictEqual(entryEl('invPerfPanel').hidden,false);
+entryEl('invPerfClose').events.click();
+assert.strictEqual(entryEl('invPerfPanel').hidden,true);
 entryEl('team').value='A';
 entryEl('team').events.change();
 const lookupLocation=scan=>{entryEl('location').value=scan;entryEl('location').events.input();return entryEl('locationStatus').textContent;};
@@ -160,9 +169,11 @@ entryEl('product').events.keydown({key:'Enter',preventDefault(){}});
 assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Enter does not silently pick a name match');
 assert.strictEqual(facetLoads,0,'Ordinary scan and search do not read SPIRITS filters');
 const changeValue=(id,value)=>{entryEl(id).value=value;entryEl(id).events.change();};
-changeValue('productType','packaging');
+const tickFilter=(id,checked)=>{entryEl(id).checked=checked;entryEl(id).events.change();};
+tickFilter('filterPackaging',true);
 assert.strictEqual(suggestions.children.length,2,'Packaging filters name matches');
-changeValue('productType','finished good');
+tickFilter('filterFinishedGoods',true);
+assert.strictEqual(entryEl('filterPackaging').checked,false);
 assert.strictEqual(facetLoads,1);
 assert.strictEqual(entryEl('fgFilters').hidden,false);
 assert.strictEqual(entryEl('filterBrand').value,'','Multiple options stay unselected');
@@ -176,7 +187,7 @@ typeProduct('Exact-123');
 assert.strictEqual(entryEl('quantitiesTab').disabled,false,'An exact barcode bypasses search filters');
 typeProduct('FG-1');
 assert.strictEqual(entryEl('bottles').value,'','Loose bottles start blank');
-changeValue('productType','');
+tickFilter('filterFinishedGoods',false);
 assert.strictEqual(entryEl('fgFilters').hidden,true);
 typeProduct('bottle  clear');
 assert.strictEqual(suggestions.children.length,1);
@@ -280,6 +291,9 @@ const draftLocation=entryEl('location').value;
 entryEl('navMyEntries').events.click();
 assert.strictEqual(myEntryReads,1);
 assert.strictEqual(entryEl('myEntriesView').hidden,false);
+assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntryMyEntries elapsedMs=\d+ status=OK/);
+assert.match(entryEl('invPerfLog').value,/RPC end apiInventoryEntrySubmit elapsedMs=\d+ status=OK serverMs=20/);
+assert(!entryEl('invPerfLog').value.includes('My count'),'Timing never includes record content');
 assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.map(td=>td.textContent),
  ['LRA-C1-L1','Test Product','Finished Good','100','1','—','My count']);
 assert.strictEqual(entryEl('location').value,draftLocation);

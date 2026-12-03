@@ -15,7 +15,8 @@ const image={height:1,width:1,data:new Uint8ClampedArray([0,0,0,255])};
 const document={getElementById:el,createElement:()=>({getContext:()=>({drawImage(){},getImageData:()=>image,translate(){},rotate(){}})})};
 Object.assign(el('camera'),{videoWidth:300,videoHeight:150,play:async()=>{}});
 const track={stop(){stopped=true;}};
-const z={MultiFormatReader:class{decode(){return {getText:()=> 'TEST-001'};}},DecodeHintType:{TRY_HARDER:0,POSSIBLE_FORMATS:1},BarcodeFormat:{CODE_128:1},
+let label='TEST-001';
+const z={MultiFormatReader:class{decode(){return {getText:()=>label};}},DecodeHintType:{TRY_HARDER:0,POSSIBLE_FORMATS:1},BarcodeFormat:{CODE_128:1},
  RGBLuminanceSource:class{},BinaryBitmap:class{},HybridBinarizer:class{}};
 const {parseScannerRequest,scannerReplyMatches,startInventoryScanner}=getScanner(document,window,{hash:hash(),pathname:'/scanner/'},{replaceState(){}},
  {mediaDevices:{getUserMedia:async option=>{permissions.push(option);return {getTracks:()=>[track]};}}},{ZXing:z},
@@ -41,6 +42,27 @@ async function test(){
  assert.equal(closed,false,'Untrusted acknowledgment must not close scanner');
  windowEvents.message(ack);
  assert.equal(closed,true);assert.equal(stopped,true,'Accepted result releases camera');
- console.log('Live scanner validated: rear camera, one code only, trusted acknowledgment and track cleanup.');
+ const savedHash=hash().replace('target=product','target=location')+'&flow=wait';
+ queue.length=0;sent.length=0;permissions.length=0;closed=false;stopped=false;
+ const waitScanner=getScanner(document,window,{hash:savedHash,pathname:'/scanner/'},{replaceState(){}},
+  {mediaDevices:{getUserMedia:async option=>{permissions.push(option);return {getTracks:()=>[track]};}}},{ZXing:z},
+  (fn,delay)=>{const id={fn,delay,cancelled:false};queue.push(id);return id;},id=>{if(id)id.cancelled=true;});
+ waitScanner.startInventoryScanner();
+ assert.deepEqual(sent.map(x=>x.data.type),['ready']);
+ assert.equal(permissions.length,0,'A reserved scanner cannot turn on camera until Counts verifies the save');
+ windowEvents.message({...ack,data:{...ack.data,type:'start'}});
+ for(let i=0;i<5;i++)await Promise.resolve();
+ assert.equal(permissions.length,1);
+ queue.find(q=>q.delay===110&&!q.cancelled).fn();
+ assert.equal(sent.at(-1).data.value,'TEST-001');
+ windowEvents.message({...ack,data:{...ack.data,type:'next-product',location:'TEST-001'}});
+ assert.equal(stopped,false,'Location acceptance leaves the camera running');
+ assert.equal(el('locationBanner').textContent,'Location set: TEST-001');
+ label='TEST-PRODUCT';
+ for(let step=0;step<2;step++){const task=queue.filter(q=>q.delay===110&&!q.cancelled).at(-1);task.fn();}
+ assert.equal(sent.at(-1).data.value,'TEST-PRODUCT');
+ windowEvents.message(ack);
+ assert.equal(closed,true);assert.equal(stopped,true);
+ console.log('Live scanner validated: rear camera, trusted acknowledgment, continuous location-to-item, post-save activation and track cleanup.');
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

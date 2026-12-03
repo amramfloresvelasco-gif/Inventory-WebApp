@@ -5,3 +5,4 @@ h1{font-size:clamp(1.35rem,4vw,2rem);margin:0 0 .75rem}p{line-height:1.45}
 video{display:block;width:100%;max-height:62vh;object-fit:contain}.guide{position:absolute;inset:28% 10%;border:2px solid #89b8ff;border-radius:10px;pointer-events:none}
 .actions{display:flex;flex-wrap:wrap;gap:.65rem;margin-top:1rem}button{min-height:44px;padding:.7rem 1rem;background:#2360ac;color:white;border:1px solid #7cb3ff;border-radius:8px;font:inherit}
 button:focus-visible{outline:3px solid white;outline-offset:3px}.privacy{color:#bcc8da}.preview[hidden],button[hidden]{display:none}
+.location-banner{margin:.65rem 0;padding:.7rem .85rem;border:1px solid #5599f4;background:#153b69;border-radius:8px;font-weight:700}.location-banner[hidden]{display:none}

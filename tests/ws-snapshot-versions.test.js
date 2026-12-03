@@ -13,7 +13,12 @@ const products=[
 ];
 const physical=['A','B'].map(Team=>({SessionID:'S1',Team,WSItemID:'001',UOM:'Each',Quantity:12,EntryMethod:'Manual',Status:'ACTIVE'}));
 let authorized=true,locked=false,id=0,failWrite=false,failPromote=false,misread=false;
+const reviewDb={
+ getSheetByName:name=>grid[name]?mocks.invSheet_(name):null,
+ insertSheet:name=>{assert(locked);assert(!grid[name]);grid[name]=[];return mocks.invSheet_(name);}
+};
 const mocks={
+ INV_DB_ID:'test-db',
  invCatalogForSession_:()=>products,invSessionProductRows_:()=>products,
  INV_HEADERS:{InventorySessions:inventoryHeaders,WSSnapshots:snapshotHeaders,WSRows:balanceHeaders},
  invProductIndexSha256_:v=>crypto.createHash('sha256').update(v).digest('hex'),
@@ -22,7 +27,7 @@ const mocks={
  invCountingWarehouseIds_:()=>new Set(['1610']),
  invCorrectionSnapshot_:sessionId=>physical.filter(r=>r.SessionID===sessionId),
  Utilities:{getUuid:()=>String(++id),parseCsv:csv=>csv.trim().split(/\r?\n/).map(x=>x.split(','))},
- SpreadsheetApp:{flush:()=>assert(locked)},
+ SpreadsheetApp:{openById:id=>{assert.equal(id,'test-db');return reviewDb;},flush:()=>assert(locked)},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{assert(locked);locked=false;}})},
  invSheet_:name=>{
   const tab=grid[name];
@@ -39,7 +44,7 @@ const mocks={
  }
 };
 const ctx=vm.createContext(mocks);
-for(const file of ['Catalog.gs','WSSnapshots.gs','WSSnapshotVersions.gs','Reconciliation.gs'])
+for(const file of ['Catalog.gs','WSSnapshots.gs','WSSnapshotVersions.gs','Reconciliation.gs','ErpReview.gs'])
  vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
 vm.runInContext("invCountingWarehouseIds_=()=>new Set(['1610']);",ctx);
 const preview=ctx.apiInventoryAdminPreviewSnapshotUpload,commit=ctx.apiInventoryAdminConfirmSnapshotUpload,history=ctx.apiInventoryAdminWSSnapshotHistory,check=ctx.apiInventoryAdminValidateOfficialSnapshot;
@@ -115,9 +120,7 @@ console.log('PASS: snapshot intake, same-cutoff correction, preserved originals,
 
 const productHeaders=['WSItemID','ItemName','ClassOfMaterial','Barcode','UnitsPerCase','DefaultUOM','Source','SourceUpdatedAt','Active'];
 mocks.INV_HEADERS.ProductIndex=productHeaders;
-mocks.INV_DB_ID='fixture';
 grid.WSCatalogVersions=[['SnapshotID',...productHeaders]];
-mocks.SpreadsheetApp.openById=()=>({getSheetByName:name=>mocks.invSheet_(name)});
 mocks.CacheService={getScriptCache:()=>({remove:()=>{}})};
 const oldSheet=mocks.invSheet_;
 mocks.invSheet_=name=>{
@@ -229,6 +232,24 @@ assert.equal(splitStatus().grounded.id,g1.snapshotId);
 physical.push(...['A','B'].map(Team=>({SessionID:newSession.id,Team,WSItemID:'001',UOM:'Each',Quantity:2,EntryMethod:'Manual',Status:'ACTIVE'})));
 const report=()=>ctx.apiInventoryAdminReconciliationPreview({sessionId:newSession.id}).items.find(r=>r.id==='001');
 assert.deepEqual([report().physical,report().originalWS,report().originalDifference,report().officialWS,report().difference],[2,5,-3,5,-3]);
+assert.equal(report().review.status,'');assert.equal(grid.ERPComparisonReview,undefined,'Reading does not create the review sheet');
+const reviewIn={sessionId:newSession.id,baselineId:g1.snapshotId,itemId:'001',field:'status',value:'Explained',revision:''};
+const saveReview=ctx.apiInventoryAdminSaveErpReview;
+authorized=false;assert.throws(()=>saveReview(reviewIn),/Administrator/);authorized=true;
+assert.throws(()=>saveReview({...reviewIn,value:'Resolved'}),/Choose Match/);
+assert.throws(()=>saveReview({...reviewIn,itemId:'missing'}),/session catalog/);
+assert.throws(()=>saveReview({...reviewIn,field:'note',value:'x'.repeat(1001)}),/1,000/);
+assert.equal(grid.ERPComparisonReview,undefined);
+const savedReview=saveReview(reviewIn);
+const storedNote='=literal note, not a formula';
+const annotated=saveReview({...reviewIn,field:'note',value:storedNote,revision:savedReview.revision});
+assert.equal(annotated.status,'Explained');
+assert.equal(report().review.note,storedNote);
+assert.equal(report().review.revision,annotated.revision);
+assert.equal(grid.ERPComparisonReview.length,2,'Editing updates the same item record');
+assert.equal(grid.ERPComparisonReview[1][4],'admin@example.com');
+assert.match(grid.ERPComparisonReview[1][1],/^\{/);
+assert.throws(()=>saveReview({...reviewIn,revision:savedReview.revision}),/changed elsewhere/);
 latest[0][0].Units=2;latest[0][1].Units=0;
 const staged=load('LATEST'),followup=splitValidate(staged);
 failWrite=true;assert.throws(()=>write(staged,followup),/interrupted/);failWrite=false;
@@ -236,6 +257,7 @@ assert.equal(splitStatus().latest.id,g1.snapshotId);
 const l1=write(staged,followup);
 assert.equal(splitStatus().grounded.id,g1.snapshotId);assert.equal(splitStatus().latest.id,l1.snapshotId);
 assert.deepEqual([report().physical,report().originalWS,report().originalDifference,report().officialWS,report().difference],[2,5,-3,2,0]);
+assert.equal(report().review.status,'Explained','Latest-only replacement preserves the baseline review');
 latest[0][1].Units=1;
 const l2=write(load('LATEST'));
 assert.equal(report().difference,-1);assert.equal(splitStatus().latest.id,l2.snapshotId);
@@ -249,6 +271,13 @@ assert.equal(splitStatus().grounded.id,g1.snapshotId);assert.equal(splitStatus()
 const g2=write(replaceRequest,replaceReview,'REPLACE');
 assert.equal(splitStatus().grounded.id,g2.snapshotId);assert.equal(splitStatus().latest.id,g2.snapshotId);
 assert.deepEqual([report().physical,report().originalWS,report().originalDifference,report().officialWS,report().difference],[2,6,-4,6,-4]);
+assert.equal(report().review.status,'','A replacement baseline begins without the old review');
+assert.equal(grid.ERPComparisonReview.length,2,'Old baseline annotations are retained');
+assert.throws(()=>saveReview({...reviewIn,revision:annotated.revision}),/baseline changed/);
+const unexplained=saveReview({...reviewIn,baselineId:g2.snapshotId,value:'Unexplained'});
+assert.equal(report().review.status,unexplained.status);
+assert.equal(grid.ERPComparisonReview.length,3);
+
 assert.equal(history({sessionId:newSession.id}).versions.length,4);
 assert.equal(draftStore.size,0);
 assert(!locked);

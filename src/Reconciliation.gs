@@ -1,12 +1,13 @@
 /** Read-only reconciliation preview. No WS writes, no inventory freeze. */
+function invErpComparisonSnapshots_(session,registered){
+  if(session.GroundedWSSnapshotID)return invSplitBalanceLinks_(session,registered);
+  const legacy=invWsVersionHistory_(session,registered),latest=legacy[0];
+  return {grounded:latest,latest,legacy};
+}
 function invReconciliationPreview_(sessionId) {
   const {row:session}=invWsSnapshotSession_(sessionId);
-  const registered=invRows_('WSSnapshots'),split=!!session.GroundedWSSnapshotID;
-  let latest,grounded,legacy;
-  if(split)({grounded,latest}=invSplitBalanceLinks_(session,registered));
-  else{
-    legacy=invWsVersionHistory_(session,registered);latest=legacy[0];grounded=latest;
-  }
+  const split=!!session.GroundedWSSnapshotID;
+  const {grounded,latest,legacy}=invErpComparisonSnapshots_(session,invRows_('WSSnapshots'));
   if(!grounded||!latest)throw new Error('WS Baseline Inventory has not been imported for this session.');
   const snapshotId=String(latest.SnapshotID),originalSnapshotId=String(grounded.SnapshotID);
   const products=new Map(invSessionProductRows_(session,legacy).map(p=>[String(p.WSItemID),p]));
@@ -80,5 +81,8 @@ function apiInventoryAdminReconciliationPreview(input) {
   invRequireAdmin_();
   const sessionId=String(input&&input.sessionId||'').trim();
   if(!sessionId)throw new Error('Session required.');
-  return invReconciliationPreview_(sessionId);
+  const report=invReconciliationPreview_(sessionId);
+  const reviews=invErpReviewByItem_(sessionId,report.originalSnapshotId);
+  for(const item of report.items)item.review=reviews.get(item.id)||invErpReviewPublic_();
+  return report;
 }

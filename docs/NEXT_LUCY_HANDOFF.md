@@ -1806,3 +1806,7 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### ERP Comparison layout
 - The seven columns are Item (WS ID and name), Class of material, Count (including its unit), WS Baseline, Difference, WS Latest Snapshot, and Difference. The two Difference headers identify their source. Existing count-matching, snapshot selection, and difference calculations are unchanged; differences remain blank while team counts are unresolved.
+
+### ERP Comparison review
+- Filter by Class of material; sort every column in either direction by clicking its header. Status and Note appear immediately after the baseline Difference. Status starts blank and is entered by an administrator (Match green, Explained yellow, Unexplained red). Add or edit a note independently.
+- Reviews are saved by session, baseline snapshot and WS item ID in ERPComparisonReview with actor and timestamp. The sheet is created only on the first save. Latest-only uploads preserve reviews; replacing the baseline starts a fresh review and retains the old one. Status and notes never change counts or WS balances.

@@ -858,27 +858,63 @@ require('./location-admin.test.js');
  const nodes=new Map();
  const node=id=>{
   if(!nodes.has(id))nodes.set(id,{children:[],value:id==='erpSession'?'S':'',append(x){this.children.push(x);},
-   replaceChildren(){this.children=[];},addEventListener(name,fn){this[name]=fn;},setAttribute(k,v){this[k]=v;}});
+   replaceChildren(){this.children=[];},addEventListener(name,fn){this[name]=fn;},setAttribute(k,v){this[k]=v;},
+   showModal(){this.open=true;},close(){this.open=false;},focus(){}});
   return nodes.get(id);
  };
- const report={sessionId:'S',grounded:{},latest:{},bothTeamsStarted:true,invalid:[],items:[
+ const report={sessionId:'S',originalSnapshotId:'BASE',grounded:{},latest:{},bothTeamsStarted:true,invalid:[],items:[
   {id:'100',name:'Water Bottles',materialClass:'Packaging',unit:'Each',teamsMatch:true,physical:2,originalWS:5,originalDifference:-3,officialWS:2,difference:0},
   {id:'200',name:'Sample FG',materialClass:'Finished Good',unit:'Case',teamsMatch:false,teamA:3,teamB:2,originalWS:1,originalDifference:null,officialWS:2,difference:null}
  ]};
- const run={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
-  apiInventoryAdminReconciliationPreview(req){assert.equal(req.sessionId,'S');this.success(report);}};
- const start=script[1].indexOf('function refreshErpSessionOptions('),end=script[1].indexOf('let extendedRows=',start);
+ const writes=[];
+ const run={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},
+  apiInventoryAdminReconciliationPreview(req){assert.equal(req.sessionId,'S');this.success(report);},
+  apiInventoryAdminSaveErpReview(req){
+   writes.push(req);
+   if(req.value==='fail'){this.failure(Error('Save failed.'));return;}
+   const item=report.items.find(r=>r.id===req.itemId);
+   this.success({status:'',note:'',...item.review,[req.field]:req.value,revision:'r'+writes.length});
+  }};
+ const start=script[1].indexOf('const erpStatusChoices='),end=script[1].indexOf('let extendedRows=',start);
  new Function('el','document','invRun','setupTime','let erpReadVersion=0;'+script[1].slice(start,end))(
   node,{createElement:()=>node('erp-'+nodes.size)},()=>run,()=>'snapshot time');
  node('loadErpComparison').click();
  const getTable=()=>node('erpComparisonResults').children[0].children[0];
  const [head,body]=getTable().children;
- assert.deepEqual(head.children[0].children.map(n=>n.textContent),['Item','Class of material','Count','WS Baseline','Difference','WS Latest Snapshot','Difference']);
+ assert.deepEqual(head.children[0].children.map(n=>n.children[0].textContent),
+  ['Item','Class of material','Count','WS Baseline','Difference','Status','Note','WS Latest Snapshot','Difference']);
  assert.equal(head.children[0].children[4].title,'Count minus WS Baseline');
- assert.equal(head.children[0].children[6].title,'Count minus WS Latest Snapshot');
- assert.deepEqual(body.children[0].children.map(n=>n.textContent),['100 · Water Bottles','Packaging','2 Each','5','-3','2','0']);
- assert.deepEqual(body.children[1].children.map(n=>n.textContent),['200 · Sample FG','Finished Good','A 3 / B 2 Case','1','—','2','—']);
+ assert.equal(head.children[0].children[8].title,'Count minus WS Latest Snapshot');
+ const rowValues=row=>row.children.filter((_,i)=>i!==5&&i!==6).map(n=>n.textContent);
+ assert.deepEqual(rowValues(body.children[0]),['100 · Water Bottles','Packaging','2 Each','5','-3','2','0']);
+ assert.deepEqual(rowValues(body.children[1]),['200 · Sample FG','Finished Good','A 3 / B 2 Case','1','—','2','—']);
+ const rows=()=>getTable().children[1].children;
+ const header=i=>getTable().children[0].children[0].children[i];
+ header(3).children[0].click();assert.equal(rows()[0].children[0].textContent,'200 · Sample FG');
+ assert.equal(header(3)['aria-sort'],'ascending');
+ header(3).children[0].click();assert.equal(rows()[0].children[0].textContent,'100 · Water Bottles');
+ assert.equal(header(3)['aria-sort'],'descending');
+ const filter=node('erpMaterialFilter');
+ assert.deepEqual(filter.children.map(x=>x.value),['','Finished Good','Packaging']);
+ filter.value='Packaging';filter.change();assert.equal(rows().length,1);
+ const selectStatus=value=>{const sel=rows()[0].children[5].children[0];sel.value=value;sel.change();};
+ selectStatus('Match');
+ assert.deepEqual(writes.at(-1),{sessionId:'S',baselineId:'BASE',itemId:'100',field:'status',value:'Match',revision:''});
+ assert.match(rows()[0].children[5].className,/erp-status-match/);
+ selectStatus('Explained');
+ assert.match(rows()[0].children[5].className,/erp-status-explained/);
+ selectStatus('Unexplained');
+ assert.match(rows()[0].children[5].className,/erp-status-unexplained/);
+ rows()[0].children[6].children[0].click();
+ assert(node('erpNoteDialog').open);
+ node('erpNoteText').value='fail';node('erpNoteForm').submit({preventDefault(){}});
+ assert(node('erpNoteDialog').open);assert.match(node('erpNoteMessage').textContent,/Save failed/);
+ node('erpNoteText').value='Adjusted in WS';node('erpNoteForm').submit({preventDefault(){}});
+ assert(!node('erpNoteDialog').open);
+ assert.equal(writes.at(-1).field,'note');assert.equal(writes.at(-1).revision,'r3');
+ assert.equal(rows()[0].children[6].children[0].textContent,'Adjusted in WS');
+ filter.value='';filter.change();
  report.bothTeamsStarted=false;node('loadErpComparison').click();
- assert.equal(getTable().children[1].children[1].children[2].textContent,'Waiting for both teams');
- console.log('PASS: ERP Comparison shows seven columns and the two independent differences');
+ assert.equal(rows()[1].children[2].textContent,'Waiting for both teams');
+ console.log('PASS: ERP filter, bidirectional sort, independent differences and all review statuses and notes');
 }

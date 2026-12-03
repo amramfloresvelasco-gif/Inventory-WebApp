@@ -156,6 +156,19 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 #managedLocationDialog{width:min(30rem,calc(100% - 2rem));max-height:90vh;overflow:auto;border:1px solid #bac8db;border-radius:12px;padding:1rem;box-sizing:border-box}
 #managedLocationDialog::backdrop{background:#0f172a80}
 #managedLocationDialog input{width:100%;box-sizing:border-box}
+.erp-toolbar{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
+.erp-toolbar label{min-width:0}.erp-toolbar select{min-width:10rem}
+.erp-sort{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:left;padding:4px;margin:0;width:auto;min-height:32px}
+.erp-sort:hover,.erp-sort:focus-visible{text-decoration:underline}
+.erp-review-status select{margin:0;min-width:9rem;color:inherit;background:transparent}
+td.erp-status-match{background:#d9ead3;color:#216025}
+td.erp-status-explained{background:#fff2cc;color:#785500}
+td.erp-status-unexplained{background:#f4cccc;color:#a00000}
+.erp-note-cell{min-width:8rem;max-width:23rem}
+.erp-note-cell button{white-space:pre-wrap;text-align:left;overflow-wrap:anywhere;max-width:100%}
+#erpNoteDialog{width:min(32rem,calc(100% - 2rem));max-height:90vh;overflow:auto;box-sizing:border-box;border:1px solid #bac8db;border-radius:12px;padding:1rem}
+#erpNoteDialog::backdrop{background:#0f172a80}
+#erpNoteText{display:block;width:100%;min-height:6rem;resize:vertical;box-sizing:border-box}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
@@ -249,10 +262,18 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <table class="product-change-table"><thead><tr><th scope="col">Timestamp</th><th scope="col">User</th><th scope="col">Count</th>
 <th scope="col">Location</th><th scope="col">Item</th><th scope="col">Class of material</th><th scope="col">Line type</th><th scope="col">Cases</th><th scope="col">Loose bottles</th><th scope="col">Other quantity</th><th scope="col">Notes</th><th scope="col">Status</th></tr></thead>
 <tbody id="mapEntriesRows"></tbody></table></div><button id="mapEntriesMore" type="button" hidden>Load more entries</button></section>
-</section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Read-only comparison. Team A/B totals must agree for an item to show a physical count. This preview does not finalize or freeze counts.</p>
-<label for="erpSession">Inventory session</label><select id="erpSession"></select>
-<button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button>
-<p id="erpComparisonStatus" role="status"></p><div id="erpComparisonResults"></div></section></div>
+</section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">Team A/B totals must agree for an item to show a physical count. Status and notes are for reviewing the baseline difference; they do not change counts or WS snapshots.</p>
+<div class="erp-toolbar">
+<label for="erpSession">Inventory session<select id="erpSession"></select></label>
+<label for="erpMaterialFilter">Class of material<select id="erpMaterialFilter" disabled><option value="">All classes</option></select></label>
+<button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button></div>
+<p id="erpComparisonStatus" role="status"></p><p id="erpReviewStatus" role="status"></p><div id="erpComparisonResults"></div>
+<dialog id="erpNoteDialog" aria-labelledby="erpNoteTitle"><form id="erpNoteForm">
+<h3 id="erpNoteTitle">Edit Note</h3><p id="erpNoteItem"></p>
+<label for="erpNoteText">Note</label><textarea id="erpNoteText" rows="5" maxlength="1000"></textarea>
+<p id="erpNoteMessage" role="status"></p>
+<div class="location-admin-actions"><button id="erpNoteCancel" class="inventory-link" type="button">Cancel</button>
+<button id="erpNoteSave" type="submit">Save Note</button></div></form></dialog></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
 </div></main>
@@ -1119,16 +1140,150 @@ for(const mode of setupModes){
 el('sessionValidateOfficial').addEventListener('click',validateSetupNames);
 el('inventoryName').addEventListener('input',renderSessionSetup);
 
+const erpStatusChoices=['Match','Explained','Unexplained'];
+const erpColumns=[
+ ['item','Item',x=>x.name||x.id],['material','Class of material',x=>x.materialClass],['count','Count',x=>x.physical],
+ ['baseline','WS Baseline',x=>x.originalWS],['baselineDiff','Difference',x=>x.originalDifference,'Count minus WS Baseline'],
+ ['status','Status',x=>x.review?.status],['note','Note',x=>x.review?.note],['latest','WS Latest Snapshot',x=>x.officialWS],
+ ['latestDiff','Difference',x=>x.difference,'Count minus WS Latest Snapshot']
+];
+let erpReport=null,erpNoteEdit=null,erpSort={key:'',direction:1};
+const erpReviewPending=new Set();
+const erpCompareText=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 function refreshErpSessionOptions(rows,active){
  const select=el('erpSession'),old=select.value;
  select.replaceChildren();
  for(const r of rows){const option=document.createElement('option');option.value=r.id;option.textContent=r.name||r.id;select.append(option);}
  select.value=rows.some(r=>r.id===old)?old:active||rows[0]?.id||'';
+ if(erpReport&&erpReport.sessionId!==select.value)clearErpResults();
  el('loadErpComparison').disabled=!select.value;
 }
 function clearErpResults(text=''){
- ++erpReadVersion;el('erpComparisonResults').replaceChildren();el('erpComparisonStatus').textContent=text;
+ ++erpReadVersion;erpReport=null;
+ el('erpComparisonResults').replaceChildren();el('erpComparisonStatus').textContent=text;
+ el('erpReviewStatus').textContent='';el('erpMaterialFilter').disabled=true;
  el('loadErpComparison').disabled=!el('erpSession').value;
+}
+function erpClass(x){return String(x.materialClass||'').trim()||'Unclassified';}
+function erpRefreshClassOptions(){
+ const select=el('erpMaterialFilter'),old=select.value||'';
+ const values=[...new Set(erpReport.items.map(erpClass))].sort(erpCompareText.compare);
+ select.replaceChildren();
+ for(const value of ['',...values]){
+  const option=document.createElement('option');option.value=value;option.textContent=value||'All classes';select.append(option);
+ }
+ select.value=values.includes(old)?old:'';
+ select.disabled=!values.length;
+}
+function erpVisibleItems(){
+ const filter=el('erpMaterialFilter').value;
+ const items=erpReport.items.filter(x=>!filter||erpClass(x)===filter);
+ const column=erpColumns.find(c=>c[0]===erpSort.key);
+ if(!column)return items;
+ return items.sort((a,b)=>{
+  const left=column[2](a),right=column[2](b),miss=x=>x==null||x==='';
+  if(miss(left)!==miss(right))return miss(left)?1:-1;
+  if(miss(left))return erpCompareText.compare(a.id,b.id);
+  const cmp=typeof left==='number'&&typeof right==='number'?left-right:erpCompareText.compare(left,right);
+  return cmp*erpSort.direction||erpCompareText.compare(a.id,b.id);
+ });
+}
+function erpItemLabel(x){return x.name?x.id+' · '+x.name:x.id;}
+function renderErpComparison(){
+ if(!erpReport)return;
+ const target=el('erpComparisonResults'),left=target.firstElementChild?.scrollLeft||0;
+ const scroller=document.createElement('div');scroller.className='product-change-scroll';scroller.tabIndex=0;
+ scroller.setAttribute('role','region');scroller.setAttribute('aria-label','ERP comparison results');
+ const table=document.createElement('table');table.className='product-change-table';
+ const header=document.createElement('tr'),thead=document.createElement('thead'),tbody=document.createElement('tbody');
+ for(const [key,title,,description] of erpColumns){
+  const th=document.createElement('th');th.scope='col';
+  const button=document.createElement('button');button.id='erp-sort-'+key;button.type='button';button.className='erp-sort';
+  const sorted=erpSort.key===key;
+  button.textContent=title+(sorted?(erpSort.direction===1?' ▲':' ▼'):'');
+  if(sorted)th.setAttribute('aria-sort',erpSort.direction===1?'ascending':'descending');
+  button.setAttribute('aria-label','Sort by '+(description||title));
+  if(description)th.title=description;
+  button.addEventListener('click',()=>{
+   erpSort={key,direction:sorted?-erpSort.direction:1};renderErpComparison();el('erp-sort-'+key)?.focus();
+  });
+  th.append(button);header.append(th);
+ }
+ thead.append(header);table.append(thead);
+ const show=v=>v==null?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:6});
+ const items=erpVisibleItems();
+ if(!items.length){
+  const row=document.createElement('tr'),cell=document.createElement('td');
+  cell.colSpan=erpColumns.length;cell.textContent='No items match this filter.';row.append(cell);tbody.append(row);
+ }
+ for(const x of items){
+  const row=document.createElement('tr');
+  const unit=x.unit?' '+x.unit:'',count=x.teamsMatch?show(x.physical)+unit:erpReport.bothTeamsStarted===false?'Waiting for both teams':
+   'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
+  const values=[erpItemLabel(x),x.materialClass||'—',count,show(x.originalWS),show(x.originalDifference)];
+  for(const v of values){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
+  const status=x.review?.status||'',statusCell=document.createElement('td');
+  statusCell.className='erp-review-status'+(erpStatusChoices.includes(status)?' erp-status-'+status.toLowerCase():'');
+  const select=document.createElement('select');
+  select.setAttribute('aria-label','Review status for '+erpItemLabel(x));select.disabled=erpReviewPending.has(x);
+  for(const choice of ['',...erpStatusChoices]){
+   const option=document.createElement('option');option.textContent=choice||'Select status';option.value=choice;
+   option.disabled=!choice;select.append(option);
+  }
+  select.value=status;
+  select.addEventListener('change',()=>saveErpReview(x,'status',select.value));
+  statusCell.append(select);row.append(statusCell);
+  const noteCell=document.createElement('td');noteCell.className='erp-note-cell';
+  const noteButton=document.createElement('button');noteButton.type='button';noteButton.className='inventory-link';
+  noteButton.textContent=x.review?.note||'Add note';noteButton.disabled=erpReviewPending.has(x);
+  noteButton.setAttribute('aria-label',(x.review?.note?'Edit':'Add')+' note for '+erpItemLabel(x));
+  noteButton.addEventListener('click',()=>openErpNote(x));noteCell.append(noteButton);row.append(noteCell);
+  for(const v of [show(x.officialWS),show(x.difference)]){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
+  tbody.append(row);
+ }
+ table.append(tbody);scroller.append(table);target.replaceChildren();target.append(scroller);scroller.scrollLeft=left;
+ if(erpReport.invalid.length){
+  const list=document.createElement('ul');
+  for(const issue of erpReport.invalid.slice(0,100)){const li=document.createElement('li');li.textContent=[issue.id,issue.source,issue.reason].filter(Boolean).join(' · ');list.append(li);}
+  target.append(list);
+ }
+}
+function openErpNote(item){
+ if(!erpReport?.items.includes(item)||erpReviewPending.has(item))return;
+ erpNoteEdit=item;el('erpNoteItem').textContent=erpItemLabel(item);el('erpNoteText').value=item.review?.note||'';
+ el('erpNoteMessage').textContent='';el('erpNoteDialog').showModal();el('erpNoteText').focus();
+}
+function closeErpNote(){
+ if(erpReviewPending.has(erpNoteEdit))return;
+ el('erpNoteDialog').close();erpNoteEdit=null;
+}
+function lockErpNote(locked){
+ for(const id of ['erpNoteSave','erpNoteCancel','erpNoteText'])el(id).disabled=locked;
+}
+function saveErpReview(item,field,value){
+ const report=erpReport;
+ if(!report?.items.includes(item)||erpReviewPending.has(item))return;
+ const editingNote=field==='note',message=el(editingNote?'erpNoteMessage':'erpReviewStatus');
+ const payload={sessionId:report.sessionId,baselineId:report.originalSnapshotId,itemId:item.id,field,value,revision:item.review?.revision||''};
+ erpReviewPending.add(item);
+ if(editingNote)lockErpNote(true);
+ message.textContent='Saving…';renderErpComparison();
+ const done=()=>{erpReviewPending.delete(item);if(editingNote)lockErpNote(false);};
+ const failed=e=>{
+  done();
+  if(erpReport!==report){if(editingNote&&erpNoteEdit===item)closeErpNote();return;}
+  message.textContent=e?.message||String(e);renderErpComparison();
+ };
+ try{
+  invRun().withSuccessHandler(review=>{
+   if(!review||typeof review.revision!=='string'){failed(new Error('The save was not confirmed. Run ERP Comparison again.'));return;}
+   done();item.review=review;
+   if(editingNote&&erpNoteEdit===item)closeErpNote();
+   if(erpReport!==report)return;
+   el('erpReviewStatus').textContent=(editingNote?'Note':'Status')+' saved for '+erpItemLabel(item)+'.';
+   renderErpComparison();
+  }).withFailureHandler(failed).apiInventoryAdminSaveErpReview(payload);
+ }catch(e){failed(e);}
 }
 function runErpComparison(){
  const sessionId=el('erpSession').value;
@@ -1138,47 +1293,21 @@ function runErpComparison(){
  el('loadErpComparison').disabled=true;
  invRun().withSuccessHandler(r=>{
   if(stamp!==erpReadVersion||r.sessionId!==sessionId)return;
-  const target=el('erpComparisonResults');
+  erpReport=r;
   el('loadErpComparison').disabled=false;
   el('erpComparisonStatus').textContent='Baseline: '+setupTime(r.grounded)+' · Latest: '+setupTime(r.latest)+
    (r.invalid.length?' · '+r.invalid.length+' issues in this preview.':'')+(r.bothTeamsStarted===false?' · Waiting for both teams to start.':'');
-  const scroller=document.createElement('div');scroller.className='product-change-scroll';
-  const table=document.createElement('table');table.className='product-change-table';
-  const header=document.createElement('tr');
-  const columns=['Item','Class of material','Count','WS Baseline','Difference','WS Latest Snapshot','Difference'];
-  columns.forEach((title,i)=>{
-   const th=document.createElement('th');th.scope='col';th.textContent=title;
-   if(i===4||i===6){
-    const description=i===4?'Count minus WS Baseline':'Count minus WS Latest Snapshot';
-    th.title=description;th.setAttribute('aria-label','Difference: '+description);
-   }
-   header.append(th);
-  });
-  const thead=document.createElement('thead');thead.append(header);table.append(thead);
-  const tbody=document.createElement('tbody');
-  const show=v=>v==null?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:6});
-  for(const x of r.items){
-   const row=document.createElement('tr');
-   const unit=x.unit?' '+x.unit:'';
-   const count=x.teamsMatch?show(x.physical)+unit:r.bothTeamsStarted===false?'Waiting for both teams':
-    'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
-   const fields=[x.name?x.id+' · '+x.name:x.id,x.materialClass||'—',count,
-    show(x.originalWS),show(x.originalDifference),show(x.officialWS),show(x.difference)];
-   for(const v of fields){const td=document.createElement('td');td.textContent=v;row.append(td);}
-   tbody.append(row);
-  }
-  table.append(tbody);scroller.append(table);target.append(scroller);
-  if(r.invalid.length){
-   const list=document.createElement('ul');
-   for(const issue of r.invalid.slice(0,100)){const li=document.createElement('li');li.textContent=[issue.id,issue.source,issue.reason].filter(Boolean).join(' · ');list.append(li);}
-   target.append(list);
-  }
+  erpRefreshClassOptions();renderErpComparison();
  }).withFailureHandler(e=>{
   if(stamp!==erpReadVersion)return;el('loadErpComparison').disabled=false;el('erpComparisonStatus').textContent=e.message||String(e);
  }).apiInventoryAdminReconciliationPreview({sessionId});
 }
 el('erpSession').addEventListener('change',()=>clearErpResults());
 el('loadErpComparison').addEventListener('click',runErpComparison);
+el('erpMaterialFilter').addEventListener('change',renderErpComparison);
+el('erpNoteCancel').addEventListener('click',closeErpNote);
+el('erpNoteDialog').addEventListener('cancel',e=>{e.preventDefault();closeErpNote();});
+el('erpNoteForm').addEventListener('submit',e=>{e.preventDefault();if(erpNoteEdit)saveErpReview(erpNoteEdit,'note',el('erpNoteText').value);});
 
 let extendedRows=null,extendedMeta=null;
 function extendedStatus(t){el('extendedStatus').textContent=t}

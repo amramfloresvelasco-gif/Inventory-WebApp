@@ -63,6 +63,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .location-reconciliation{margin-top:18px}
 .location-reconciliation h4{margin:0 0 8px}
 .location-zone-table{min-width:900px}
+.location-zone-table:not(.zone-users-visible) .zone-user{display:none}
 .location-zone-table thead .zone-team-a{background:#d6e9fb;color:#113e66}
 .location-zone-table thead .zone-team-b{background:#dfefd0;color:#315320}
 .location-zone-total th,.location-zone-total td{background:#edf2f9;font-weight:700}
@@ -588,7 +589,8 @@ function renderLocationReconciliation(r){
  const thead=document.createElement('thead'),head=document.createElement('tr');
  ['Item','Count 1 · Team A','User','Actions','Count 2 · Team B','User','Actions','Difference (1 − 2)'].forEach((label,i)=>{
   const th=document.createElement('th');th.scope='col';th.textContent=label;
-  if(i===1)th.className='zone-team-a';if(i===4)th.className='zone-team-b';head.append(th);
+  if(i===1)th.className='zone-team-a';if(i===4)th.className='zone-team-b';
+  if(i===2||i===5)th.className='zone-user';head.append(th);
  });
  thead.append(head);table.append(thead);
  const tbody=document.createElement('tbody');
@@ -598,12 +600,17 @@ function renderLocationReconciliation(r){
  const labels={mismatch:'Third count needed',match:'Match',waiting:'Waiting for count',review:'Needs review'};
  const rank={mismatch:0,review:1,waiting:2,match:3};
  const ordered=[...items].sort((a,b)=>(rank[a.status]??4)-(rank[b.status]??4)||String(a.name).localeCompare(String(b.name)));
+ const itemKey=item=>JSON.stringify([item.id,item.unit]);
+ const expandableKeys=ordered.filter(item=>(item.linesA?.length||item.linesB?.length)).map(itemKey);
+ const updateUserColumns=()=>{
+  table.className='product-change-table location-zone-table'+
+   (expandableKeys.some(key=>expandedZoneItems.has(key))?' zone-users-visible':'');
+ };
  for(const [itemIndex,item] of ordered.entries()){
   const sum=document.createElement('tr');sum.className='location-zone-total';
   const a=item.linesA||[],b=item.linesB||[];
-  const users=lines=>[...new Set(lines.map(x=>x.user).filter(Boolean))].join(', ');
   const itemName=String(item.name||item.id)+(item.unit?' · '+item.unit:'');
-  const lineCount=Math.max(a.length,b.length),key=JSON.stringify([item.id,item.unit]);
+  const lineCount=Math.max(a.length,b.length),key=itemKey(item);
   const th=document.createElement('th');th.scope='row';sum.append(th);
   const detailRows=[];
   if(lineCount){
@@ -617,21 +624,22 @@ function renderLocationReconciliation(r){
     const expanded=expandedZoneItems.has(key);
     toggle.setAttribute('aria-expanded',String(expanded));icon.textContent=expanded?'−':'+';
     for(const detail of detailRows)detail.hidden=!expanded;
+    updateUserColumns();
    };
    const flip=()=>{if(expandedZoneItems.has(key))expandedZoneItems.delete(key);else expandedZoneItems.add(key);update();};
    sum.addEventListener('click',flip);
    toggle.addEventListener('click',event=>{event.stopPropagation();flip();});
    update();
   }else th.textContent=itemName;
-  cell(sum,zoneQuantity(item.totalA));cell(sum,users(a));cell(sum,'');
-  cell(sum,zoneQuantity(item.totalB));cell(sum,users(b));cell(sum,'');
+  cell(sum,zoneQuantity(item.totalA));cell(sum,'','zone-user');cell(sum,'');
+  cell(sum,zoneQuantity(item.totalB));cell(sum,'','zone-user');cell(sum,'');
   cell(sum,item.status==='mismatch'?zoneQuantity(item.difference)+' · '+labels.mismatch:(labels[item.status]||''),'zone-'+item.status);
   tbody.append(sum);
   for(let i=0;i<lineCount;i++){
    const tr=document.createElement('tr');tr.className='location-zone-line';tr.id='zone-item-'+itemIndex+'-line-'+i;
    tr.hidden=!expandedZoneItems.has(key);detailRows.push(tr);cell(tr,item.name||item.id);
    for(const [line,team] of [[a[i],'Count 1'],[b[i],'Count 2']]){
-    cell(tr,line?zoneQuantity(line.qty)+(line.unit?' '+line.unit:''):'');cell(tr,line?.user||'');
+    cell(tr,line?zoneQuantity(line.qty)+(line.unit?' '+line.unit:''):'');cell(tr,line?.user||'','zone-user');
     const actions=cell(tr,'','zone-line-actions');
     if(line)for(const [show,label,action] of [[line.canEdit,'Edit Qty','edit'],[line.canVoid,'Void Line','void']]){
      if(!show)continue;
@@ -643,7 +651,7 @@ function renderLocationReconciliation(r){
    cell(tr,'');tbody.append(tr);
   }
  }
- table.append(tbody);target.append(table);
+ updateUserColumns();table.append(tbody);target.append(table);
 }
 function openAdminCountEditor(item,line,team,action){
  const sessionId=activeSession()?.id,locationId=focusedMapLocation;

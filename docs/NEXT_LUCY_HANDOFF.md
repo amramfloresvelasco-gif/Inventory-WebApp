@@ -1792,3 +1792,6 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### Reconciliation Zone summary-first display
 - Removed the redundant location-status strip and kept the selected location ID in the Reconciliation Zone heading area. Product summaries stay visible with discrepancies first; clicking a summary or its keyboard-accessible toggle shows or hides its individual lines and existing edit/void actions. A new location starts collapsed. This is display-only and does not change the Count Entries table or audit behavior.
+
+### Reconciliation User columns
+- User columns in the Reconciliation Zone appear only while one or more item details are expanded. Users are shown only on those individual lines, not on product summaries. The bottom Count Entries table is unchanged.

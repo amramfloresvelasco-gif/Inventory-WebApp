@@ -78,3 +78,49 @@ assert(/details\.replaceChildren\(\);\s*el\('palletPreview'\)\.textContent='';/.
 assert(/el\('palletPreviewPanel'\)\.hidden=!fg;\s*if\(!fg\)return;/.test(script[1]),
  'Non-FG product must hide cleared pallet preview');
 console.log('Stage 79: stale pallet preview clearing guards passed');
+
+// Exercise the real count-entry handlers without a browser, Apps Script, or database.
+const entryScript=fs.readFileSync('src/InventoryEntry.html','utf8').match(/<script>([\s\S]*?)<\/script>/);
+assert(entryScript,'Count-entry script missing');
+const entryField=new Map();
+const entryEl=id=>{
+ if(!entryField.has(id))entryField.set(id,{
+  value:({empty:'COUNT',casesPerPallet:'0',pallets:'1',bottles:'0'})[id]||'',
+  checked:false,style:{},dataset:{},events:{},addEventListener(name,fn){this.events[name]=fn;},
+  setAttribute(){},replaceChildren(){this.value='';},add(){},focus(){}
+ });
+ return entryField.get(id);
+};
+const countEntryDocument={getElementById:entryEl,querySelectorAll:()=>[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){}};
+let onSuccess,sentRequest;
+const entryRpc={
+ withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(){return this;},
+ apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[],locations:[
+  {locationId:'LRA-C1-L1',barcode:'Scan-101',warehouse:'Lynnville',bay:'Bay 1'},
+  {locationId:'Conflict-1',barcode:'Conflict-1',warehouse:'Lynnville',bay:'Bay 1'},
+  {locationId:'conflict-1',barcode:'conflict-1',warehouse:'Lynnville',bay:'Bay 2'}
+ ]});},
+ apiInventoryEntrySubmit(request){sentRequest=request;}
+};
+new Function('document','Option','google','sessionStorage','globalThis','crypto',entryScript[1])(
+ countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){}},
+ {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'});
+entryEl('team').value='A';
+entryEl('team').events.change();
+const lookupLocation=scan=>{entryEl('location').value=scan;entryEl('location').events.input();return entryEl('locationStatus').textContent;};
+for(const scan of ['LRA-C1-L1','lra-c1-l1','LrA-c1-L1','  lra-c1-l1  ','sCaN-101']){
+ assert.strictEqual(lookupLocation(scan),'Warehouse: Lynnville | Bay: Bay 1 | Location: LRA-C1-L1');
+ assert.strictEqual(entryEl('product').disabled,false);
+}
+assert.match(lookupLocation('unknown'),/Unknown location/);
+assert.strictEqual(entryEl('product').disabled,true);
+assert.match(lookupLocation('CONFLICT-1'),/Ambiguous location/);
+assert.strictEqual(entryEl('product').disabled,true);
+entryEl('locationSelect').value='conflict-1';
+entryEl('locationSelect').events.change();
+assert.match(entryEl('locationStatus').textContent,/Bay 2 \| Location: conflict-1$/);
+lookupLocation('lra-c1-l1');
+entryEl('empty').value='EMPTY';
+entryEl('stay').events.click();
+assert.strictEqual(sentRequest.locationId,'LRA-C1-L1','Submit must use the original stored location ID');
+console.log('Count-entry location casing, ambiguity and canonical submission passed');

@@ -91,14 +91,29 @@ function bayChanged(){
 el('warehouse').addEventListener('change',warehouseChanged);
 el('bay').addEventListener('change',bayChanged);
 el('locationSelect').addEventListener('change',()=>{resolvedLocation=locations.find(x=>x.locationId===el('locationSelect').value)||null;el('location').value=resolvedLocation?resolvedLocation.barcode:'';el('locationStatus').textContent=locationDescription(resolvedLocation);update();setSaveButtons();});
+function locationLookupKey(value){return String(value??'').trim().toUpperCase();}
+function buildLocationIndex(rows){
+ const index=new Map();
+ for(const row of rows){
+  for(const value of [row.locationId,row.barcode]){
+   const key=locationLookupKey(value);
+   if(!key)continue;
+   // A case-only collision must never pick an arbitrary location.
+   index.set(key,!index.has(key)||index.get(key)===row?row:null);
+  }
+ }
+ return index;
+}
 function resolveLocation(){
- resolvedLocation=locationIndex.get(el('location').value.trim())||null;
+ const input=el('location').value.trim(), key=locationLookupKey(input);
+ const match=locationIndex.get(key);
+ resolvedLocation=match||null;
  el('warehouse').value=resolvedLocation?resolvedLocation.warehouse:'';
  options('bay',resolvedLocation?locations.filter(x=>x.warehouse===resolvedLocation.warehouse).map(x=>x.bay):[],'Choose bay');
  if(resolvedLocation)el('bay').value=resolvedLocation.bay;
  options('locationSelect',resolvedLocation?locations.filter(x=>x.warehouse===resolvedLocation.warehouse&&x.bay===resolvedLocation.bay).map(x=>x.locationId):[],'Choose location');
  if(resolvedLocation)el('locationSelect').value=resolvedLocation.locationId;
- el('locationStatus').textContent=resolvedLocation?locationDescription(resolvedLocation):(el('location').value.trim()?'Unknown location barcode':'Scan or select location');update();setSaveButtons();
+ el('locationStatus').textContent=resolvedLocation?locationDescription(resolvedLocation):(match===null?'Ambiguous location barcode or ID; select it manually':input?'Unknown location barcode':'Scan or select location');update();setSaveButtons();
 }
 el('location').addEventListener('input',resolveLocation);
 el('location').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();resolveLocation();if(contextReady()&&!el('product').disabled){showCountTab(2);el('product').focus();}}});
@@ -147,6 +162,6 @@ function submit(change){
 el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!el('stay').disabled)submit(false);}});
 el('stay').addEventListener('click',()=>submit(false));el('change').addEventListener('click',()=>submit(true));
 document.addEventListener('input',setSaveButtons);document.addEventListener('change',setSaveButtons);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=new Map(locations.map(x=>[x.barcode,x]));productIndex=new Map(r.products.map(x=>[x.barcode,x]));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){showCountTab(3);lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.map(x=>[x.barcode,x]));productsReady=true;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};r=readiness;el('saveStatus').textContent='Available writers: '+['pallet','material','empty'].filter(k=>r[k]).join(', ');try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){showCountTab(3);lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission — Team '+pending.request.team+' / '+pending.request.locationId+' / '+pending.request.mode+' / '+pending.request.productId+' / quantity '+pending.request.quantity+' × '+pending.request.pallets+' / loose '+pending.request.looseBottles+' — retry same ID';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
 </script></body></html>

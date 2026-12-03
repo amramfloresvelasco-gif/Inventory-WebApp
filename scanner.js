@@ -1,13 +1,14 @@
 'use strict';
 const SCAN_PROTOCOL='bmd-inventory-live-scan-v1';
 function parseScannerRequest(hash){
- const p=new URLSearchParams(String(hash).replace(/^#/,'')),nonce=p.get('nonce'),target=p.get('target');
+ const p=new URLSearchParams(String(hash).replace(/^#/,'')),nonce=p.get('nonce'),target=p.get('target'),flow=p.get('flow');
  let origin;
  try{origin=new URL(p.get('origin'));}catch(_){return null;}
  if(origin.origin!==p.get('origin')||origin.protocol!=='https:'||origin.port||
    !/^(script\.google\.com|script\.googleusercontent\.com|[a-z0-9-]+-script\.googleusercontent\.com)$/.test(origin.hostname)||
    !/^[A-Za-z0-9_-]{24,80}$/.test(nonce||'')||!['location','product'].includes(target))return null;
- return {origin:origin.origin,nonce,target};
+ if(flow&&!['continuous','wait'].includes(flow))return null;
+ return {origin:origin.origin,nonce,target,...(flow?{flow}:{})};
 }
 function scannerFrameReader(z){
  const reader=new z.MultiFormatReader();
@@ -32,7 +33,13 @@ function startInventoryScanner(){
  history.replaceState(null,'',location.pathname);
  el('heading').textContent=req.target==='location'?'Scan location':'Scan product';
  back.hidden=false;
- let stream=null,timer=null,ackTimer=null,generation=0,running=false,waiting=false,last='',stable=0,rejected='',frameNo=0;
+ let stream=null,timer=null,ackTimer=null,generation=0,running=false,waiting=false,last='',stable=0,rejected='',frameNo=0,lastAt=0;
+ let authorized=req.flow!=='wait';
+ function displayLocation(value){
+  if(typeof value!=='string'||!value||value.length>200)return;
+  const banner=el('locationBanner');banner.textContent='Location set: '+value;banner.hidden=false;
+ }
+ function scanPrompt(){return req.target==='location'?'Point the camera at the location barcode.':'Point the camera at the product barcode.';}
  const ping=(type,data={})=>{try{opener.postMessage({protocol:SCAN_PROTOCOL,nonce:req.nonce,type,...data},req.origin);}catch(_){}};
  const stop=()=>{
   generation++;running=false;waiting=false;clearTimeout(timer);clearTimeout(ackTimer);
@@ -44,7 +51,16 @@ function startInventoryScanner(){
  back.addEventListener('click',()=>{ping('cancel');leave();});
  window.addEventListener('pagehide',stop);
  window.addEventListener('message',event=>{
-  if(!scannerReplyMatches(event,opener,req)||!waiting)return;
+  if(!scannerReplyMatches(event,opener,req))return;
+  if(event.data.type==='start'&&!authorized&&req.flow==='wait'){
+   authorized=true;displayLocation(event.data.location);begin();return;
+  }
+  if(!waiting)return;
+  if(event.data.type==='next-product'&&req.target==='location'){
+   clearTimeout(ackTimer);waiting=false;rejected=last;last='';stable=0;req.target='product';
+   el('heading').textContent='Scan first item';displayLocation(event.data.location);
+   status.textContent=scanPrompt();return;
+  }
   if(event.data.type==='accepted'){status.textContent='Barcode found. Returning to Counts…';leave();}
   if(event.data.type==='rejected'){
    clearTimeout(ackTimer);waiting=false;rejected=last;last='';stable=0;
@@ -52,7 +68,7 @@ function startInventoryScanner(){
   }
  });
  async function begin(){
-  if(running||stream)return;
+  if(!authorized||running||stream)return;
   if(!navigator.mediaDevices?.getUserMedia||!globalThis.ZXing){failed('Live scanning is not available in this browser. Return to Counts and use Photo scan.');return;}
   const current=++generation;
   start.hidden=true;status.textContent='Allow camera access if prompted…';running=true;
@@ -61,7 +77,7 @@ function startInventoryScanner(){
    if(current!==generation){opened.getTracks().forEach(t=>t.stop());return;}
    stream=opened;video.srcObject=stream;el('preview').hidden=false;await video.play();
    if(current!==generation)return;
-   status.textContent='Point the camera at one barcode or QR code.';
+   status.textContent=scanPrompt();
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
    if(!ctx)throw Error('Canvas unavailable');
    const read=scannerFrameReader(globalThis.ZXing);
@@ -78,12 +94,12 @@ function startInventoryScanner(){
      ctx.drawImage(video,(w-sw)/2,(h-sh)/2,sw,sh,0,0,dw,dh);
      const value=read(ctx.getImageData(0,0,canvas.width,canvas.height),!crop).trim();
      if(value&&value.length<=512&&value!==rejected){
-      stable=value===last?stable+1:1;last=value;
+      const now=Date.now();stable=value===last&&now-lastAt<900?stable+1:1;last=value;lastAt=now;
       if(stable>=2){
        waiting=true;status.textContent='Barcode found. Checking with Counts…';ping('result',{value});
        ackTimer=setTimeout(()=>failed('Counts did not respond. Return to Counts and try again or use Photo scan.'),4500);
       }
-     }else if(!value){last='';stable=0;}
+     }
     }
     timer=setTimeout(loop,110);
    }
@@ -93,6 +109,7 @@ function startInventoryScanner(){
   }
  }
  start.addEventListener('click',begin);
- begin();
+ if(authorized)begin();
+ else{status.textContent='Waiting for Counts to confirm the save…';ping('ready');}
 }
 if(typeof document!=='undefined')startInventoryScanner();

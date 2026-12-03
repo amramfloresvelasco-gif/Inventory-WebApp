@@ -176,6 +176,9 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 .erp-item-toggle:hover,.erp-item-toggle:focus-visible{text-decoration:underline}
 .erp-location-breakdown>td{background:#f1f5fa;padding-left:1.5rem}
 .erp-location-breakdown table{width:auto;border-collapse:collapse}
+.erp-item-details{display:flex;align-items:flex-start;flex-wrap:wrap;gap:.75rem 1.5rem}
+.erp-item-details caption{text-align:left;font-weight:700;color:#233651;padding:.2rem 0 .35rem}
+.erp-item-details .erp-detail-number{text-align:right}
 .erp-location-breakdown table td,.erp-location-breakdown table th{padding:.3rem 1rem .3rem .4rem}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
@@ -1181,27 +1184,61 @@ function erpVisibleItems(){
  });
 }
 function erpItemLabel(x){return String(x.name||'').trim()||'Unnamed item';}
+function erpDetailTable(title,headers){
+ const table=document.createElement('table'),caption=document.createElement('caption');
+ caption.textContent=title;table.append(caption);
+ const thead=document.createElement('thead'),header=document.createElement('tr');
+ headers.forEach((text,i)=>{
+  const th=document.createElement('th');th.scope='col';th.textContent=text;
+  if(i)th.className='erp-detail-number';header.append(th);
+ });
+ thead.append(header);table.append(thead);
+ const body=document.createElement('tbody');table.append(body);
+ return {table,body};
+}
+function erpDetailLine(body,values,location=false){
+ const tr=document.createElement('tr');
+ values.forEach((text,i)=>{
+  const cell=document.createElement(location&&i===0?'th':'td');
+  if(location&&i===0)cell.scope='row';else cell.className='erp-detail-number';
+  cell.textContent=text;tr.append(cell);
+ });
+ body.append(tr);
+}
 function renderErpLocationBreakdown(item,show,detailId){
  const row=document.createElement('tr');row.className='erp-location-breakdown';row.id=detailId;
  const cell=document.createElement('td');cell.colSpan=erpColumns.length;row.append(cell);
- const locations=item.locationCounts||[];
- if(!locations.length){cell.textContent='No physical counts were recorded for this item.';return row;}
- const table=document.createElement('table'),head=document.createElement('thead'),labels=document.createElement('tr');
- table.setAttribute('aria-label','Counts by location for '+erpItemLabel(item));
- for(const title of ['Location','Physical Count']){
-  const th=document.createElement('th');th.scope='col';th.textContent=title;labels.append(th);
+ const region=document.createElement('div');region.className='erp-item-details';cell.append(region);
+ const locations=item.locationCounts||[],fg=!!item.baselineUnits,unit=item.unit?' '+item.unit:'';
+ const showCount=v=>fg?Number(v).toLocaleString(undefined,{maximumFractionDigits:2}):show(v);
+ const physical=erpDetailTable('Physical counts by location',fg?['Location','Physical Count (case equivalent)','Cases','Bottles']:['Location','Physical Count']);
+ physical.table.setAttribute('aria-label','Physical counts by location for '+erpItemLabel(item));
+ if(!locations.length){
+  const line=document.createElement('tr'),empty=document.createElement('td');
+  empty.colSpan=fg?4:2;empty.textContent='No physical counts were recorded for this item.';line.append(empty);physical.body.append(line);
  }
- head.append(labels);table.append(head);
- const body=document.createElement('tbody'),unit=item.unit?' '+item.unit:'';
  for(const location of locations){
-  const line=document.createElement('tr'),name=document.createElement('th'),count=document.createElement('td');
-  name.scope='row';name.textContent=location.locationId||'Unknown location';
-  const team=v=>v==null?'Not counted':show(v)+unit;
-  count.textContent=location.physical==null?'A '+team(location.teamA)+' / B '+team(location.teamB):show(location.physical)+unit;
-  if(location.needsReview)count.textContent+=' (needs review)';
-  line.append(name);line.append(count);body.append(line);
+  const fmt=v=>v==null?'Not counted':showCount(v)+unit;
+  let count=location.physical==null?'A '+fmt(location.teamA)+' / B '+fmt(location.teamB):showCount(location.physical)+unit;
+  if(location.needsReview)count+=' (needs review)';
+  const totals=[location.locationId||'Unknown location',count];
+  if(fg){
+   const split=key=>{
+    const a=location.unitsA?.[key],b=location.unitsB?.[key];
+    if(location.physical!=null&&a!=null&&a===b)return show(a);
+    return 'A '+show(a)+' / B '+show(b);
+   };
+   totals.push(split('cases'),split('bottles'));
+  }
+  erpDetailLine(physical.body,totals,true);
  }
- table.append(body);cell.append(table);return row;
+ region.append(physical.table);
+ if(fg){
+  const baseline=erpDetailTable('WS Baseline · item total (all locations)',['Case equivalent','Cases','Bottles']);
+  erpDetailLine(baseline.body,[showCount(item.originalWS),show(item.baselineUnits.cases),show(item.baselineUnits.bottles)]);
+  region.append(baseline.table);
+ }
+ return row;
 }
 function renderErpComparison(){
  if(!erpReport)return;

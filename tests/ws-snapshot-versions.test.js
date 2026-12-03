@@ -185,6 +185,17 @@ const reconciled=ctx.apiInventoryAdminReconciliationPreview({sessionId:'S1'});
 assert.equal(reconciled.items.find(x=>x.id==='001').officialWS,11);
 assert.equal(reconciled.items.find(x=>x.id==='001').physical,12);
 assert.equal(reconciled.items.find(x=>x.id==='003').officialWS,4.5);
+assert.deepEqual({...reconciled.items.find(x=>x.id==='003').baselineUnits},{cases:4,bottles:6});
+const fgEntry=(Team,LocationID,UOM,Quantity)=>({SessionID:'S1',Team,LocationID,WSItemID:'003',UOM,Quantity,EntryMethod:'Manual',Status:'ACTIVE'});
+physical.push(fgEntry('A','L1','Case',2),fgEntry('B','L1','Case',1),fgEntry('B','L1','Bottle',12),
+ fgEntry('A','L2','Bottle',6),fgEntry('B','L2','Bottle',6));
+const fgDetail=ctx.apiInventoryAdminReconciliationPreview({sessionId:'S1'}).items.find(x=>x.id==='003');
+assert.equal(fgDetail.physical,2.5);
+assert.deepEqual(Array.from(fgDetail.locationCounts,r=>[r.locationId,r.physical,r.unitsA.cases,r.unitsA.bottles,r.unitsB.cases,r.unitsB.bottles]),
+ [['L1',2,2,0,1,12],['L2',0.5,0,6,0,6]]);
+assert(!Object.hasOwn(fgDetail.locationCounts[0],'baselineUnits'),'WS counts belong to the item, never the location');
+physical.splice(-5);
+
 assert.equal(JSON.stringify(physical),savedPhysical);
 assert.throws(()=>nativeImport(payload),/active snapshot changed/);
 console.log('PASS: connected source-only validation, versioned catalog, safe promotion, and ERP baseline');

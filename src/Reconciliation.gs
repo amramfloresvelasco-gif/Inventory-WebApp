@@ -18,6 +18,7 @@ function invReconciliationPreview_(sessionId) {
   const snapshotId=String(latest.SnapshotID),originalSnapshotId=String(grounded.SnapshotID);
   const productRows=invSessionProductRows_(session,legacy);
   const products=new Map(productRows.map(p=>[String(p.WSItemID),p]));
+  const baselineUnits=new Map();
   const ws=new Map(),originalWs=snapshotId===originalSnapshotId?ws:new Map(),invalid=[],physical={A:new Map(),B:new Map()};
   function add(map,id,amount) {map.set(id,(map.get(id)||0)+amount);}
   let officialRows=0,originalRows=0;
@@ -40,6 +41,10 @@ function invReconciliationPreview_(sessionId) {
       else if(uom!=='Case'){problem(id,'Invalid FG WS UOM or case pack');continue;}
     }
     add(target,id,effective);
+    if(fg&&versionId===originalSnapshotId){
+      if(!baselineUnits.has(id))baselineUnits.set(id,{cases:0,bottles:0});
+      baselineUnits.get(id)[uom==='Case'?'cases':'bottles']+=n;
+    }
   }
   const officialMeta=invWsVersionMeta_(latest),originalMeta=invWsVersionMeta_(grounded);
   if(!officialRows||!originalRows||(officialMeta&&officialMeta.rows!==officialRows)||(originalMeta&&originalMeta.rows!==originalRows))
@@ -79,12 +84,18 @@ function invReconciliationPreview_(sessionId) {
     if(!atItem.has(locationId))atItem.set(locationId,{locationId,teamA:null,teamB:null});
     const quantities=atItem.get(locationId),key='team'+team;
     quantities[key]=(quantities[key]??0)+amount;
+    if(fg){
+      const unitsKey='units'+team;
+      if(!quantities[unitsKey])quantities[unitsKey]={cases:0,bottles:0};
+      quantities[unitsKey][uom==='Case'?'cases':'bottles']+=n;
+    }
   }
   const ids=new Set([...originalWs.keys(),...ws.keys(),...physical.A.keys(),...physical.B.keys()]);
   const items=[...ids].map(id=>{
     const a=physical.A.get(id)||0,b=physical.B.get(id)||0,original=originalWs.get(id)||0,official=ws.get(id)||0;
     const matched=startedTeams.size===2&&Math.abs(a-b)<1e-8;
     const product=products.get(id),materialClass=String(product?.ClassOfMaterial||'');
+    const fg=materialClass.toLowerCase()==='finished good';
     const locationCounts=[...(byItemLocation.get(id)?.values()||[])].map(row=>{
       const location=locations.get(row.locationId);
       const matchedAtLocation=row.teamA!==null&&row.teamB!==null&&Math.abs(row.teamA-row.teamB)<1e-8;
@@ -92,7 +103,8 @@ function invReconciliationPreview_(sessionId) {
         needsReview:!location||location.invalidCount>0||location.duplicateLocation||location.blankLocation};
     }).sort((a,b)=>a.locationId.localeCompare(b.locationId,undefined,{numeric:true}));
     return {id,name:String(product?.ItemName||''),materialClass,locationCounts,
-      unit:materialClass.toLowerCase()==='finished good'?'Case':String(product?.DefaultUOM||''),
+      ...(fg?{baselineUnits:baselineUnits.get(id)||{cases:0,bottles:0}}:{}),
+      unit:fg?'Case':String(product?.DefaultUOM||''),
       teamA:a,teamB:b,teamsMatch:matched,originalWS:original,officialWS:official,
       physical:matched?a:null,originalDifference:matched?a-original:null,difference:matched?a-official:null};
   });

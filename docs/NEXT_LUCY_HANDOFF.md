@@ -1818,3 +1818,7 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### Location Comparison refresh is now on demand
 - Removed the 15-second refresh and the browser-tab visibility refresh. Opening Location Comparison still loads current counts, as do intentional filter/navigation actions and a saved administrator correction. Older poll requests get a stop response without reading inventory sheets.
+
+### ERP expanded finished-good units
+- Expanded finished-good rows show Physical Count (case equivalents), Cases, and Bottles per physical location. The cases and bottles are the actual quantities entered, and the teams are shown separately if the counts or packing differ. Packaging keeps its existing physical counts by location.
+- The original WS baseline has its own item-total table within the expansion, showing saved Case and Bottle balances and the case-equivalent total. The WS figures are never assigned to individual count locations. Main ERP figures and difference calculations are unchanged.

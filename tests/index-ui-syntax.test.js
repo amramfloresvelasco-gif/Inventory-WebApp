@@ -824,7 +824,9 @@ require('./location-admin.test.js');
  };
  const report={sessionId:'S',originalSnapshotId:'BASE',grounded:{},latest:{},bothTeamsStarted:true,invalid:[],locationReadiness:{total:3,allGreen:false,neutral:1,yellow:1,red:1,issues:0},items:[
   {id:'100',name:'Water Bottles',materialClass:'Packaging',unit:'Each',teamsMatch:true,physical:2,originalWS:5,originalDifference:-3,officialWS:2,difference:0,locationCounts:[{locationId:'Location 1',physical:1},{locationId:'Location 2',physical:1}]},
-  {id:'200',name:'Sample FG',materialClass:'Finished Good',unit:'Case',teamsMatch:false,teamA:3,teamB:2,originalWS:1,originalDifference:null,officialWS:2,difference:null,locationCounts:[{locationId:'Location 1',physical:null,teamA:3,teamB:2}]}
+  {id:'200',name:'Sample FG',materialClass:'Finished Good',unit:'Case',teamsMatch:false,teamA:3,teamB:2,originalWS:40+2/6,originalDifference:null,officialWS:2,difference:null,baselineUnits:{cases:40,bottles:2},
+   locationCounts:[{locationId:'Location 1',physical:null,teamA:3,teamB:2,unitsA:{cases:2,bottles:6},unitsB:{cases:2,bottles:0}},
+    {locationId:'Location 2',physical:4,teamA:4,teamB:4,unitsA:{cases:3,bottles:6},unitsB:{cases:4,bottles:0}}]}
  ]};
  const writes=[];
  const run={withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},
@@ -856,23 +858,30 @@ require('./location-admin.test.js');
  assert.equal(head.children[0].children[8].title,'Count minus WS Latest Snapshot');
  const rowValues=row=>row.children.filter((_,i)=>i!==5&&i!==6).map((n,i)=>i===0?n.children[0].textContent:n.textContent);
  assert.deepEqual(rowValues(body.children[0]),['+ Water Bottles','Packaging','2 Each','5','-3','2','0']);
- assert.deepEqual(rowValues(body.children[1]),['+ Sample FG','Finished Goods','A 3 / B 2 Case','1','—','2','—']);
+ assert.deepEqual(rowValues(body.children[1]),['+ Sample FG','Finished Goods','A 3 / B 2 Case','40.333333','—','2','—']);
  const rows=()=>getTable().children[1].children;
  const header=i=>getTable().children[0].children[0].children[i];
- header(3).children[0].click();assert.equal(rows()[0].children[0].children[0].textContent,'+ Sample FG');
- assert.equal(header(3)['aria-sort'],'ascending');
  header(3).children[0].click();assert.equal(rows()[0].children[0].children[0].textContent,'+ Water Bottles');
+ assert.equal(header(3)['aria-sort'],'ascending');
+ header(3).children[0].click();assert.equal(rows()[0].children[0].children[0].textContent,'+ Sample FG');
  assert.equal(header(3)['aria-sort'],'descending');
+ header(3).children[0].click();
  const toggle=()=>rows()[0].children[0].children[0].click({stopPropagation(){}});
  assert.equal(rows().length,2);
  rows()[0].click({target:{closest:()=>null}});
  assert.equal(rows().length,3);
  assert.equal(rows()[0].children[0].children[0]['aria-expanded'],'true');
- const detail=rows()[1].children[0].children[0].children[1].children;
+ const detail=rows()[1].children[0].children[0].children[0].children[2].children;
  assert.deepEqual(detail.map(row=>row.children.map(c=>c.textContent)),[['Location 1','1 Each'],['Location 2','1 Each']]);
  toggle();assert.equal(rows().length,2);
  rows()[1].children[0].children[0].click({stopPropagation(){}});
- assert.equal(rows()[2].children[0].children[0].children[1].children[0].children[1].textContent,'A 3 Case / B 2 Case');
+ const tables=rows()[2].children[0].children[0].children;
+ const [physical,baseline]=tables;
+ assert.equal(physical.children[0].textContent,'Physical counts by location');
+ assert.deepEqual(physical.children[2].children.map(r=>r.children.map(c=>c.textContent)),
+  [['Location 1','A 3 Case / B 2 Case','A 2 / B 2','A 6 / B 0'],['Location 2','4 Case','A 3 / B 4','A 6 / B 0']]);
+ assert.match(baseline.children[0].textContent,/item total \(all locations\)/);
+ assert.deepEqual(baseline.children[2].children[0].children.map(c=>c.textContent),['40.33','40','2']);
  rows()[1].children[0].children[0].click({stopPropagation(){}});
  const filter=node('erpMaterialFilter');
  assert.deepEqual(filter.children.map(x=>x.value),['','Packaging','Finished Goods']);

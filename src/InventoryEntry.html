@@ -55,7 +55,7 @@ small{color:#4a5870}a{color:#1755a5}
 }
 @media (max-width:760px),(max-height:500px) and (pointer:coarse){
  html{scroll-padding-top:68px}
- body{padding:0}
+ body{padding:0;font-size:16px;line-height:1.4}
  .inv-sidebar{position:sticky;inset:0 0 auto;width:100%;flex-direction:row;align-items:center;
   padding:calc(6px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 6px max(12px,env(safe-area-inset-left,0px));
   border:0;border-bottom:1px solid #dbe1e9}
@@ -64,18 +64,23 @@ small{color:#4a5870}a{color:#1755a5}
  .count-header{margin:4px 0 10px;gap:7px;align-items:center}
  .count-header h1{font-size:clamp(1.13rem,4.6vw,1.45rem)}
  .count-build{font-size:.75rem;padding:4px 6px}
- section{padding:12px;margin:10px 0}
+ section{padding:14px;margin:12px 0}
+ section h2{font-size:1.25rem;margin:0 0 10px}
+ label{margin:14px 0 6px}
+ small{font-size:.875rem}
  .count-workspace{--team-rail-size:4px}
  .count-workspace::before{border-radius:3px 0 0 3px}
  #entryTopTabs{margin-bottom:10px}
  #entryTopTabs button,#entryTopTabs .stats-toggle,.entry-history .count-tabs button{
-  min-height:44px;padding:8px clamp(6px,2.5vw,12px);font-size:.88rem}
+  min-height:44px;padding:8px clamp(6px,2.5vw,12px);font-size:.9375rem}
  .entry-history .count-tabs{min-height:48px}
  .scan-field{grid-template-columns:minmax(0,1fr) auto;gap:6px}
- .scan-field button{min-width:58px;min-height:44px}
+ .scan-field button{min-width:64px;min-height:48px}
  input:not([type="checkbox"]):not([type="file"]),select,textarea{font-size:16px;line-height:1.25}
- input:not([type="checkbox"]):not([type="file"]),select,#teamSquare{min-height:44px}
+ input:not([type="checkbox"]):not([type="file"]),select,#teamSquare{min-height:48px}
  .manual-toggle,.compact-options .manual-toggle{min-height:44px}
+ #multiple{width:20px;height:20px;flex:none;margin:0}
+ #multipleToggle{min-height:44px}
  .compact-options{gap:2px 10px}
  .compact-options input[type="checkbox"],.manual-toggle input[type="checkbox"]{width:18px;height:18px}
  #submitCount,#conditionChange,#retryPending,#scanNext{width:100%;min-height:48px}
@@ -126,7 +131,7 @@ small{color:#4a5870}a{color:#1755a5}
 </section>
 <section data-count-panel="3" hidden><h2>Quantities</h2>
 <label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label><input id="casesPerPallet" type="number" inputmode="numeric" min="0" step="1">
-<label style="display:flex;align-items:center;gap:8px"><input id="multiple" type="checkbox" style="width:auto">Multiple pallets of the same product</label>
+<label id="multipleToggle" class="manual-toggle"><input id="multiple" type="checkbox">Multiple pallets of the same product</label>
 <div id="multipleFields" hidden><label for="pallets">Number of identical pallets</label><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" value="1"><label for="partialQty" id="partialLabel">Partial pallet quantity (optional)</label><input id="partialQty" type="number" inputmode="numeric" min="0" step="1"></div>
 <div id="looseFields" hidden><label for="bottles">Loose bottles</label><input id="bottles" type="number" inputmode="numeric" min="0" step="1"></div>
 <label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>

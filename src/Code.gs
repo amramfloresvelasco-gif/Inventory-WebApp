@@ -304,5 +304,7 @@ function doGet(e) {
   const entry=!!(e&&e.parameter&&e.parameter.view==='entry');
   if(entry)invRequireAdmin_();
   return (entry?HtmlService.createTemplateFromFile('InventoryEntry').evaluate():HtmlService.createHtmlOutputFromFile('Index'))
+    // HtmlService ignores meta tags in templates. Set this on the served page.
+    .addMetaTag('viewport','width=device-width, initial-scale=1')
     .setTitle('BMD Inventory');
 }

@@ -463,3 +463,32 @@ assert.strictEqual(matchedSkips.emptyA,false);
 assert.strictEqual(mapCard([declared('A','NO_COUNT'),declared('B','EMPTY')]).color,'red');
 assert.strictEqual(mapCard([declared('A','NO_COUNT'),declared('A','EMPTY')]).color,'red');
 console.log('SPIRITS catalog filter metadata and distinct No Count map states passed');
+
+// Apps Script strips <meta> from the child template. Verify the top-level output,
+// including the actual Counts route and its existing administrator check.
+{
+ const vm=require('vm');
+ const mkOutput=file=>({
+  file,meta:{},title:null,
+  addMetaTag(name,content){this.meta[name]=content;return this;},
+  setTitle(title){this.title=title;return this;}
+ });
+ let checks=0,allowed=true;
+ const server=vm.createContext({
+  HtmlService:{createTemplateFromFile:file=>({evaluate:()=>mkOutput(file)}),createHtmlOutputFromFile:mkOutput},
+  invRequireAdmin_:()=>{checks++;if(!allowed)throw Error('Access denied');}
+ });
+ // Load the real Code.gs, then substitute the authorization boundary only.
+ vm.runInContext(fs.readFileSync('src/Code.gs','utf8'),server);
+ server.invRequireAdmin_=()=>{checks++;if(!allowed)throw Error('Access denied');};
+ for(const [event,file] of [[undefined,'Index'],[{parameter:{view:'entry'}},'InventoryEntry']]){
+  const output=server.doGet(event);
+  assert.strictEqual(output.file,file);
+  assert.strictEqual(output.title,'BMD Inventory');
+  assert.strictEqual(output.meta.viewport,'width=device-width, initial-scale=1');
+ }
+ assert.strictEqual(checks,1);
+ allowed=false;
+ assert.throws(()=>server.doGet({parameter:{view:'entry'}}),/Access denied/);
+ console.log('Apps Script Admin and Counts responses set the top-level phone viewport');
+}

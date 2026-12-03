@@ -103,12 +103,12 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <label for="userEmail">Workspace email</label><input id="userEmail" type="email" maxlength="254" autocomplete="off" placeholder="person@company.com">
 <div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
 <div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
-<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources before importing into the empty catalog.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre><div id="productIndexChanges" hidden>
+<h4>Users</h4><div id="users"></div></section><section class="panel inventory-view" id="view-product-index" aria-labelledby="tab-product-index" hidden><h3>ProductIndex Validation</h3><p class="muted">Validate fresh WS + SPIRITS sources. Review name changes before applying them.</p><button id="previewProductIndex" type="button">Validate ProductIndex sources</button><button id="importProductIndex" type="button" disabled>Import initial product catalog</button><pre id="productIndexStatus" style="white-space:pre-wrap;overflow-wrap:anywhere" role="status"></pre><div id="productIndexChanges" hidden>
 <h4>Catalog changes to review</h4>
 <p class="muted" id="productIndexChangeNote"></p>
 <div class="product-change-scroll" role="region" aria-label="ProductIndex changes" tabindex="0"><table class="product-change-table">
 <thead><tr><th scope="col">WS item</th><th scope="col">Field</th><th scope="col">Current ProductIndex</th><th scope="col">From source</th></tr></thead>
-<tbody id="productIndexChangeRows"></tbody></table></div></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
+<tbody id="productIndexChangeRows"></tbody></table></div><div id="productIndexRenameActions"></div></div></section><section class="panel inventory-view" id="view-ws-snapshot" aria-labelledby="tab-ws-snapshot" hidden><h3>WS Snapshot</h3><p class="muted">Choose a saved Whiskey Systems snapshot for the Legacy UOM report.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button type="button" id="jumpToLegacyReport" class="inventory-link">Open Legacy UOM report</button></section></div>
 <div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><h3>Location Comparison</h3><p class="muted">Read-only supervisor view. Refresh to see Team A/B status by location.</p><button id="refreshMap" type="button">Refresh location map</button><div id="mapSummary" class="map-summary" role="status"></div><div id="locationMap" class="map-grid"></div><div id="mapDetail" class="map-detail" hidden></div></section><section class="panel inventory-view" id="view-erp-comparison" aria-labelledby="tab-erp-comparison" hidden><h3>ERP Comparison</h3><p class="muted">ERP Comparison is not available yet.</p></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button type="button" id="jumpToSnapshot" class="inventory-link">Choose WS snapshot</button><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
@@ -492,6 +492,11 @@ function productIndexReadyToImport(result){
  const d=result?.diff;
  return result?.ready===true&&result.issueCount===0&&!!d&&d.adds>0&&d.updates===0&&d.unchanged===0&&d.missing===0;
 }
+function productIndexRenameOptions(r){
+ if(r?.ready!==true||r.issueCount!==0)return [];
+ return (r.updateDetails||[]).filter(item=>item.changes?.length===1&&item.changes[0].field==='ItemName'&&
+  /^\d{1,30}$/.test(item.id)&&item.changes[0].after&&item.changes[0].after.length<=500&&!item.changes[0].after.startsWith('='));
+}
 function productIndexValidationMessage(r){
  const d=r.diff;
  if(r.ready&&r.issueCount===0){
@@ -499,6 +504,7 @@ function productIndexValidationMessage(r){
   const change=(n,singular,plural)=>n?n+' '+(n===1?singular:plural):'';
   const changes=[change(d.adds,'addition','additions'),change(d.updates,'update','updates'),
    change(d.missing,'missing item','missing items')].filter(Boolean);
+  if(productIndexRenameOptions(r).length)return 'No Errors. '+changes.join(', ')+' found. Review name changes below.';
   return changes.length?'No Errors. '+changes.join(', ')+' found. Import only supports an empty catalog.':
    'No Errors. Catalog is up to date.';
  }
@@ -521,16 +527,36 @@ function productIndexChangeFields(result){
 }
 function renderProductIndexChanges(result){
  const body=el('productIndexChangeRows'),panel=el('productIndexChanges'),rows=productIndexChangeFields(result);
- body.replaceChildren();panel.hidden=!rows.length;
+ const actions=el('productIndexRenameActions');
+ body.replaceChildren();actions.replaceChildren();panel.hidden=!rows.length;
  if(!rows.length)return;
  const shown=result.updateDetails.length,total=result.diff.updates;
- el('productIndexChangeNote').textContent='Read-only. No changes applied.'+
+ el('productIndexChangeNote').textContent='No changes applied. A name update changes the catalog label, not count or snapshot data.'+
   (shown<total?' Showing '+shown+' of '+total+' changed items.':'');
  for(const values of rows){
   const row=document.createElement('tr');
   for(const value of values){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}
   body.append(row);
  }
+ for(const item of productIndexRenameOptions(result)){
+  const button=document.createElement('button');button.type='button';button.textContent='Apply name update · '+item.id;
+  button.addEventListener('click',()=>applyProductIndexRename(item));actions.append(button);
+ }
+}
+function applyProductIndexRename(item){
+ if(!productIndexRenameOptions(invLastProductPreview).includes(item))return;
+ const {before,after}=item.changes[0];
+ if(!confirm('Update the name for WS item '+item.id+'?\n\nCurrent: '+before+'\nNew: '+after+
+  '\n\nExisting counts and audit history will not be rewritten.'))return;
+ const validate=el('previewProductIndex'),status=el('productIndexStatus');
+ validate.disabled=true;el('importProductIndex').disabled=true;invLastProductPreview=null;renderProductIndexChanges(null);
+ status.textContent='Revalidating and applying the name update…';
+ invRun().withSuccessHandler(r=>{
+  validate.disabled=false;status.textContent='Updated WS item '+r.id+' to '+r.name+'. Existing counts now use the new name. Run Validate again to check the catalog.';
+  bootstrap();
+ }).withFailureHandler(e=>{
+  validate.disabled=false;status.textContent='Name update not confirmed: '+(e.message||String(e));
+ }).apiInventoryAdminRenameProductIndexItem({id:item.id,before,after,confirm:'RENAME_PRODUCT_INDEX_ITEM'});
 }
 el('previewProductIndex').addEventListener('click',()=>{
  const button=el('previewProductIndex'),status=el('productIndexStatus');

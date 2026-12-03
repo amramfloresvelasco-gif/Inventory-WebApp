@@ -99,3 +99,51 @@ function apiInventoryAdminImportInitialProductIndex(input){
   return {ok:true,imported:stage.count};
  }finally{lock.releaseLock();}
 }
+
+/** Match one reviewed name-only change; never change identity or conversion fields. */
+function invReviewedCatalogRename_(fresh,input){
+ const id=input?.id,before=input?.before,after=input?.after;
+ if(input?.confirm!=='RENAME_PRODUCT_INDEX_ITEM'||typeof id!=='string'||!/^\d{1,30}$/.test(id)||
+    typeof before!=='string'||typeof after!=='string'||!after||after.length>500||/^[=]/.test(after))
+  throw Error('Review and confirm a valid ProductIndex name change.');
+ if(!fresh.ready)throw Error('Source validation failed. Run Validate again.');
+ const updated=fresh.plan.updates.find(x=>x.id===id);
+ const change=updated?.changes.length===1?updated.changes[0]:null;
+ if(change?.field!=='ItemName'||change.before!==before||change.after!==after)
+  throw Error('The reviewed name change is no longer current or includes other fields. Run Validate again.');
+ const index=fresh.existing.findIndex(row=>String(row.WSItemID)===id);
+ if(index<0)throw Error('ProductIndex item no longer matches. Run Validate again.');
+ return {id,before,after,row:index+2};
+}
+
+function apiInventoryAdminRenameProductIndexItem(input){
+ invRequireAdmin_();
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(15000))throw Error('Inventory busy; retry.');
+ try{
+  const admin=invRequireAdmin_();
+  const rename=invReviewedCatalogRename_(invProductIndexFreshPlan_(()=>{}),input);
+  const sheet=invSheet_('ProductIndex');
+  const row=sheet.getRange(rename.row,1,1,2).getValues()[0];
+  const cell=sheet.getRange(rename.row,2);
+  if(String(row[0])!==rename.id||String(row[1])!==rename.before||cell.getFormula())
+   throw Error('ProductIndex row changed or contains a formula. Run Validate again.');
+  const prior=cell.getNote();
+  const note=[prior,'Catalog rename approved '+new Date().toISOString()+' by '+admin.email+
+   ' for WS item '+rename.id+': '+JSON.stringify(rename.before)+' → '+JSON.stringify(rename.after)].filter(Boolean).join('\n');
+  if(note.length>40000)throw Error('ProductIndex name note is full; administrator review required.');
+  const name=SpreadsheetApp.newRichTextValue().setText(rename.after).build();
+  // Record the authorization before writing. The note describes approval, not a successful commit.
+  cell.setNote(note);
+  SpreadsheetApp.flush();
+  if(cell.getNote()!==note)throw Error('Rename approval was not verified. No name was written.');
+  try{
+   cell.setRichTextValue(name);
+   SpreadsheetApp.flush();
+   if(cell.getValue()!==rename.after)throw Error('Name write not confirmed. Run Validate again and review the catalog.');
+  }finally{
+   CacheService.getScriptCache().remove('inv_reference_v1');
+  }
+  return {ok:true,id:rename.id,name:rename.after};
+ }finally{lock.releaseLock();}
+}

@@ -83,7 +83,7 @@ function apiInventoryEntryMyEntries(input){
   if(rows.some(r=>String(r.SessionID)===sessionId&&String(r.EnteredBy).trim().toLowerCase()===email&&
    r.ParentEntryID))journal=invPalletJournalRows_();
  }finally{lock.releaseLock();}
- const catalogue=invReference_().products;
+ const catalogue=invRows_('ProductIndex');
  const view=invEntryLines_(rows,audits,journal,catalogue,sessionId,email,input?.includeVoided===true);
  const own=view.rows;
  const page=own.slice(offset,offset+50);
@@ -270,7 +270,7 @@ function apiInventoryEntryLineHistory(input){
   const line=invCorrectionState_(invRows_('CountEntries'),invRows_('CountEntryAudit'),sessionId).lines.get(id);
   if(!line||String(line.row.EnteredBy).trim().toLowerCase()!==user.email)throw Error('Count line not found.');
   return {originalQuantity:Number(line.row.Quantity),createdAt:invEntryStamp_(line.row.EnteredAt),by:String(line.row.EnteredBy),
-   unit:String(line.row.UOM),history:line.history};
+   unit:String(line.row.UOM),item:invCountAuditItemLabel_(line.row,invRows_('ProductIndex')),history:line.history};
  }finally{lock.releaseLock();}
 }
 function apiInventoryEntryCorrectLine(input){
@@ -341,4 +341,13 @@ function invProjectVoidedLines_(raw,ids,state){
   if(cells.some(cell=>String(updated[Number(cell.slice(1))-2]?.Status).toUpperCase()!=='VOIDED'))
    throw Error('Void recorded; status not confirmed. Retry the same correction.');
  }
+}
+
+/** Count audit events remain unchanged; resolve their entry's product ID at read time. */
+function invCountAuditItemLabel_(row,products){
+ const method=String(row.EntryMethod).toUpperCase(),id=String(row.WSItemID||'');
+ if(method==='EMPTY')return 'Empty';
+ if(method==='NO_COUNT')return 'No Count';
+ const matches=products.filter(p=>String(p.WSItemID)===id);
+ return matches.length===1?String(matches[0].ItemName||id):id;
 }

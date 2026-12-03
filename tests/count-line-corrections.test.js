@@ -5,12 +5,13 @@ const count=S=>({EntryID:S.id,SessionID:S.sid||'S1',Team:'A',LocationID:'L1',WSI
 const rows=[count({id:'original'}),count({id:'other-owner',owner:'b@example.com'}),count({id:'other-session',sid:'S2'})],audit=[];
 const keys=['AuditID','EntryID','SessionID','Action','OldValue','NewValue','Reason','ChangedBy','ChangedAt'];
 let actor='a@example.com',open=true,held=false,failProjection=false,journal=[];
+const products=[{WSItemID:'P1',ItemName:'Packaging retail',ClassOfMaterial:'Packaging'},{WSItemID:'FG1',ItemName:'Sample FG',ClassOfMaterial:'Finished Good'}];
 const mocks={
  invRequireCounts_:()=>({email:actor,role:'administrator'}),invSession_:()=>{if(!open)throw Error('Session not open');},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(held)return false;held=true;return true;},releaseLock:()=>{assert(held);held=false;}})},
  SpreadsheetApp:{flush(){}},
- invRows_:name=>{assert(['CountEntries','CountEntryAudit'].includes(name));return name==='CountEntries'?rows:audit;},
- invReference_:()=>({products:[{WSItemID:'P1',ItemName:'Packaging retail',ClassOfMaterial:'Packaging'},{WSItemID:'FG1',ItemName:'Sample FG',ClassOfMaterial:'Finished Good'}]}),
+ invRows_:name=>{if(name==='ProductIndex')return products;assert(['CountEntries','CountEntryAudit'].includes(name));return name==='CountEntries'?rows:audit;},
+ invReference_:()=>({products}),
  invPalletJournalRows_:()=>journal,
  invSheet_:name=>name==='CountEntryAudit'?{getLastRow:()=>audit.length+1,getRange:(start,c,n,w)=>({setValues:data=>{
   assert(held);assert.equal(start,audit.length+2);assert.equal(w,9);assert.equal(n,data.length);
@@ -38,6 +39,13 @@ assert.equal(correct(req('original',1,9,2)).ok,true);
 assert.equal(effective(rows,audit,'S1').find(r=>r.EntryID==='original').Quantity,9);
 const h=history({sessionId:'S1',entryId:'original'});
 assert.equal(h.originalQuantity,10);
+const beforeRename=JSON.stringify({rows,audit});
+products[0].ItemName='Renamed packaging';
+const refreshedHistory=history({sessionId:'S1',entryId:'original'});
+assert.equal(refreshedHistory.item,'Renamed packaging');
+assert.deepEqual(refreshedHistory.history,h.history);
+assert.equal(list({sessionId:'S1'}).rows[0].item,'Renamed packaging');
+assert.equal(JSON.stringify({rows,audit}),beforeRename);
 assert.deepEqual(Array.from(h.history, x=>[x.revision,x.oldQuantity,x.newQuantity]),[[1,10,8],[2,8,9]]);
 const remove={...req('original',2,null,3),action:'VOID_LINE'};
 failProjection=true;

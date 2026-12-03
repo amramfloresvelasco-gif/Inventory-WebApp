@@ -441,7 +441,7 @@ function openEntryLineHistory(entry){
  const add=text=>{const li=document.createElement('li');li.textContent=text;list.append(li);};
  google.script.run.withSuccessHandler(r=>{
   if(!current())return;
-  status.textContent=entry.location+' · '+entry.item;
+  status.textContent=entry.location+' · '+(r.item||entry.item);
   add(date(r.createdAt)+' · '+r.by+' · Original: '+r.originalQuantity+' '+r.unit);
   for(const h of r.history)add(date(h.at)+' · '+h.by+' · '+(h.status==='VOIDED'?'Voided':h.oldQuantity+' → '+h.newQuantity+' '+r.unit)+' · '+h.reason);
  }).withFailureHandler(e=>{if(current())status.textContent=e?.message||'Could not load history.';})

@@ -22,7 +22,7 @@ const ctx=vm.createContext({Date,Number,String,Error,Set,Map,Math,JSON,
  invSession_:id=>{assert.equal(id,'SESSION1');},
  invReference_:()=>({locations:[{LocationID:'L1'}],
  products:[{WSItemID:'FG1',ClassOfMaterial:'Finished Good',UnitsPerCase:12}]}),
- invRows_:name=>{if(name==='CountEntryAudit')return [];assert.equal(name,'CountEntries');return counts;},
+ invRows_:name=>{if(name==='CountEntryAudit')return [];if(name==='ProductIndex')return [{WSItemID:'FG1',ClassOfMaterial:'Finished Good',UnitsPerCase:12}];assert.equal(name,'CountEntries');return counts;},
  invSheet_:name=>name==='CountEntries'?countSheet:name==='PalletSubmissionJournal'?journalSheet:(()=>{throw Error('Unexpected sheet');})(),
  LockService:{getScriptLock:()=>({tryLock:()=>{if(held)return false;held=true;return true;},releaseLock:()=>{assert.equal(held,true);held=false;lockReleases++;}})}
 });

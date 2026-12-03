@@ -583,3 +583,34 @@ assert.deepEqual(renderedChanges({updateDetails:[{id:'166656',name:'New name',ch
  ['166656 · New name','Item name','Old name','New name'],['166656 · New name','Barcode','(blank)','0000123']
 ]);
 assert.deepEqual(renderedChanges(null),[]);
+
+const renameSample={...sample,updateDetails:[{id:'166656',changes:[{field:'ItemName',
+ before:'BMD Gen 28 P/P TE Gold Lined Cap',after:'BMD SAC Generic Cap 1L Gold Lined 28 P/P'}]}]};
+assert.equal(validation.productIndexValidationMessage(renameSample),'No Errors. 1 update found. Review name changes below.');
+assert.equal(validation.productIndexReadyToImport(renameSample),false);
+require('./product-index-rename.test.js');
+{
+ const nodes=new Map(),requests=[];
+ let rpcSuccess,refreshes=0,confirmAction=false;
+ const get=id=>{if(!nodes.has(id))nodes.set(id,{id,children:[],append(node){this.children.push(node);},
+  replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
+ const run={
+  withSuccessHandler(fn){rpcSuccess=fn;return this;},
+  withFailureHandler(){return this;},
+  apiInventoryAdminRenameProductIndexItem(payload){requests.push(payload);rpcSuccess({id:payload.id,name:payload.after});}
+ };
+ const ui=new Function('el','document','confirm','invRun','bootstrap','preview',
+  'let invLastProductPreview=preview;\n'+script[1].slice(validationStart,validationEnd)+'\nreturn renderProductIndexChanges;')(
+  get,{createElement:()=>get('created-'+nodes.size)},()=>confirmAction,()=>run,()=>refreshes++,renameSample);
+ ui(renameSample);
+ assert.equal(get('productIndexChangeRows').children[0].children[3].textContent,'BMD SAC Generic Cap 1L Gold Lined 28 P/P');
+ const apply=get('productIndexRenameActions').children[0];
+ assert.equal(apply.textContent,'Apply name update · 166656');
+ apply.click();assert.equal(requests.length,0);
+ confirmAction=true;apply.click();
+ assert.deepEqual(requests,[{id:'166656',before:'BMD Gen 28 P/P TE Gold Lined Cap',
+  after:'BMD SAC Generic Cap 1L Gold Lined 28 P/P',confirm:'RENAME_PRODUCT_INDEX_ITEM'}]);
+ assert.equal(refreshes,1);
+ assert.match(get('productIndexStatus').textContent,/Updated WS item 166656/);
+ assert.equal(get('productIndexRenameActions').children.length,0);
+}

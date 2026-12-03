@@ -122,15 +122,18 @@ function apiInventoryAdminSessionSetupStatus(){
   latest:invSplitPublic_(linked.latest),historical};
 }
 function invSplitCatalogPlan_(){
- const raw=invProductPreviewRows_(INV_PRODUCT_PREVIEW_RAW_ID,'LiveData',['RawMaterialId','MaterialName','ClassOfMaterial','UnitOfMeasure'],20000);
- const fg=invProductPreviewRows_(INV_PRODUCT_PREVIEW_FG_ID,'LiveData',['Master Id','Master Name'],20000);
+ const raw=invConnectedWsSource_(INV_PRODUCT_PREVIEW_RAW_ID,['RawMaterialId','MaterialName','ClassOfMaterial','UnitOfMeasure','Timestamp']);
+ const fg=invConnectedWsSource_(INV_PRODUCT_PREVIEW_FG_ID,['Master Id','Master Name','Timestamp']);
  const packs=invResolveSpiritsCasePacks_(...invReadConnectedSpirits_());
  const preview=invPreviewProductIndex_(raw,fg,packs.rows);
  const stage=invStageInitialProductIndex_(preview,[],'IMPORT_INITIAL_PRODUCT_INDEX'),issues=[...packs.issues,...preview.issues];
  if(!issues.length&&!stage.ready)issues.push(...stage.issues);
  if(!preview.counts.raw||!preview.counts.finishedGoods)issues.push({reason:'Both classes of WS product sources must be present.'});
  if(stage.rows.some(r=>r.some(v=>typeof v==='string'&&v.startsWith('='))))issues.push({reason:'Formula-like Product Index source text.'});
- return {issues,rows:stage.rows,counts:preview.counts,warnings:[],fingerprint:issues.length?'':invProductIndexStageFingerprint_(stage).sha256};
+ const rawAt=invWsFeedTimestamp_(raw,'WS raw materials',issues),fgAt=invWsFeedTimestamp_(fg,'WS finished goods',issues);
+ const cutoff=rawAt>fgAt?rawAt:fgAt;
+ const fingerprint=issues.length?'':invProductIndexSha256_(JSON.stringify([rawAt,fgAt,invProductIndexStageFingerprint_(stage).sha256]));
+ return {issues,rows:stage.rows,counts:preview.counts,warnings:[],rawAt,fgAt,cutoff,fingerprint};
 }
 function invSplitPrepare_(admin,input){
  const mode=input?.mode;
@@ -181,7 +184,7 @@ function apiInventoryAdminImportSessionUpload(input){
    mode==='GROUNDED'?'WS Baseline Inventory upload':'Latest WS follow-up upload'};
   const version=Math.max(0,...registered.filter(s=>String(s.SessionID)===sid&&s.SnapshotType!=='CATALOG').map(s=>Number(s.Version)||0))+1;
   if(mode==='CATALOG'){
-   Object.assign(meta,invSplitStoreCatalog_(id,plan));row.CatalogSnapshotID=id;
+   Object.assign(meta,invSplitStoreCatalog_(id,plan),{rawAt:plan.rawAt,fgAt:plan.fgAt});row.CatalogSnapshotID=id;
   }else{
    const ws=invSheet_('WSRows');
    if(ws.getRange(1,1,1,INV_WS_HEADERS.length).getDisplayValues()[0].join('|')!==INV_WS_HEADERS.join('|'))

@@ -574,7 +574,7 @@ require('./product-index-name-refresh.test.js');
  const nodes=new Map(),sent=[];
  const el=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(node){this.children.push(node);},
   replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
- const time='2026-12-03T11:00:00Z';
+ const time='2026-12-03T11:00:00Z',rawAt='2026-12-03T10:01:00Z',fgAt='2026-12-03T10:02:00Z';
  let ready=false,catalog=null,grounded=null,latest=null,sessionId='',replacementWord=null,promptCount=0;
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
@@ -583,14 +583,14 @@ require('./product-index-name-refresh.test.js');
     issueCount:ready?0:1,issues:ready?[]:[{id:'166656',reason:'Duplicate'}],products:5,balances:7});},
   apiInventoryAdminImportSessionUpload(p){
    sent.push(['import',p]);
-   if(p.mode==='CATALOG')catalog={uploadedAt:time};else if(p.mode==='GROUNDED')grounded=latest={uploadedAt:time};
-   else latest={uploadedAt:'2026-12-03T12:00:00Z'};
+   if(p.mode==='CATALOG')catalog={uploadedAt:time,rawAt,fgAt};else if(p.mode==='GROUNDED')grounded=latest={uploadedAt:time,rawAt,fgAt};
+   else latest={uploadedAt:'2026-12-03T12:00:00Z',cutoff:fgAt};
    this.success({ok:true});
   },
  };
  const start=script[1].indexOf('let sessionSetup='),end=script[1].indexOf('let wsSelectedSession=',start);
  const ui=new Function('el','document','invRun','confirm','prompt','data',
-  'let wsSelectedSession="",sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload};')(
+  'let wsSelectedSession="",sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload,setupTimestampDetails};')(
   el,{createElement:()=>el('node-'+nodes.size)},()=>run,()=>true,()=>{promptCount++;return replacementWord;},{sessions:[]});
  ui.loadSessionSetup('');
  el('inventoryName').value='Test session';el('inventoryName').input();
@@ -601,6 +601,11 @@ require('./product-index-name-refresh.test.js');
  ready=true;ui.validateSessionSetupUpload('CATALOG');
  assert(!el('setupImportCATALOG').hidden);ui.importSessionSetupUpload('CATALOG');
  assert(!el('setupValidateGROUNDED').disabled);assert(el('createSession').disabled);
+ assert.equal(el('setupStampCATALOG').textContent,[
+  'Uploaded: '+new Date(time).toLocaleString(),'WS raw materials source: '+new Date(rawAt).toLocaleString(),
+  'WS finished goods source: '+new Date(fgAt).toLocaleString()
+ ].join('\n'));
+ assert.match(ui.setupTimestampDetails(null,true),/Uploaded: Not recorded.*WS source timestamp: Not recorded/s);
  ui.validateSessionSetupUpload('GROUNDED');ui.importSessionSetupUpload('GROUNDED');
  assert(!el('createSession').disabled);assert(el('setupValidateLATEST').disabled);
  assert.deepEqual(sent.at(-1)[1],{mode:'GROUNDED',draftId:'INV-1',sessionId:'',review:'review',confirm:'IMPORT_SESSION_UPLOAD'});
@@ -609,6 +614,7 @@ require('./product-index-name-refresh.test.js');
  assert(!el('setupValidateLATEST').disabled);
  ui.validateSessionSetupUpload('LATEST');ui.importSessionSetupUpload('LATEST');
  assert.notEqual(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
+ assert(el('setupStampLATEST').textContent.includes('WS source timestamp: '+new Date(fgAt).toLocaleString()));
  assert.equal(promptCount,0,'First baseline and latest never require a word');
  ui.validateSessionSetupUpload('GROUNDED');
  const beforeReplace=sent.length;

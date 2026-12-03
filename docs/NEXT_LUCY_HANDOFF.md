@@ -1774,3 +1774,7 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 
 ### Baseline replacement confirmation
 - The UI calls the original discrepancy source WS Baseline Inventory. To replace an existing baseline, type REPLACE after validation. Canceling, omitting the word, or mistyping it performs no import; the locked server write checks it too. First baseline imports and Latest WS Snapshot updates do not require a typed word. Existing baseline replacement semantics (update both snapshot pointers) and version history are unchanged.
+
+### Session timestamps: uploaded versus WS source
+- Product Index, WS Baseline Inventory and Latest WS Snapshot show the time the app uploaded their current version separately from the source snapshot time. Distinct raw and finished goods source times are shown individually; older snapshots can use the saved cutoff where that is the only source timestamp available.
+- From this build, initial Product Index imports bind both source timestamps to the review and preserve them in the catalog metadata. A legacy base ProductIndex with unrecorded dates shows “Not recorded” rather than using a validation timestamp or today’s source snapshot. Validate Names does not reset import provenance.

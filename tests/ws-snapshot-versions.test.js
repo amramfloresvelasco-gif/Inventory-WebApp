@@ -184,13 +184,14 @@ ctx.invSheet_=name=>{
  const s=currentSheet(name),get=s.getRange;s.getMaxColumns=()=>26;
  s.getRange=(...args)=>{const a=get(...args);a.getFormulas=()=>a.getValues().map(row=>row.map(()=>''));return a;};return s;
 };
-vm.runInContext(fs.readFileSync('src/InventorySessionSetup.gs','utf8'),ctx);
+for(const file of ['ProductIndexImportGuard.gs','ProductIndexStageFingerprint.gs','InventorySessionSetup.gs'])
+ vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
+ctx.INV_PRODUCT_PREVIEW_RAW_ID='TEST-RAW';
+ctx.INV_PRODUCT_PREVIEW_FG_ID='TEST-FG';
 vm.runInContext(`
  invFreshConnectedWsPlan_=fixed=>invConnectedWsPlan_(...latest,fixed);
- invSplitCatalogPlan_=()=>{
-  const p=invConnectedWsPlan_(...latest);
-  return {issues:p.issues,rows:p.productsForWrite,counts:p.counts,fingerprint:p.fingerprint};
- };
+ invReadConnectedSpirits_=()=>latest.slice(2,5);
+ invConnectedWsSource_=id=>id===INV_PRODUCT_PREVIEW_RAW_ID?latest[0]:latest[1];
 `,ctx);
 sessions[1][2]='CLOSED';
 const splitStatus=ctx.apiInventoryAdminSessionSetupStatus,splitValidate=ctx.apiInventoryAdminValidateSessionUpload,splitImport=ctx.apiInventoryAdminImportSessionUpload;
@@ -199,12 +200,25 @@ const write=(request,r=splitValidate(request),replacementWord)=>splitImport({...
 assert.equal(splitStatus().sessionId,'');
 assert.throws(()=>ctx.invCreatePreparedSession_({name:'December'}),/before creating/);
 assert.throws(()=>splitValidate(load('GROUNDED')),/Import Product Index/);
-const pc=write(load('CATALOG'));
+const catRequest=load('CATALOG'),catReview=splitValidate(catRequest);
+assert(catReview.rawAt&&catReview.fgAt&&catReview.rawAt!==catReview.fgAt);
+const fgBefore=latest[1][0].Timestamp;
+latest[1][0].Timestamp+=0.0001;
+assert.throws(()=>write(catRequest,catReview),/Sources or session setup changed/);
+latest[1][0].Timestamp=fgBefore;
+const pc=write(catRequest,catReview);
 assert(splitStatus().catalog);assert.equal(splitStatus().catalog.id,pc.snapshotId);
+assert.equal(splitStatus().catalog.rawAt,catReview.rawAt);
+assert.equal(splitStatus().catalog.fgAt,catReview.fgAt);
+assert.equal(splitStatus().catalog.uploadedAt,pc.uploadedAt);
+assert.notEqual(splitStatus().catalog.uploadedAt,splitStatus().catalog.fgAt);
 assert.equal(splitStatus().sessionId,'');assert.throws(()=>ctx.invCreatePreparedSession_({name:'December',draftId:splitStatus().draftId}),/before creating/);
 latest[0][0].Units=2;latest[0][1].Units=3;
 const g1=write(load('GROUNDED'));
 assert.equal(splitStatus().grounded.id,g1.snapshotId);assert.equal(splitStatus().latest.id,g1.snapshotId);
+assert.equal(splitStatus().grounded.rawAt,catReview.rawAt);
+assert.equal(splitStatus().latest.fgAt,catReview.fgAt);
+assert.equal(splitStatus().grounded.uploadedAt,g1.uploadedAt);
 assert.throws(()=>splitValidate(load('LATEST')),/active session/);
 const newSession=ctx.invCreatePreparedSession_({name:'December',draftId:splitStatus().draftId});
 assert.equal(splitStatus().sessionId,newSession.id);

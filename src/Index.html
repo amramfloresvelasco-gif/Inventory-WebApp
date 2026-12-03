@@ -62,6 +62,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .setup-grid h3{font-size:16px;margin:0 0 8px}
 .setup-grid button{min-height:42px;margin:4px 0}
 .setup-grid button[hidden]{display:none}
+.setup-stamp{white-space:pre-line;overflow-wrap:anywhere}
 .setup-grid p:empty,.setup-grid ul:empty,#setupGlobalStatus:empty{display:none}
 .setup-grid ul{padding-inline-start:20px}
 .setup-recent-table{min-width:580px;width:100%;border-collapse:collapse}
@@ -127,16 +128,16 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026">
 <button id="createSession" type="button" disabled>Create New Session</button><p class="muted" id="sessionCreateHint"></p></div></section>
-<section><h3>Product Index</h3><p id="setupStampCATALOG" role="status"></p>
+<section><h3>Product Index</h3><p id="setupStampCATALOG" class="setup-stamp" role="status"></p>
 <button id="setupValidateCATALOG" type="button" disabled>Validate shared catalog sources</button>
 <button id="setupImportCATALOG" type="button" hidden disabled>Import Initial Product Catalog</button>
 <button id="sessionValidateOfficial" type="button" hidden>Validate Names</button>
 <p id="setupResultCATALOG" role="status"></p><ul id="setupIssuesCATALOG"></ul></section>
-<section><h3>WS Baseline Inventory</h3><p class="muted">Baseline for the original discrepancy. Saving it also updates Latest WS Snapshot.</p><p id="setupStampGROUNDED" role="status"></p>
+<section><h3>WS Baseline Inventory</h3><p class="muted">Baseline for the original discrepancy. Saving it also updates Latest WS Snapshot.</p><p id="setupStampGROUNDED" class="setup-stamp" role="status"></p>
 <button id="setupValidateGROUNDED" type="button" disabled>Validate WS Baseline Inventory</button>
 <button id="setupImportGROUNDED" type="button" hidden disabled>Upload WS Baseline Inventory</button>
 <p id="setupResultGROUNDED" role="status"></p><ul id="setupIssuesGROUNDED"></ul></section>
-<section><h3>Latest WS Snapshot</h3><p class="muted">Follow-up for the remaining difference. It does not replace the WS Baseline Inventory.</p><p id="setupStampLATEST" role="status"></p>
+<section><h3>Latest WS Snapshot</h3><p class="muted">Follow-up for the remaining difference. It does not replace the WS Baseline Inventory.</p><p id="setupStampLATEST" class="setup-stamp" role="status"></p>
 <button id="setupValidateLATEST" type="button" disabled>Validate Latest WS Snapshot</button>
 <button id="setupImportLATEST" type="button" hidden disabled>Upload Latest WS Snapshot</button>
 <p id="setupResultLATEST" role="status"></p><ul id="setupIssuesLATEST"></ul></section>
@@ -567,7 +568,22 @@ el('saveOwnership').addEventListener('click',()=>{
 let sessionSetup=null,setupKey=null,setupEpoch=0,setupBusy=false,setupLoading=false,erpReadVersion=0;
 const setupModes=['CATALOG','GROUNDED','LATEST'];
 const setupReview={};
-function setupTime(entry){return entry?.uploadedAt?new Date(entry.uploadedAt).toLocaleString():'';}
+function setupFormatTime(value){
+ if(!value)return '';
+ const time=new Date(value);
+ return Number.isNaN(time.getTime())?String(value):time.toLocaleString();
+}
+function setupTime(entry){return setupFormatTime(entry?.uploadedAt);}
+function setupTimestampDetails(entry,legacy=false){
+ if(!entry)return legacy?'Using the existing Product Index\nUploaded: Not recorded\nWS source timestamp: Not recorded':'Not uploaded';
+ const lines=['Uploaded: '+(setupTime(entry)||'Not recorded')];
+ const raw=setupFormatTime(entry.rawAt),fg=setupFormatTime(entry.fgAt);
+ if(raw&&fg&&entry.rawAt===entry.fgAt)lines.push('WS source timestamp: '+raw);
+ else if(raw||fg){
+  lines.push('WS raw materials source: '+(raw||'Not recorded'),'WS finished goods source: '+(fg||'Not recorded'));
+ }else lines.push('WS source timestamp: '+(setupFormatTime(entry.cutoff)||'Not recorded'));
+ return lines.join('\n');
+}
 function clearSetupState(){
  sessionSetup=null;setupKey=null;setupLoading=false;++setupEpoch;
  for(const mode of setupModes){
@@ -606,8 +622,7 @@ function renderSessionSetup(){
  el('setupValidateCATALOG').hidden=readyCatalog||active;
  for(const mode of setupModes){
   const info=mode==='CATALOG'?s?.catalog:mode==='GROUNDED'?s?.grounded:s?.latest;
-  el('setupStamp'+mode).textContent=!s?'':info?'Uploaded '+setupTime(info):
-   mode==='CATALOG'&&s.legacyCatalog?'Using the existing Product Index': 'Not uploaded';
+  el('setupStamp'+mode).textContent=s?setupTimestampDetails(info,mode==='CATALOG'&&s.legacyCatalog):'';
   const allowed=!!s&&(mode==='CATALOG'?!readyCatalog&&!active:
    mode==='GROUNDED'?readyCatalog:active&&!!s.grounded);
   el('setupValidate'+mode).disabled=!allowed||setupBusy||setupLoading||sessionSaving;

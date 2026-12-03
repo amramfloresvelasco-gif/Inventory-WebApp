@@ -59,7 +59,8 @@ function invWsVersionHistory_(session,snapshots){
 function invWsVersionPublic_(row,isCurrent){
  const meta=invWsVersionMeta_(row),at=new Date(row.UploadedAt);
  return {id:String(row.SnapshotID),version:Number(row.Version),current:isCurrent,
-  cutoff:invWsCutoff_(row.SourceTimestamp),uploadedAt:Number.isNaN(at.getTime())?'':at.toISOString(),
+  cutoff:invWsCutoff_(row.SourceTimestamp),uploadedAt:!row.UploadedAt||Number.isNaN(at.getTime())?'':at.toISOString(),
+  rawAt:invWsCutoff_(meta?.rawAt),fgAt:invWsCutoff_(meta?.fgAt),
   uploadedBy:String(row.UploadedBy||''),reason:String(meta?.reason||''),rows:meta?.rows??null};
 }
 function apiInventoryAdminWSSnapshotHistory(input){

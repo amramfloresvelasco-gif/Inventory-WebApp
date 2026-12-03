@@ -16,6 +16,14 @@ function invWsSourceStamp_(v){
   (v-25569)*86400000:typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)?Date.parse(v):NaN;
  return Number.isFinite(time)?new Date(Math.round(time)).toISOString():'';
 }
+function invWsFeedTimestamp_(rows,source,issues){
+ const dates=new Set(rows.map(r=>invWsSourceStamp_(r.Timestamp)));
+ if(dates.size!==1||dates.has('')){
+  issues.push({source,reason:'Expected one verified snapshot timestamp for the entire feed.'});
+  return '';
+ }
+ return dates.values().next().value;
+}
 function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedCatalog){
  const issues=[],warnings=[];
  const packs=fixedCatalog?null:invResolveSpiritsCasePacks_(products,releases,subtypes);
@@ -29,12 +37,7 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedC
   issues.push({reason:'Both raw materials and finished goods must be present.'});
  for(const row of catalog.products)if(Object.values(row).some(v=>typeof v==='string'&&v.startsWith('=')))
   issues.push({id:row.WSItemID,reason:'Product contains a formula-like value.'});
- const stamps=(rows,source)=>{
-  const dates=new Set(rows.map(r=>invWsSourceStamp_(r.Timestamp)));
-  if(dates.size!==1||dates.has('')){issues.push({source,reason:'Expected one verified snapshot timestamp for the entire feed.'});return '';}
-  return dates.values().next().value;
- };
- const rawAt=stamps(raw,'WS raw materials'),fgAt=stamps(fg,'WS finished goods');
+ const rawAt=invWsFeedTimestamp_(raw,'WS raw materials',issues),fgAt=invWsFeedTimestamp_(fg,'WS finished goods',issues);
  if(rawAt&&fgAt&&Math.abs(Date.parse(rawAt)-Date.parse(fgAt))>30*60000)
   issues.push({reason:'WS raw and finished goods snapshots were taken more than 30 minutes apart. Refresh both source feeds.'});
  const cutoff=rawAt>fgAt?rawAt:fgAt;

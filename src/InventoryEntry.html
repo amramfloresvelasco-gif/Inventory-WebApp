@@ -100,7 +100,7 @@ small{color:#4a5870}a{color:#1755a5}
 <h2 id="cameraScanTitle">Scan a barcode</h2>
 <p id="cameraScanStatus" role="status">Fill the photo with one barcode or QR code.</p>
 <input id="cameraScanFile" type="file" accept="image/*" capture="environment" hidden>
-<div class="review-buttons"><button type="button" id="cameraScanChoose">Take or choose photo</button><button type="button" id="cameraScanCancel">Cancel</button></div>
+<div class="review-buttons"><button type="button" id="cameraScanChoose">Photo scan</button><button type="button" id="cameraScanCancel">Cancel</button></div>
 </dialog>
 <dialog id="entryCorrection" class="entry-dialog" aria-labelledby="entryCorrectionTitle">
 <h2 id="entryCorrectionTitle"></h2><p id="entryCorrectionTarget"></p>
@@ -552,23 +552,81 @@ function buildCameraIdIndex(products){
  for(const p of products){const id=String(p.id??'').trim();if(id)index.set(id,index.has(id)?null:p);}
  return index;
 }
-let cameraTarget='',cameraAttempt=0;
+let cameraTarget='',cameraAttempt=0,liveScan=null;
+const inventoryScannerUrl='https://amramfloresvelasco-gif.github.io/Inventory-WebApp/';
+const inventoryScannerOrigin=new URL(inventoryScannerUrl).origin;
+const inventoryScanProtocol='bmd-inventory-live-scan-v1';
 const cameraHint='Fill the photo with one sharp, well-lit barcode or QR code.';
 function openCameraScan(target){
  if((target!=='location'&&target!=='product')||el(target).disabled||(target==='location'?!locations.length:!contextReady())||busy||pending)return;
  cameraTarget=target;cameraAttempt++;
  el('cameraScanTitle').textContent=target==='location'?'Scan location':'Scan product';
- el('cameraScanStatus').textContent=cameraHint;
+ el('cameraScanStatus').textContent='Point your phone at the label in the scanner tab. Use Photo scan if live scanning is unavailable.';
  el('cameraScanChoose').disabled=false;
  if(!el('cameraScanDialog').open)el('cameraScanDialog').showModal();
- chooseCameraPhoto();
+ const nonce=globalThis.crypto?.randomUUID?.();
+ if(!nonce||typeof window.open!=='function'){
+  el('cameraScanStatus').textContent='Live scanning is unavailable. Use Photo scan to capture the label.';return;
+ }
+ const url=new URL(inventoryScannerUrl);
+ url.hash=new URLSearchParams({target,nonce,origin:window.location.origin}).toString();
+ let popup;
+ try{popup=window.open(url.href,'_blank');}catch(_){}
+ if(!popup){el('cameraScanStatus').textContent='The scanner tab was blocked. Allow pop-ups or use Photo scan.';return;}
+ liveScan={popup,nonce,target,watch:setInterval(()=>{
+  if(liveScan?.popup===popup&&popup.closed){
+   endLiveScan(false);
+   el('cameraScanStatus').textContent='The scanner tab closed. Use Photo scan or reopen the live scanner.';
+  }
+ },700)};
+}
+function endLiveScan(close){
+ const current=liveScan;
+ if(!current)return;
+ liveScan=null;clearInterval(current.watch);
+ if(close){try{current.popup.close();}catch(_){}}
+}
+function inventoryScanMessageMatches(event,current){
+ return !!current&&event.origin===inventoryScannerOrigin&&event.source===current.popup&&
+  event.data?.protocol===inventoryScanProtocol&&event.data.nonce===current.nonce;
+}
+function onInventoryScanMessage(event){
+ const current=liveScan;
+ if(!inventoryScanMessageMatches(event,current))return;
+ const type=event.data.type;
+ if(type==='cancel'){closeCameraScan();return;}
+ if(type!=='result'||typeof event.data.value!=='string'||event.data.value.length>512)return;
+ const reply=type=>{try{current.popup.postMessage({protocol:inventoryScanProtocol,nonce:current.nonce,type},inventoryScannerOrigin);}catch(_){}};
+ try{
+  // Accepting the code closes the Counts modal. Leave the scanner tab open
+  // until it receives the success acknowledgement and stops the camera.
+  endLiveScan(false);
+  acceptCameraCode(current.target,event.data.value);
+  reply('accepted');
+ }catch(error){
+  liveScan={...current,watch:setInterval(()=>{
+   if(liveScan?.popup===current.popup&&current.popup.closed){
+    endLiveScan(false);
+    el('cameraScanStatus').textContent='The scanner tab closed. Use Photo scan or reopen the live scanner.';
+   }
+  },700)};
+  reply('rejected');
+  el('cameraScanStatus').textContent=error?.message||'This code was not recognized.';
+ }
+}
+if(typeof window.addEventListener==='function'){
+ window.addEventListener('message',onInventoryScanMessage);
+ window.addEventListener('pagehide',()=>endLiveScan(true));
 }
 function chooseCameraPhoto(){
+ endLiveScan(true);
  const field=el('cameraScanFile');
+ el('cameraScanStatus').textContent=cameraHint;
  field.value='';
  field.click(); // Must run in the tap event so the operating system can open its camera/picker.
 }
 function closeCameraScan(){
+ endLiveScan(true);
  cameraAttempt++;cameraTarget='';
  el('cameraScanFile').value='';
  if(el('cameraScanDialog').open)el('cameraScanDialog').close();

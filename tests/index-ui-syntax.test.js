@@ -102,6 +102,7 @@ const entryEl=id=>{
 };
 let elementNumber=0;
 const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-tab]'?[Object.assign(entryEl('productTab'),{dataset:{countTab:'2'}}),Object.assign(entryEl('quantitiesTab'),{dataset:{countTab:'3'}})]:selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
+let lastHistoryQuery;
 let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
@@ -121,7 +122,7 @@ const entryRpc={
  apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
  apiInventoryEntrySubmit(request){writes++;sentRequest=request;},
  apiInventoryEntryCorrectLine(input){assert.strictEqual(input.action,'EDIT_QTY');assert.strictEqual(input.target,'ENTRY-TEST-01');assert.strictEqual(input.revision,1);assert.strictEqual(input.quantity,95);assert.strictEqual(input.reason,'Recounted');onSuccess({ok:true});},
- apiInventoryEntryMyEntries(input){myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',stamp:Date.UTC(2026,11,3,21),materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
+ apiInventoryEntryMyEntries(input){lastHistoryQuery=input;myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',stamp:Date.UTC(2026,11,3,21),materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
 };
 const openedScanners=[];
 let blockPopup=false;
@@ -330,6 +331,37 @@ assert.strictEqual(entryEl('quantitiesTab').hidden,false);
 assert.strictEqual(myEntryReads,2,'Only a successful correction, not closing history, reloads it');
 entryEl('navMyEntriesTop').events.click();
 assert.strictEqual(myEntryReads,3,'Reopening shows fresh entries');
+const beforeHistoryScans=writes,productDraft=entryEl('product').value;
+entryEl('historyLocation').value='LRA';
+entryEl('historyProduct').value='bottled vodka';
+entryEl('historyCategory').value='finished good';entryEl('historyCategory').events.change();
+entryEl('historyBrand').value='Pickers';entryEl('historyBrand').events.change();
+entryEl('historyApply').events.click();
+assert.strictEqual(lastHistoryQuery.filters.location,'LRA');
+assert.strictEqual(lastHistoryQuery.filters.product,'bottled vodka');
+assert.deepStrictEqual(lastHistoryQuery.filters.facetProductIds,['P-3']);
+const sendHistoryScan=(popup,value)=>cameraUi.onInventoryScanMessage({
+ origin:popup.url.origin,source:popup,data:{protocol:'bmd-inventory-live-scan-v1',
+ nonce:new URLSearchParams(popup.url.hash.slice(1)).get('nonce'),type:'result',value}
+});
+entryEl('historyScanLocation').events.click();
+const historyLocationPopup=openedScanners.at(-1);
+sendHistoryScan(historyLocationPopup,'scan-101');
+assert.strictEqual(historyLocationPopup.posts.at(-1).type,'accepted','History location is a one-shot scan');
+assert.strictEqual(lastHistoryQuery.filters.location,'LRA-C1-L1');
+assert.strictEqual(lastHistoryQuery.filters.locationExact,true);
+entryEl('historyScanProduct').events.click();
+const historyProductPopup=openedScanners.at(-1);
+sendHistoryScan(historyProductPopup,'FG-1');
+assert.strictEqual(historyProductPopup.posts.at(-1).type,'accepted');
+assert.strictEqual(lastHistoryQuery.filters.productId,'P-3');
+assert.strictEqual(entryEl('historyProduct').value,'Bottled Vodka');
+assert.strictEqual(entryEl('product').value,productDraft);
+assert.strictEqual(entryEl('location').value,draftLocation);
+assert.strictEqual(writes,beforeHistoryScans);
+entryEl('historyClear').events.click();
+assert.deepStrictEqual(lastHistoryQuery.filters,{category:'',location:'',locationExact:false,product:'',productId:''});
+openedScanners.length=0; // Keep the subsequent Counts-only scanner assertions independent.
 entryEl('navCounts').events.click();
 assert.strictEqual(entryEl('myEntriesView').hidden,true);
 assert.strictEqual(entryEl('location').value,draftLocation);

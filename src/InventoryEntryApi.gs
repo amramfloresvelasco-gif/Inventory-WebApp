@@ -85,12 +85,36 @@ function apiInventoryEntryMyEntries(input){
  }finally{lock.releaseLock();}
  const catalogue=invSessionProductRows_(session);
  const view=invEntryLines_(rows,audits,journal,catalogue,sessionId,email,input?.includeVoided===true);
- const own=view.rows;
+ const own=invFilterMyEntries_(view, catalogue, input?.filters);
  const page=own.slice(offset,offset+50);
  const byParent=new Map();
- for(const row of own)if(row.parentId&&row.status==='ACTIVE'){if(!byParent.has(row.parentId))byParent.set(row.parentId,[]);byParent.get(row.parentId).push(view.state.lines.get(row.entryId).row);}
+ for(const row of view.rows)if(row.parentId&&row.status==='ACTIVE'){if(!byParent.has(row.parentId))byParent.set(row.parentId,[]);byParent.get(row.parentId).push(view.state.lines.get(row.entryId).row);}
  for(const row of page)if(row.parentId&&row.canVoid)row.revisionKey=invBatchRevisionKey_(byParent.get(row.parentId)||[],view.state);
  return {rows:page,nextOffset:offset+page.length<own.length?offset+page.length:null};
+}
+/** Apply only after ownership and session scoping, and before pagination. */
+function invFilterMyEntries_(view,catalogue,filter){
+ if(filter==null)return view.rows;
+ const normalize=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
+ const keys=['location','product','productId','category'];
+ if(typeof filter!=='object'||keys.some(k=>filter[k]!=null&&(typeof filter[k]!=='string'||filter[k].length>512))||
+    (filter.locationExact!=null&&typeof filter.locationExact!=='boolean'))throw Error('Invalid My Entries filters.');
+ const {location,product,productId,category}=Object.fromEntries(keys.map(k=>[k,normalize(filter[k])]));
+ if(category&&!['packaging','finished good'].includes(category))throw Error('Invalid material filter.');
+ const ids=filter.facetProductIds;
+ if(ids!=null&&(!Array.isArray(ids)||ids.length>2500||ids.some(id=>typeof id!=='string'||id.length>150)))throw Error('Invalid product filters.');
+ const facetIds=ids==null?null:new Set(ids.map(normalize));
+ const products=new Map(catalogue.map(p=>[String(p.WSItemID),p]));
+ return view.rows.filter(row=>{
+  const loc=normalize(row.location);
+  if(location&&(filter.locationExact?loc!==location:!loc.includes(location)))return false;
+  const id=String(view.state.lines.get(row.entryId)?.row.WSItemID||''),key=normalize(id);
+  if(productId&&key!==productId||category&&normalize(row.materialClass)!==category||facetIds&&!facetIds.has(key))return false;
+  if(!product||productId)return true;
+  const barcode=normalize(products.get(id)?.Barcode);
+  const name=normalize(row.item);
+  return key===product||barcode===product||product.split(' ').every(word=>name.includes(word));
+ });
 }
 function invBuildMyEntries_(rows,journal,products,sessionId,email){
  const allOwners=email===null;

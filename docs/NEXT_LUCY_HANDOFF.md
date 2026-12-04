@@ -1822,3 +1822,7 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 ### ERP expanded finished-good units
 - Expanded finished-good rows show Physical Count (case equivalents), Cases, and Bottles per physical location. The cases and bottles are the actual quantities entered, and the teams are shown separately if the counts or packing differ. Packaging keeps its existing physical counts by location.
 - The original WS baseline has its own item-total table within the expansion, showing saved Case and Bottle balances and the case-equivalent total. The WS figures are never assigned to individual count locations. Main ERP figures and difference calculations are unchanged.
+
+### My Entries filters and scanner
+- My Entries can filter by typed location or product name, barcode, or item ID; it also supports one-shot location and product scans using the existing scanner and photo fallback. A scan applies the filters without changing the count draft. Packaging and Finished Goods are available, with the same shared Brand, Subtype, Flavor and Size choices for Finished Goods.
+- Active and optionally voided lines are scoped to the signed-in user and active session before filters are applied, and filtering happens before the 50-line page is selected. The filters do not affect saved counts or correction permissions.

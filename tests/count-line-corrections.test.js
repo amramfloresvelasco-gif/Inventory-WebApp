@@ -24,6 +24,21 @@ const mocks={
 const ctx=vm.createContext(mocks);
 for(const name of ['PalletFamilyRecovery.gs','PalletIntentJournalProtocol.gs','PalletIntentContract.gs','PalletChildPlanner.gs','InventoryEntryApi.gs'])vm.runInContext(fs.readFileSync('src/'+name,'utf8'),ctx);
 const {correct,list,history,effective,getState,intent}=vm.runInContext('({correct:apiInventoryEntryCorrectLine,list:apiInventoryEntryMyEntries,history:apiInventoryEntryLineHistory,effective:invEffectiveCountRows_,getState:invCorrectionState_,intent:invPalletIntent_})',ctx);
+{
+ products[1].Barcode='SCAN-FG';
+ const items=Array.from({length:51},(_,i)=>count({id:'unfiltered-'+i,at:2000+i}));
+ const filtered={...count({id:'filter-target',item:'FG1',unit:'Case'}),LocationID:'LRA-C1-L1'};
+ rows.push(...items,filtered,{...filtered,EntryID:'filter-other',EnteredBy:'b@example.com'});
+ const find=filters=>Array.from(list({sessionId:'S1',filters}).rows,r=>r.entryId);
+ assert(!find().includes('filter-target'),'The target is past the unfiltered first page');
+ assert.deepEqual(find({location:'lra-c1',product:'sample fg'}),['filter-target']);
+ assert.deepEqual(find({location:'lra-c1-l1',locationExact:true,product:'SCAN-FG',category:'finished good',facetProductIds:['FG1']}),['filter-target']);
+ assert.deepEqual(find({location:'lra-c1',locationExact:true}),[]);
+ assert.deepEqual(find({productId:'FG1',category:'packaging'}),[]);
+ assert.deepEqual(find({facetProductIds:[]}),[]);
+ assert.throws(()=>find({category:'bulk'}),/Invalid material filter/);
+ rows.splice(-53);
+}
 const req=(target,rev,quantity,op)=>({sessionId:'S1',target,revision:rev,quantity,action:'EDIT_QTY',operationId:'OPERATION-TEST'+op,reason:'Recounted'});
 assert.equal(list({sessionId:'S1',email:'b@example.com'}).rows.length,1);
 assert.throws(()=>correct(req('other-owner',0,5,1)),/not found/);

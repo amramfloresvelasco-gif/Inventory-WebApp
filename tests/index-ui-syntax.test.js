@@ -876,6 +876,8 @@ require('./location-admin.test.js');
  assert.equal(node('erpSessionName').textContent,'No active session');
  assert(node('loadErpComparison').disabled);
  assert(!html.includes('id="erpSession"'));
+ assert.match(html,/id="navDiscrepancies"[^>]*>Reconciliation<\/button>/);
+ assert.match(html,/id="module-discrepancies"[^>]*><h2>Reconciliation<\/h2>/);
  erp.syncErpActiveSession({id:'S',name:'Test1'});
  assert.equal(node('erpSessionName').textContent,'Active session: Test1');
  node('loadErpComparison').click();
@@ -952,5 +954,28 @@ require('./location-admin.test.js');
  assert.deepEqual(names(),['FG one team counted','Finished goods baseline only','Packaging counted only','Packaging latest only']);
  filter.value='Finished Goods';filter.change();
  assert.deepEqual(names(),['FG one team counted','Finished goods baseline only']);
+ const matching={materialClass:'Finished Good',physical:2,teamsMatch:true,originalWS:2,originalDifference:1e-16,officialWS:5,difference:-3};
+ report.items=[
+  {...matching,id:'auto',name:'A default match'},
+  {...matching,id:'manual',name:'B saved status',review:{status:'Explained',note:'Keep it',revision:'saved'}},
+  {...matching,id:'unresolved',name:'C unresolved',physical:null,teamsMatch:false,originalDifference:null},
+  {...matching,id:'latest',name:'D latest only matches',originalWS:5,originalDifference:-3,officialWS:2,difference:0},
+  {...matching,id:'uncounted',name:'E uncounted',physical:0,originalWS:0,originalDifference:0,locationCounts:[]}
+ ];
+ const savedBefore=writes.length;node('loadErpComparison').click();
+ const statuses=()=>Object.fromEntries(rows().map(r=>[r.children[0].children[0].textContent.slice(2),r.children[5].children[0].value]));
+ assert.deepEqual(statuses(),{'A default match':'Match','B saved status':'Explained','C unresolved':'','D latest only matches':'','E uncounted':''});
+ assert.match(rows().find(r=>r.children[0].children[0].textContent==='+ A default match').children[5].className,/erp-status-match/);
+ assert.equal(writes.length,savedBefore);
+ header(5).children[0].click();
+ assert.deepEqual(rows().slice(0,2).map(r=>r.children[5].children[0].value),['Explained','Match']);
+ const autoRow=rows().find(r=>r.children[0].children[0].textContent==='+ A default match');
+ autoRow.children[6].children[0].click();
+ node('erpNoteText').value='Note only';node('erpNoteForm').submit({preventDefault(){}});
+ assert.equal(statuses()['A default match'],'Match');
+ assert.equal(writes.at(-1).field,'note');
+ assert.equal(report.items[0].review.status,'');
+ report.items[0].originalDifference=-1;node('loadErpComparison').click();
+ assert.equal(statuses()['A default match'],'');
  console.log('PASS: ERP filter, bidirectional sort, independent differences and all review statuses and notes');
 }

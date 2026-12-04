@@ -180,7 +180,7 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 .erp-item-details caption{text-align:left;font-weight:700;color:#233651;padding:.2rem 0 .35rem}
 .erp-item-details .erp-detail-number{text-align:right}
 .erp-location-breakdown table td,.erp-location-breakdown table th{padding:.3rem 1rem .3rem .4rem}
-</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Discrepancies</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
+</style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="openCountEntry" hidden>Counts</button><button type="button" id="navMap" data-inventory-menu="map" hidden>Map</button><button type="button" id="navAdmin" data-inventory-menu="admin" hidden>Admin</button><button type="button" id="navDiscrepancies" data-inventory-menu="discrepancies" hidden>Reconciliation</button><button type="button" id="navReports" data-inventory-menu="reports" hidden>Reports</button><button type="button" id="navTools" data-inventory-menu="tools" hidden>Tools</button></nav><main><div class="inv-top"><div><h1>BMD Inventory</h1><p class="muted">Administration · Phase 1</p></div><div id="invBuild" class="inv-build" title="GitHub commit deployed">Version: checking…</div></div>
 <div id="message" role="status">Loading your Inventory account…</div>
 <section id="app" hidden style="display:none" inert><div class="panel"><div id="identity" class="muted"></div>
 <div class="row"><div><label for="myTeam">Count selection</label><select id="myTeam"><option value="A">Count A</option><option value="B">Count B</option></select></div></div><div id="teamStatus" class="muted" role="status"></div>
@@ -244,7 +244,7 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <div class="row"><div><label for="userRole">Role</label><select id="userRole"><option value="Counter">Counter</option><option value="Administrator">Administrator</option></select></div><div><label for="userStatus">Status</label><select id="userStatus"><option>Active</option><option>Inactive</option></select></div></div>
 <div class="user-actions"><button id="saveUser" type="button">Save User</button><button id="cancelUserEdit" type="button" class="inventory-link">Cancel</button></div></div>
 <h4>Users</h4><div id="users"></div></section></div>
-<div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Discrepancies</h2><nav class="inventory-tabs" aria-label="Discrepancies tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><div class="location-comparison-toolbar"><h3>Location Comparison</h3>
+<div id="module-discrepancies" data-module-panel="discrepancies" hidden><h2>Reconciliation</h2><nav class="inventory-tabs" aria-label="Reconciliation tabs"><button type="button" id="tab-location-comparison" data-inventory-tab="location-comparison" aria-controls="view-location-comparison" aria-pressed="false">Location Comparison</button><button type="button" id="tab-erp-comparison" data-inventory-tab="erp-comparison" aria-controls="view-erp-comparison" aria-pressed="false">ERP Comparison</button></nav><section class="panel inventory-view" id="view-location-comparison" aria-labelledby="tab-location-comparison" hidden><div class="location-comparison-toolbar"><h3>Location Comparison</h3>
 <div class="location-map-filter"><label for="mapWarehouse">Warehouse</label><select id="mapWarehouse" disabled><option value="">All warehouses</option></select></div>
 <div class="location-map-filter"><label for="mapBay">Bay</label><select id="mapBay" disabled><option value="">All bays</option></select></div>
 <div class="location-map-filter"><label for="mapStatus">Status</label><select id="mapStatus">
@@ -1113,10 +1113,16 @@ el('sessionValidateOfficial').addEventListener('click',validateSetupNames);
 el('inventoryName').addEventListener('input',renderSessionSetup);
 
 const erpStatusChoices=['Match','Explained','Unexplained'];
+function erpEffectiveStatus(item){
+ // Reported zero can mean neither team counted this item. Do not default to Match then.
+ const counted=Number.isFinite(item.physical)&&(item.physical!==0||item.locationCounts?.length>0);
+ const matchesBaseline=item.teamsMatch&&counted&&Number.isFinite(item.originalDifference)&&Math.abs(item.originalDifference)<1e-8;
+ return item.review?.status||(matchesBaseline?'Match':'');
+}
 const erpColumns=[
  ['item','Item',x=>x.name],['material','Class of material',erpClass],['count','Count',x=>x.physical],
  ['baseline','WS Baseline',x=>x.originalWS],['baselineDiff','Difference',x=>x.originalDifference,'Count minus WS Baseline'],
- ['status','Status',x=>x.review?.status],['note','Note',x=>x.review?.note],['latest','WS Latest Snapshot',x=>x.officialWS],
+ ['status','Status',erpEffectiveStatus],['note','Note',x=>x.review?.note],['latest','WS Latest Snapshot',x=>x.officialWS],
  ['latestDiff','Difference',x=>x.difference,'Count minus WS Latest Snapshot']
 ];
 let erpReport=null,erpNoteEdit=null,erpSort={key:'',direction:1},erpSessionId='';
@@ -1284,7 +1290,7 @@ function renderErpComparison(){
    'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
   const values=[erpClass(x),count,show(x.originalWS),show(x.originalDifference)];
   for(const v of values){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
-  const status=x.review?.status||'',statusCell=document.createElement('td');
+  const status=erpEffectiveStatus(x),statusCell=document.createElement('td');
   statusCell.className='erp-review-status'+(erpStatusChoices.includes(status)?' erp-status-'+status.toLowerCase():'');
   const select=document.createElement('select');
   select.setAttribute('aria-label','Review status for '+erpItemLabel(x));select.disabled=erpReviewPending.has(x);

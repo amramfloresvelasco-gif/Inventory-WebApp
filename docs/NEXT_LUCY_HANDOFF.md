@@ -1826,3 +1826,7 @@ Validation now shows a read-only table of changed items (up to 50), WS item ID, 
 ### My Entries filters and scanner
 - My Entries can filter by typed location or product name, barcode, or item ID; it also supports one-shot location and product scans using the existing scanner and photo fallback. A scan applies the filters without changing the count draft. Packaging and Finished Goods are available, with the same shared Brand, Subtype, Flavor and Size choices for Finished Goods.
 - Active and optionally voided lines are scoped to the signed-in user and active session before filters are applied, and filtering happens before the 50-line page is selected. The filters do not affect saved counts or correction permissions.
+
+### Reconciliation navigation and default ERP review status
+- The administrator sidebar section and heading now read Reconciliation; Location Comparison and ERP Comparison keep their names.
+- ERP Comparison defaults to green Match only when an agreed physical count matches WS Baseline Inventory, regardless of WS Latest Snapshot. An uncounted item with a zero baseline does not default to Match. A saved status takes precedence, and displaying or sorting by the default does not write a review or save a status with a note.

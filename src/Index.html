@@ -286,7 +286,13 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <p id="erpNoteMessage" role="status"></p>
 <div class="location-admin-actions"><button id="erpNoteCancel" class="inventory-link" type="button">Cancel</button>
 <button id="erpNoteSave" type="submit">Save Note</button></div></form></dialog></section></div>
-<div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3><p class="muted">The Executive Report is not available yet.</p></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
+<div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3>
+<section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">Barrels Snapshot</h4>
+<p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Barrels without an owner stay unclassified, not included in BMD totals.</p>
+<p id="execBarrelSaved" role="status"></p>
+<div class="ws-action-row"><button id="execBarrelPreview" type="button" disabled>Preview Barrels Snapshot</button>
+<button id="execBarrelLoad" type="button" hidden disabled>Load Barrels Snapshot</button></div>
+<p id="execBarrelStatus" role="status"></p></section></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><p class="muted">The Corporate Report is not available yet.</p></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
 </div></main>
 <button id="invPerfToggle" class="inv-perf-button" type="button" hidden aria-expanded="false">Stats for Nerds</button>
@@ -1552,6 +1558,65 @@ function inventoryDestination(menu,tab){
  const key=Object.hasOwn(inventoryModules,menu)?menu:'admin';
  return [key,inventoryModules[key].includes(tab)?tab:inventoryModules[key][0]];
 }
+const execBarrelState={sessionId:null,busy:false,review:null};
+function execBarrelRefreshControls(){
+ const active=activeSession()?.id||'';
+ const can=data?.user?.role==='administrator'&&!!active&&active===execBarrelState.sessionId&&!execBarrelState.busy;
+ el('execBarrelPreview').disabled=!can;
+ el('execBarrelLoad').hidden=!execBarrelState.review;
+ el('execBarrelLoad').disabled=!can||!execBarrelState.review;
+}
+function execBarrelDate(value){
+ return new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'}).format(new Date(value))+' CT';
+}
+function execBarrelSaved(saved){
+ el('execBarrelSaved').textContent=saved
+  ? 'Loaded '+saved.barrels.toLocaleString()+' barrels · Snapshot: '+execBarrelDate(saved.sourceAt)
+    +' · Loaded: '+execBarrelDate(saved.loadedAt)+' · Unclassified: '+saved.blankOwners.toLocaleString()
+  : 'No barrels snapshot loaded for this session.';
+}
+function execBarrelRequest(kind){
+ const sessionId=execBarrelState.sessionId;
+ if(!sessionId||execBarrelState.busy||sessionId!==activeSession()?.id||data?.user?.role!=='administrator')return;
+ const review=execBarrelState.review;
+ if(kind==='load'&&!review)return;
+ execBarrelState.busy=true;
+ execBarrelState.review=null;
+ execBarrelRefreshControls();
+ const status=el('execBarrelStatus');
+ status.textContent=kind==='current'?'Checking saved barrels…':kind==='preview'?'Checking the Whiskey Systems barrels feed…':'Loading the reviewed barrels snapshot…';
+ const current=()=>sessionId===execBarrelState.sessionId&&sessionId===activeSession()?.id;
+ const run=invRun().withSuccessHandler(result=>{
+  if(!current())return;
+  execBarrelState.busy=false;
+  if(kind==='preview'){
+   execBarrelState.review=result.review;
+   status.textContent='Snapshot: '+execBarrelDate(result.sourceAt)+' · '+result.barrels.toLocaleString()+' barrels · '
+    +result.blankOwners.toLocaleString()+' without ownership. Loading preserves these as unclassified.';
+  }else{
+   execBarrelSaved(result);
+   status.textContent=kind==='load'?'Barrels snapshot saved for this session.':'';
+  }
+  execBarrelRefreshControls();
+ }).withFailureHandler(error=>{
+  if(!current())return;
+  execBarrelState.busy=false;
+  status.textContent=error?.message||String(error);
+  execBarrelRefreshControls();
+ });
+ if(kind==='current')run.apiInventoryAdminExecutiveBarrels({sessionId});
+ else if(kind==='preview')run.apiInventoryAdminPreviewExecutiveBarrels({sessionId});
+ else run.apiInventoryAdminLoadExecutiveBarrels({sessionId,review});
+}
+function execBarrelOpen(){
+ const id=activeSession()?.id||'';
+ if(id===execBarrelState.sessionId)return;
+ Object.assign(execBarrelState,{sessionId:id,busy:false,review:null});
+ el('execBarrelSaved').textContent='';
+ el('execBarrelStatus').textContent=id?'':'Open an inventory session first.';
+ execBarrelRefreshControls();
+ if(id)execBarrelRequest('current');
+}
 function showInventoryMenu(menu,tab){
  if(data?.user?.role!=='administrator')return;
  [activeInventoryMenu,activeInventoryTab]=inventoryDestination(menu,tab);
@@ -1569,11 +1634,14 @@ function showInventoryMenu(menu,tab){
    el('tab-'+name)?.setAttribute('aria-pressed',String(selected));
   }
  }
+ if(data?.sessions&&activeInventoryMenu==='reports'&&activeInventoryTab==='executive-report')execBarrelOpen();
  el('invPerfToggle').hidden=activeInventoryMenu!=='admin';
  if(activeInventoryMenu!=='admin'){
   el('invPerfPanel').hidden=true;el('invPerfToggle').setAttribute('aria-expanded','false');
  }
 }
+el('execBarrelPreview').addEventListener('click',()=>execBarrelRequest('preview'));
+el('execBarrelLoad').addEventListener('click',()=>execBarrelRequest('load'));
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{
  showInventoryMenu(button.dataset.inventoryMenu);
  if(activeInventoryMenu==='map')loadManagedLocations();

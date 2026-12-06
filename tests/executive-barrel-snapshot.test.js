@@ -7,21 +7,30 @@ const fields=['BarrelId','OriginalPG','InternalSpiritType','OwnerName','Timestam
 const good=[fields,[2,13.25,'Whiskey','',new Date(date)],[1,4.5,'Brandy','Private owner',new Date(date)]];
 let grid=good,session='Test1',admin=true,held=false,created=0;
 const cells=[];
-function range(r,c,rr,cc){
+const stores=new Map();
+let tankGrid;
+function makeRange(cells,r,c,rr,cc){
  const read=()=>Array.from({length:rr},(_,i)=>Array.from({length:cc},(_,j)=>cells[r-1+i]?.[c-1+j]??''));
  return {getValues:read,setNumberFormat(){},setValues(data){
   for(let i=0;i<rr;i++)for(let j=0;j<cc;j++){cells[r+i-1]??=[];cells[r+i-1][c+j-1]=data[i][j];}
  }};
 }
-const sheet={getMaxRows:()=>1000,getMaxColumns:()=>100,getLastRow:()=>cells.length,getRange:range};
+function sheetFor(cells){
+ return {getMaxRows:()=>1000,getMaxColumns:()=>100,getLastRow:()=>cells.length,
+  getRange:(...args)=>makeRange(cells,...args)};
+}
+const barrelTab='ExecutiveBarrelSnapshots',tankTab='ExecutiveTankSnapshots';
 const cx=vm.createContext({
  Date, INV_DB_ID:'target', Utilities:{getUuid:()=>String(cells.length)+'-uuid'},
  SpreadsheetApp:{openById(id){return id==='target'?{
-  getSheetByName:()=>created?sheet:null,insertSheet:()=>{created++;return sheet;}
+  getSheetByName:name=>stores.get(name)||null,insertSheet:name=>{
+   created++;const s=sheetFor(name===barrelTab?cells:[]);stores.set(name,s);return s;
+  }
  }:{
   getSpreadsheetTimeZone:()=> 'America/Chicago',getSheetByName:name=>{
    assert.equal(name,'PasteLiveData');
-   return {getLastRow:()=>grid.length,getLastColumn:()=>grid[0].length,getRange:()=>({getValues:()=>grid})};
+   const g=id.startsWith('1j0V6')?tankGrid:grid;
+   return {getLastRow:()=>g.length,getLastColumn:()=>g[0].length,getRange:()=>({getValues:()=>g})};
   }
  };},flush(){}},
  LockService:{getScriptLock:()=>({waitLock(){assert(!held);held=true;},releaseLock(){assert(held);held=false;}})},
@@ -79,3 +88,44 @@ cells.at(-1)[7]='[["tampered",999,"Altered",""]]';
 assert.throws(()=>cx.apiInventoryAdminExecutiveBarrels(input),/did not verify/);
 assert.equal(held,false);
 console.log('Executive barrels preview, version storage, integrity, role and session guard passed');
+
+
+vm.runInContext(fs.readFileSync('src/ExecutiveTankSnapshot.gs','utf8'),cx);
+const stamp=new Date(date),tankHeaders=['Owner','PG','PF','WG','Internal Spirit Type','Tank Name','Timestamp'];
+const occupied=['',80,80,100,'Whiskey','T-020',stamp];
+const empty=['',0,0,0,'','T-030',stamp];
+const owned=['BMD',30,60,50,'Brandy','T-010',stamp];
+tankGrid=[tankHeaders,occupied,empty,owned];
+const tPreview=()=>cx.apiInventoryAdminPreviewExecutiveTanks(input);
+const tLoad=review=>cx.apiInventoryAdminLoadExecutiveTanks({...input,review});
+assert.equal(cx.apiInventoryAdminExecutiveTanks(input),null);
+const tp=tPreview();
+assert.equal(tp.tanks,3);
+assert.equal(tp.occupiedTanks,2);
+assert.equal(tp.blankOwners,1,'Empty tanks must not inflate the owner warning');
+assert.equal(tp.totalWG,150);
+assert.equal(tp.totalPG,110,'Do not add a second bulk spirit total');
+assert.equal(tp.blankOwnerPG,80);
+assert.equal(tp.sourceAt,date);
+assert.equal(created,1);
+assert.throws(()=>tLoad(p.review),/changed/);
+assert.equal(created,1);
+const tl=tLoad(tp.review);
+assert.equal(created,2);
+assert.equal(stores.get(tankTab).getLastRow(),2);
+assert.equal(stores.get(barrelTab).getLastRow(),3);
+assert.equal(cx.apiInventoryAdminExecutiveTanks(input).snapshotId,tl.snapshotId);
+assert.equal(tLoad(tPreview().review).snapshotId,tl.snapshotId);
+assert.equal(stores.get(tankTab).getLastRow(),2);
+for(const [row,err] of [
+ [['',80,80,100,'','T-040',stamp],/spirit type/],
+ [['',80,80,100,'Whiskey','t-020',stamp],/duplicate Tank Name/],
+ [['','bad',80,100,'Whiskey','T-040',stamp],/quantity/],
+ [['',0,0,0,'','T-040',new Date('2026-12-05')],/one complete/]
+]){tankGrid=[tankHeaders,occupied,row];assert.throws(tPreview,err);}
+const html=fs.readFileSync('src/Index.html','utf8');
+const exec=html.slice(html.indexOf('id="view-executive-report"'),html.indexOf('id="view-corporate-report"'));
+const corp=html.slice(html.indexOf('id="view-corporate-report"'),html.indexOf('id="module-tools"'));
+assert(exec.includes('Preview Tanks Snapshot')&&!exec.includes('Barrels Snapshot'));
+assert(corp.includes('Preview Barrels Snapshot')&&!corp.includes('Tanks Snapshot'));
+console.log('Tank validation and input separation from Corporate barrels passed');

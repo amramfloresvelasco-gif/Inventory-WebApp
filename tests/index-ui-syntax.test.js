@@ -560,7 +560,7 @@ assert(!html.includes('id="tab-locations"'),'Map opens directly to its only view
 assert.match(html,/id="view-location-comparison"[\s\S]*?id="mapStatus"[\s\S]*?id="locationReconciliation"[\s\S]*?id="mapEntriesRows"/);
 assert(script[1].includes("activeInventoryMenu==='discrepancies'&&activeInventoryTab==='location-comparison')refreshLocationMap()"));
 const navStart=script[1].indexOf('const inventoryModules=');
-const navEnd=script[1].indexOf("el('execBarrelPreview').addEventListener",navStart);
+const navEnd=script[1].indexOf("for(const c of Object.values(reportInputs))",navStart);
 const navEls=new Map();
 const getNav=id=>{
  if(id==='tab-locations')return null;

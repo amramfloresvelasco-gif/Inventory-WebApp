@@ -126,6 +126,6 @@ for(const [row,err] of [
 const html=fs.readFileSync('src/Index.html','utf8');
 const exec=html.slice(html.indexOf('id="view-executive-report"'),html.indexOf('id="view-corporate-report"'));
 const corp=html.slice(html.indexOf('id="view-corporate-report"'),html.indexOf('id="module-tools"'));
-assert(exec.includes('Preview Tanks Snapshot')&&!exec.includes('Barrels Snapshot'));
-assert(corp.includes('Preview Barrels Snapshot')&&!corp.includes('Tanks Snapshot'));
+assert(exec.includes('Download .xlsx')&&!exec.includes('Barrels Snapshot')&&!exec.includes('Tanks Snapshot'));
+assert(corp.includes('Preview Barrels Snapshot')&&corp.includes('Preview Tanks Snapshot'));
 console.log('Tank validation and input separation from Corporate barrels passed');

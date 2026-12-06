@@ -31,6 +31,7 @@ jobs:
           node tests/product-index-import-guard.test.js
           node tests/ws-extended-report.test.js
           node tests/executive-barrel-snapshot.test.js
+          node tests/executive-summary.test.js
           node tests/ownership-exclusions.test.js
           node tests/index-ui-syntax.test.js
       - name: Prepare versioned Apps Script source

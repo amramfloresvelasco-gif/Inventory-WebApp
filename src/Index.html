@@ -287,17 +287,24 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <div class="location-admin-actions"><button id="erpNoteCancel" class="inventory-link" type="button">Cancel</button>
 <button id="erpNoteSave" type="submit">Save Note</button></div></form></dialog></section></div>
 <div id="module-reports" data-module-panel="reports" hidden><h2>Reports</h2><nav class="inventory-tabs" aria-label="Reports tabs"><button type="button" id="tab-executive-report" data-inventory-tab="executive-report" aria-controls="view-executive-report" aria-pressed="false">Executive Report</button><button type="button" id="tab-corporate-report" data-inventory-tab="corporate-report" aria-controls="view-corporate-report" aria-pressed="false">Corporate Report</button></nav><section class="panel inventory-view" id="view-executive-report" aria-labelledby="tab-executive-report" hidden><h3>Executive Report</h3>
-<section aria-labelledby="execTankHeading"><h4 id="execTankHeading">Tanks Snapshot</h4>
-<p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Tanks and their bulk spirits come from the same file. Occupied tanks without an owner stay unclassified.</p>
-<p id="execTankSaved" role="status"></p>
-<div class="ws-action-row"><button id="execTankPreview" type="button" disabled>Preview Tanks Snapshot</button>
-<button id="execTankLoad" type="button" hidden disabled>Load Tanks Snapshot</button></div>
-<p id="execTankStatus" role="status"></p></section></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">Barrels Snapshot</h4>
+<section aria-labelledby="executiveSummaryHeading"><h4 id="executiveSummaryHeading">Summary</h4>
+<p class="muted">Finished Goods and Packaging only. The Latest WS Snapshot must match physical counts item by item. The report shows the original WS baseline and physical count.</p>
+<div class="ws-action-row"><button id="executiveSummaryCheck" type="button" disabled>Check Report Readiness</button>
+<button id="executiveSummaryDownload" type="button" disabled>Download .xlsx</button></div>
+<p id="executiveSummaryStatus" role="status"></p>
+<ul id="executiveSummaryIssues" hidden></ul>
+<div id="executiveSummaryRows" class="product-change-scroll" role="region" aria-label="Executive Summary" tabindex="0"></div>
+</section></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">Barrels Snapshot</h4>
 <p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Barrels without an owner stay unclassified, not included in BMD totals.</p>
 <p id="execBarrelSaved" role="status"></p>
 <div class="ws-action-row"><button id="execBarrelPreview" type="button" disabled>Preview Barrels Snapshot</button>
 <button id="execBarrelLoad" type="button" hidden disabled>Load Barrels Snapshot</button></div>
-<p id="execBarrelStatus" role="status"></p></section></section></div>
+<p id="execBarrelStatus" role="status"></p></section><section aria-labelledby="execTankHeading"><h4 id="execTankHeading">Tanks Snapshot</h4>
+<p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Tanks and their bulk spirits come from the same file. Occupied tanks without an owner stay unclassified.</p>
+<p id="execTankSaved" role="status"></p>
+<div class="ws-action-row"><button id="execTankPreview" type="button" disabled>Preview Tanks Snapshot</button>
+<button id="execTankLoad" type="button" hidden disabled>Load Tanks Snapshot</button></div>
+<p id="execTankStatus" role="status"></p></section></section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
 </div></main>
 <button id="invPerfToggle" class="inv-perf-button" type="button" hidden aria-expanded="false">Stats for Nerds</button>
@@ -1563,10 +1570,82 @@ function inventoryDestination(menu,tab){
  const key=Object.hasOwn(inventoryModules,menu)?menu:'admin';
  return [key,inventoryModules[key].includes(tab)?tab:inventoryModules[key][0]];
 }
-const reportInputs={
- 'executive-report':{prefix:'execTank',label:'tanks',amount:'tanks',rpc:'Tanks'},
- 'corporate-report':{prefix:'execBarrel',label:'barrels',amount:'barrels',rpc:'Barrels'}
-};
+const reportInputs=[
+ {prefix:'execTank',label:'tanks',amount:'tanks',rpc:'Tanks'},
+ {prefix:'execBarrel',label:'barrels',amount:'barrels',rpc:'Barrels'}
+];
+const executiveSummary={generation:0,sessionId:null,busy:false,review:''};
+function executiveSummaryButtons(){
+ const can=data?.user?.role==='administrator'&&!!executiveSummary.sessionId&&!executiveSummary.busy;
+ el('executiveSummaryCheck').disabled=!can;
+ el('executiveSummaryDownload').disabled=!can||!executiveSummary.review;
+}
+function executiveSummaryOpen(){
+ const id=activeSession()?.id||'';
+ if(id===executiveSummary.sessionId)return;
+ Object.assign(executiveSummary,{sessionId:id,busy:false,review:'',generation:executiveSummary.generation+1});
+ el('executiveSummaryStatus').textContent=id?'Check report readiness before downloading.':'Open an inventory session first.';
+ el('executiveSummaryRows').replaceChildren();
+ const issues=el('executiveSummaryIssues');issues.replaceChildren();issues.hidden=true;
+ executiveSummaryButtons();
+}
+function executiveSummaryRender(result){
+ const issues=el('executiveSummaryIssues');issues.replaceChildren();issues.hidden=result.ready;
+ const list=el('executiveSummaryRows');list.replaceChildren();
+ el('executiveSummaryStatus').textContent=result.ready?'Ready to download · '+result.rows.length.toLocaleString()+' items.':'Not ready to download.';
+ if(!result.ready){
+  for(const problem of result.problems){const li=document.createElement('li');li.textContent=problem;issues.append(li);}
+  return;
+ }
+ const t=document.createElement('table');t.className='product-change-table';
+ const head=t.createTHead().insertRow();
+ for(const label of ['Item Name','Class of Material','WS Baseline','Inventory Count','Status']){
+  const th=document.createElement('th');th.scope='col';th.textContent=label;head.append(th);
+ }
+ const body=t.createTBody();
+ for(const fields of result.rows){
+  const tr=body.insertRow();
+  fields.forEach((v,i)=>{
+   const td=tr.insertCell();td.textContent=i===2||i===3?v.toLocaleString(undefined,{maximumFractionDigits:8}):v;
+   if(i===4)td.className='erp-status-'+v.toLowerCase();
+  });
+ }
+ list.append(t);
+}
+function executiveSummaryRequest(download){
+ executiveSummaryOpen();
+ const {sessionId,review,generation,busy}=executiveSummary;
+ if(!sessionId||busy||data?.user?.role!=='administrator'||download&&!review)return;
+ executiveSummary.busy=true;
+ executiveSummaryButtons();
+ el('executiveSummaryStatus').textContent=download?'Rechecking totals and preparing Excel…':'Checking quantities and statuses…';
+ const current=()=>generation===executiveSummary.generation&&sessionId===activeSession()?.id;
+ const run=invRun().withSuccessHandler(result=>{
+  if(!current())return;
+  executiveSummary.busy=false;
+  try{
+   if(download&&result.ready){
+    const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0));
+    const url=URL.createObjectURL(new Blob([bytes],{type:result.mimeType}));
+    const link=document.createElement('a');link.href=url;link.download=result.filename;
+    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    el('executiveSummaryStatus').textContent='Excel download started.';
+   }else{
+    executiveSummary.review=result.ready?result.review:'';
+    executiveSummaryRender(result);
+   }
+  }catch(error){el('executiveSummaryStatus').textContent=error?.message||String(error);}
+  executiveSummaryButtons();
+ }).withFailureHandler(error=>{
+  if(!current())return;
+  executiveSummary.busy=false;
+  executiveSummary.review='';
+  executiveSummaryRender({ready:false,problems:[error?.message||String(error)]});
+  executiveSummaryButtons();
+ });
+ if(download)run.apiInventoryAdminDownloadExecutiveSummary({sessionId,review});
+ else run.apiInventoryAdminExecutiveSummary({sessionId});
+}
 function reportSnapshotDate(value){
  return new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',dateStyle:'medium',timeStyle:'short'}).format(new Date(value))+' CT';
 }
@@ -1638,7 +1717,10 @@ function showInventoryMenu(menu,tab){
    el('tab-'+name)?.setAttribute('aria-pressed',String(selected));
   }
  }
- if(data?.sessions&&activeInventoryMenu==='reports')reportSnapshotOpen(reportInputs[activeInventoryTab]);
+ if(data?.sessions&&activeInventoryMenu==='reports'){
+  if(activeInventoryTab==='executive-report')executiveSummaryOpen();
+  else for(const c of reportInputs)reportSnapshotOpen(c);
+ }
  el('invPerfToggle').hidden=activeInventoryMenu!=='admin';
  if(activeInventoryMenu!=='admin'){
   el('invPerfPanel').hidden=true;el('invPerfToggle').setAttribute('aria-expanded','false');
@@ -1648,6 +1730,8 @@ for(const c of Object.values(reportInputs)){
  el(c.prefix+'Preview').addEventListener('click',()=>reportSnapshotRequest(c,'preview'));
  el(c.prefix+'Load').addEventListener('click',()=>reportSnapshotRequest(c,'load'));
 }
+el('executiveSummaryCheck').addEventListener('click',()=>executiveSummaryRequest(false));
+el('executiveSummaryDownload').addEventListener('click',()=>executiveSummaryRequest(true));
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{
  showInventoryMenu(button.dataset.inventoryMenu);
  if(activeInventoryMenu==='map')loadManagedLocations();

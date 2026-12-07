@@ -86,13 +86,15 @@ function invReferenceCacheKey_(session){
 function invSessionProductRows_(session,versions){
   return invCatalogPointer_(session)?invCatalogForSession_(session,versions):invRows_('ProductIndex');
 }
+// Case Label remains in the product catalog and source history but is not inventory-countable.
+function invInventoryItemExcluded_(id){return String(id??'').trim()==='80439';}
 function invReference_(session) {
   const cache=CacheService.getScriptCache(), key=invReferenceCacheKey_(session);
   // Location availability must be fresh, including when saving from a stale counter tab.
   const locations=invRows_('Locations').filter(r=>String(r.Active).toLowerCase()==='true');
   const hit=cache.get(key);
-  if(hit)return {locations,products:JSON.parse(hit).products};
-  const products=invSessionProductRows_(session).filter(r=>String(r.Active).toLowerCase()==='true');
+  if(hit)return {locations,products:JSON.parse(hit).products.filter(p=>!invInventoryItemExcluded_(p.WSItemID))};
+  const products=invSessionProductRows_(session).filter(r=>String(r.Active).toLowerCase()==='true'&&!invInventoryItemExcluded_(r.WSItemID));
   const json=JSON.stringify({products});
   if(json.length<90000) cache.put(key,json,300);
   return {locations,products};
@@ -143,6 +145,7 @@ function invSaveCount_(request) {
   if(!Number.isSafeInteger(quantity) || quantity<0) throw new Error('Quantity must be a nonnegative integer.');
   if(!uom || uom.length>40) throw new Error('Invalid unit.');
   if(!sessionId || !locationId || !productId) throw new Error('Missing required field.');
+  if(invInventoryItemExcluded_(productId))throw Error('Case Label (80439) is excluded from inventory counts.');
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(15000)) throw new Error('Inventory busy; retry the same submission.');
   try {
@@ -221,7 +224,7 @@ function invRecordLocationCondition_(request,method) {
     }
     const own=entries.filter(x=>String(x.SessionID)===sessionId&&
       String(x.LocationID)===locationId&&String(x.Team).toUpperCase()===team&&
-      String(x.Status).toUpperCase()==='ACTIVE');
+      String(x.Status).toUpperCase()==='ACTIVE'&&!invInventoryItemExcluded_(x.WSItemID));
     if(own.some(x=>String(x.EntryMethod).toUpperCase()!==method))
       throw new Error('This team has an item count or a different location declaration here. Remove it before changing the condition.');
     if(own.length)return {ok:true,entryId:String(own[0].EntryID),duplicate:true,alreadyEmpty:method==='EMPTY'};

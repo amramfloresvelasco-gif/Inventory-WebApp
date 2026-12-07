@@ -1,4 +1,4 @@
-/** Separate Corporate XLSX, or a zip containing two independently scoped XLSX files. */
+/** Validate and export the Corporate XLSX from two reviewed WS sources. */
 function invCorporateSheetRows_(report,extra,tank,barrel,costs){
  const names=new Map(),dry=new Map(),finished=[];
  for(const item of report.items){
@@ -41,38 +41,68 @@ function invCorporateSheetRows_(report,extra,tank,barrel,costs){
  ];
 }
 
-function invCorporateInputs_(input,both){
- invRequireAdmin_();
+function invCorporateInputs_(input,{includeExecutive=false,captureArchive=null}={}){
+ const user=invRequireAdmin_(),id=invActiveCatalogSession_(input);
+ const fields=['barrelReview','tankReview'];
+ if(fields.some(k=>typeof input?.[k]!=='string'||!/^[0-9a-f]{64}$/.test(input[k])))
+  return {ready:false,problems:['Preview both Barrels and Tanks before generating the Corporate workbook.']};
+ // Capture the source bytes before picking up the script lock. Under the lock, verify
+ // both captured payloads and session links together before storing either source.
+ const captures=[INV_BARREL_REPORT,INV_TANK_REPORT].map((config,i)=>({config,key:fields[i],plan:config.read()}));
  const lock=LockService.getScriptLock();
  if(!lock.tryLock(10000))throw Error('Inventory is busy. Try generating again shortly.');
  try{
-  const id=invActiveCatalogSession_(input),session=invSession_(id);
+  if(invActiveCatalogSession_(input)!==id)throw Error('The active inventory session changed. Preview both snapshots again.');
+  const session=invSession_(id);
   if(!session.GroundedWSSnapshotID||!session.LatestWSSnapshotID)
    return {ready:false,problems:['Load WS Baseline Inventory and a Latest WS Snapshot in Session.']};
+  for(const capture of captures){
+   const {config,key,plan}=capture;
+   capture.previous=invLatestReportSnapshot_(config,id);
+   if(input[key]!==invReportSnapshotReview_(config,id,capture.previous,plan))
+    return {ready:false,previewAgain:true,problems:['The '+config.label+' source or saved snapshot changed. Preview both snapshots again.']};
+  }
   const report=invReconciliationPreview_(id,true);
-  const executive=both?invExecutiveSummaryStateFrom_(id,session,report):null;
+  const executive=includeExecutive?invExecutiveSummaryStateFrom_(id,session,report):null;
   if(executive&&!executive.ready)return executive;
   if(!report.bothTeamsStarted||report.invalid.length||report.locationReadiness?.issues)
    return {ready:false,problems:['Resolve invalid inventory records and verify both count teams in Reconciliation.']};
+  if(report.items.some(item=>['Packaging','Finished Goods'].includes(invCorpClass_(item.materialClass))&&
+    !invCorpExcluded_(item.name)&&(!item.teamsMatch||!Number.isFinite(item.physical)||item.physical<0)))
+   return {ready:false,problems:['Resolve unverified physical counts for proprietary Finished Goods and Packaging before generating Corporate.']};
   const latest=invSplitRegistered_(invRows_('WSSnapshots'),session.LatestWSSnapshotID,id,'WS');
-  const tank=invLatestReportSnapshot_(INV_TANK_REPORT,id),barrel=invLatestReportSnapshot_(INV_BARREL_REPORT,id);
-  if(!tank||!barrel)return {ready:false,problems:[
-   !tank?'Load the Tanks Snapshot for this session.':'',
-   !barrel?'Load the full Barrels Snapshot for this session.':''
-  ].filter(Boolean)};
   const extras=invCorpReadRaw_(String(latest.SnapshotID),id,invWsVersionMeta_(latest));
-  return {ready:true,report,executive,tanks:tank.rows,barrels:barrel.rows,extras};
+  const saved=[],reviews={};
+  for(const {config,key,plan,previous} of captures){
+   try{
+    const snapshot=invStoreReviewedReportSnapshot_(config,id,previous,plan,user);
+    saved.push(snapshot);
+    reviews[key]=invReportSnapshotReview_(config,id,snapshot,plan);
+   }catch(_){
+    const detail=saved.length?' The barrels snapshot was verified before the tanks save failed.':'';
+    return {ready:false,previewAgain:true,problems:['Could not verify the '+config.label+' snapshot save.'+detail+
+      ' No workbook was generated. Earlier copies remain available; preview both again before retrying.']};
+   }
+  }
+  const [barrelSnapshot,tankSnapshot]=saved;
+  const archive=captureArchive?captureArchive({session,report,executive,tankSnapshot,barrelSnapshot,extras}):null;
+  return {ready:true,report,executive,tanks:tankSnapshot.rows,barrels:barrelSnapshot.rows,extras,
+    barrelSnapshot,tankSnapshot,archive,reviews};
  }finally{lock.releaseLock();}
 }
-function apiInventoryAdminDownloadCorporateReport(input){
- const both=input?.both===true;
- const state=invCorporateInputs_(input,both);
- if(!state.ready)return state;
+
+function invCorporateWorkbook_(state,filename='Corporate Inventory Report.xlsx'){
  const tabs=invCorporateSheetRows_(state.report,state.extras,state.tanks,state.barrels,invCorpCogs_(invCorpReadCogs_()));
- const name='Corporate Inventory Report.xlsx';
- const corporate=invInventoryExcelBlob_(invInventoryXlsxParts_(tabs),name);
- if(!both)return invReportDownload_(corporate,name,INV_EXEC_XLSX_MIME);
- const executive=invInventoryExcelBlob_(invExecutiveSummaryXlsxParts_(state.executive.rows),'Executive Inventory Summary.xlsx');
- const bundle='Inventory Reports.zip';
- return invReportDownload_(Utilities.zip([executive,corporate],bundle),bundle,'application/zip');
+ return {blob:invInventoryExcelBlob_(invInventoryXlsxParts_(tabs),filename),tabs,filename};
+}
+function apiInventoryAdminDownloadCorporateReport(input){
+ const state=invCorporateInputs_(input);
+ if(!state.ready)return state;
+ try{
+  const {blob,filename}=invCorporateWorkbook_(state);
+  return {...invReportDownload_(blob,filename,INV_EXEC_XLSX_MIME),reviews:state.reviews,
+   tankReceipt:invReportSnapshotReceipt_(state.tankSnapshot),barrelReceipt:invReportSnapshotReceipt_(state.barrelSnapshot)};
+ }catch(error){
+  return {ready:false,reviews:state.reviews,problems:[error?.message||String(error)]};
+ }
 }

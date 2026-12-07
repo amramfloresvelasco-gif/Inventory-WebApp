@@ -3,32 +3,54 @@ const INV_EXEC_SUMMARY_COLUMNS=['Item Name','Class of Material','WS Baseline','I
 const INV_EXEC_XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function invExecutiveSummaryPlan_(report,reviews){
- const rows=[],problems=[];
+ const rows=[],problems=[],itemProblems=[];
+ const usable=n=>Number.isFinite(n)&&n>=0;
+ const amount=(quantity,unit)=>usable(quantity)?quantity.toLocaleString('en-US',{maximumFractionDigits:8})+(unit?' '+unit:''):'unavailable';
  if(!report.bothTeamsStarted)problems.push('Both count teams must have submitted counts.');
  if(report.invalid.length||report.locationReadiness?.issues)
   problems.push('Resolve invalid inventory, snapshot or location records in Reconciliation.');
  const same=(a,b)=>Math.abs(a-b)<1e-8;
  let unverified=0,mismatched=0,missing=0;
+ const addItemProblem=(item,code,reason)=>{
+  const itemName=String(item.name||item.id||'Unnamed item'),unit=String(item.unit||'');
+  const count=usable(item.physical)?item.physical:null,latest=usable(item.officialWS)?item.officialWS:null;
+  itemProblems.push({itemId:String(item.id||''),itemName,code,reason,inventoryCount:count,latestWsQuantity:latest,unit,
+   message:itemName+': Inventory Count '+amount(count,unit)+'; Latest WS '+amount(latest,unit)+'. '+reason});
+ };
  for(const item of report.items){
   if(item.excludedFromCount===true)continue;
   const cls=String(item.materialClass).trim().toLowerCase();
   if(!['finished good','finished goods','packaging'].includes(cls))continue;
-  if(!item.teamsMatch||![item.physical,item.originalWS,item.officialWS].every(x=>Number.isFinite(x)&&x>=0)){
-   unverified++;continue;
+  if(!item.teamsMatch||![item.physical,item.originalWS,item.officialWS].every(usable)){
+   unverified++;
+   const unit=String(item.unit||'');
+   const validTeams=usable(item.teamA)&&usable(item.teamB);
+   const reason=!item.teamsMatch
+    ?(report.bothTeamsStarted
+      ?'The two teams have not verified the count'+(validTeams?' (Team A: '+amount(item.teamA,unit)+', Team B: '+amount(item.teamB,unit)+')':'')+'. Review the physical counts.'
+      :'Both count teams must submit before the physical count can be verified.')
+    :'Verify the physical count and saved WS quantities in ERP Comparison.';
+   addItemProblem(item,'UNVERIFIED_COUNT',reason);continue;
   }
-  if(!same(item.physical,item.officialWS))mismatched++;
+  if(!same(item.physical,item.officialWS)){
+   mismatched++;
+   addItemProblem(item,'LATEST_WS_MISMATCH','The physical count is '+(item.physical>item.officialWS?'higher':'lower')+' than Latest WS. Verify the WS adjustment and reload the Latest WS Snapshot.');
+  }
   if(item.originalWS===0&&item.physical===0)continue;
   // Same default as ERP Comparison: infer Match only for a verified physical count equal to baseline.
   const counted=item.physical!==0||item.locationCounts?.length>0;
   const status=reviews.get(item.id)?.status||(counted&&same(item.physical,item.originalWS)?'Match':'');
-  if(!INV_ERP_REVIEW_STATUSES.includes(status))missing++;
+  if(!INV_ERP_REVIEW_STATUSES.includes(status)){
+   missing++;addItemProblem(item,'MISSING_STATUS','Set Match, Explained or Unexplained in ERP Comparison.');
+  }
   rows.push([item.name,cls==='packaging'?'Packaging':'Finished Goods',item.originalWS,item.physical,status]);
  }
  if(unverified)problems.push(unverified+' item(s) do not have a verified physical count or usable quantity.');
  if(mismatched)problems.push(mismatched+' item(s) still differ between Inventory Count and Latest WS Snapshot.');
  if(missing)problems.push(missing+' Summary row(s) need a Status in ERP Comparison.');
  rows.sort((a,b)=>a[1].localeCompare(b[1])||a[0].localeCompare(b[0],undefined,{numeric:true,sensitivity:'base'})||a[2]-b[2]||a[3]-b[3]||a[4].localeCompare(b[4]));
- return {rows,problems};
+ itemProblems.sort((a,b)=>a.itemName.localeCompare(b.itemName,undefined,{numeric:true,sensitivity:'base'})||a.itemId.localeCompare(b.itemId));
+ return {rows,problems:problems.concat(itemProblems.map(x=>x.message)),itemProblems};
 }
 
 function invExecutiveSummaryState_(input){
@@ -46,8 +68,8 @@ function invExecutiveSummaryStateFrom_(id,session,providedReport){
  if(!session.GroundedWSSnapshotID||!session.LatestWSSnapshotID)
   return {ready:false,problems:['Load WS Baseline Inventory and a Latest WS Snapshot for this session in Session.']};
  const report=providedReport||invReconciliationPreview_(id);
- const {rows,problems}=invExecutiveSummaryPlan_(report,invErpReviewByItem_(id,report.originalSnapshotId));
- if(problems.length)return {ready:false,problems};
+ const {rows,problems,itemProblems}=invExecutiveSummaryPlan_(report,invErpReviewByItem_(id,report.originalSnapshotId));
+ if(problems.length)return {ready:false,problems,itemProblems};
  return {ready:true,problems:[],rows,review:invProductIndexSha256_(JSON.stringify([id,report.originalSnapshotId,report.snapshotId,rows]))};
 }
 

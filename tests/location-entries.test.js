@@ -28,6 +28,7 @@ const mocks={
  LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{assert(locked);locked=false;}})}
 };
 const ctx=vm.createContext(mocks);
+vm.runInContext(fs.readFileSync('src/Code.gs','utf8').match(/function invInventoryItemExcluded_.*$/m)[0],ctx);
 for(const file of ['InventoryEntryApi.gs','LocationComparison.gs'])vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
 const list=ctx.apiInventoryAdminLocationEntries,query={sessionId:'S1',warehouse:'',bay:'',after:''};
 admin=false;assert.throws(()=>list(query),/Administrator/);assert.equal(recordReads,0);admin=true;

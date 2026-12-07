@@ -25,6 +25,7 @@ const sx=vm.createContext({
  LockService:{getScriptLock:()=>({tryLock(){assert(!locked);locked=true;return true;},releaseLock(){assert(locked);locked=false;}})}
 });
 sx.invSheet_=name=>{assert.equal(name,'CountEntries');return {getLastRow:()=>cells.length,getRange:range};};
+vm.runInContext(fs.readFileSync('src/Code.gs','utf8').match(/function invInventoryItemExcluded_.*$/m)[0],sx);
 vm.runInContext(fs.readFileSync('src/PhysicalCountImport.gs','utf8'),sx);
 const columns=['Team','Location','Item ID','Quantity','UOM','Notes'];
 const normal=[columns,['Count 1','a-01','001','6','Case'],['A','A-01','001','6','Bottle'],

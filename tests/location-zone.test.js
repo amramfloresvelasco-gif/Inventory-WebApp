@@ -27,6 +27,7 @@ const mock={
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock:()=>{}})}
 };
 const ctx=vm.createContext(mock);
+vm.runInContext(fs.readFileSync('src/Code.gs','utf8').match(/function invInventoryItemExcluded_.*$/m)[0],ctx);
 for(const file of ['InventoryEntryApi.gs','LocationComparison.gs'])vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
 const get=input=>JSON.parse(JSON.stringify(ctx.apiInventoryAdminLocationEntries({sessionId:'S',...input})));
 const diff=get({warehouse:'W',bay:'B',locationId:'Diff',status:'green'});

@@ -65,6 +65,7 @@ function invReconciliationPreview_(sessionId,lockHeld=false) {
     const isOfficial=versionId===snapshotId, target=isOfficial?ws:originalWs;
     const problem=(id,reason)=>{if(isOfficial||split)invalid.push({id,reason,source:isOfficial?'Latest':'Baseline'});};
     const id=String(r.WSItemID),p=products.get(id);
+    if(invInventoryItemExcluded_(id))continue;
     if(!p){problem(id,'WS product missing from catalog');continue;}
     const fg=String(p.ClassOfMaterial).toLowerCase()==='finished good';
     const uom=String(r.UOM),n=Number(r.Quantity);

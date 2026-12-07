@@ -67,6 +67,7 @@ function invCountCsvPlan_(grid,locations,products){
    if(q!==0||(id&&!(legacy&&decls[normalize(id)]===kind))){error('EMPTY and NO COUNT must have no Item ID and Quantity 0.');continue;}
    method=kind;
   }else{
+   if(invInventoryItemExcluded_(id)){error('Case Label (80439) is excluded from inventory counts. Remove this line from the CSV.');continue;}
    if(!item||!safe(id)){error('Unknown, inactive or duplicated Item ID: '+id.slice(0,100));continue;}
    const cls=String(item.ClassOfMaterial).trim().toLowerCase();
    if(cls==='finished good'){

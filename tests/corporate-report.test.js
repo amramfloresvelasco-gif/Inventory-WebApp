@@ -1,22 +1,37 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),crypto=require('node:crypto');
-let calls=0,allow=true,active='Test1',locked=false,ready=true;
+let calls=0,allow=true,active='Test1',locked=false,ready=true,failStore='',shiftOnRead=false;
+const writes=[],saved=new Map(),fingerprints={barrels:'barrel-1',tanks:'tank-1'};
+const plan=label=>{
+ if(shiftOnRead)active='DifferentSession';
+ return {rows:label==='barrels'?barrels:tanks,sourceAt:'2026-12-01T10:00:00.000Z',fingerprint:fingerprints[label]};
+};
 const ctx=vm.createContext({
- invRequireAdmin_:()=>{if(!allow)throw Error('Administrator permission required');},
+ invRequireAdmin_:()=>{if(!allow)throw Error('Administrator permission required');return {email:'admin@example.test'};},
  invActiveCatalogSession_:x=>{if(x.sessionId!==active)throw Error('No active session');return active;},
  invSession_:()=>({GroundedWSSnapshotID:'B1',LatestWSSnapshotID:'S2'}),
  invReconciliationPreview_:(_id,lockHeld)=>{assert(locked);assert.equal(lockHeld,true);calls++;return report;},
  invExecutiveSummaryStateFrom_:()=>ready?{ready:true,rows:[['Sample','Packaging',4,5,'Explained']]}:{ready:false,problems:['ERP still differs']},
  invSplitRegistered_:()=>({SnapshotID:'S2'}),invRows_:()=>[],invWsVersionMeta_:()=>({rawAt:'stamp'}),
  invCorpReadRaw_:()=>extra,
- invLatestReportSnapshot_:cfg=>({rows:cfg===ctx.INV_TANK_REPORT?tanks:barrels}),INV_TANK_REPORT:{},INV_BARREL_REPORT:{},
+ INV_TANK_REPORT:{tab:'Tank',label:'tanks',read:()=>plan('tanks')},
+ testPlan:plan,testLatest:cfg=>{assert(locked);return saved.get(cfg.label);},
+ testStore:(cfg,sessionId,old,p,user)=>{
+  assert(locked);assert.equal(sessionId,active);assert.equal(user.email,'admin@example.test');
+  if(old?.fingerprint===p.fingerprint)return old;
+  if(failStore===cfg.label)throw Error('Storage write failed');
+  writes.push(cfg.label);
+  const snapshot={snapshotId:cfg.label+'-'+writes.length,sessionId,loadedAt:'2026-12-01T11:00:00.000Z',
+   summary:{[cfg.label]:p.rows.length},...p};
+  saved.set(cfg.label,snapshot);return snapshot;
+ },
  LockService:{getScriptLock:()=>({tryLock(){assert(!locked);locked=true;return true;},releaseLock(){assert(locked);locked=false;}})},
  invProductIndexSha256_:s=>crypto.createHash('sha256').update(s).digest('hex'),
  Utilities:{newBlob:(s,mime,name)=>({s,mime,name}),zip:(parts,name)=>({name,getBytes:()=>JSON.stringify(parts.map(p=>p.name))}),base64Encode:bytes=>Buffer.from(bytes).toString('base64')}
 });
-const files=['CorporateRawSnapshot','CorporateCogs','ExecutiveSummary','CorporateReport'];
+const files=['CorporateRawSnapshot','CorporateCogs','ExecutiveSummary','ExecutiveBarrelSnapshot','CorporateReport'];
 vm.runInContext(files.map(p=>fs.readFileSync('src/'+p+'.gs','utf8')).join('\n'),ctx);
 // Use the real exporter and the real Corporate planner, with fixture COGS inputs.
-vm.runInContext("invExecutiveSummaryStateFrom_=globalThis.testExecutiveState; invCorpReadRaw_=globalThis.testRawReader; invCorpReadCogs_=globalThis.fixtureCogs;",Object.assign(ctx,{
+vm.runInContext("invExecutiveSummaryStateFrom_=globalThis.testExecutiveState; invCorpReadRaw_=globalThis.testRawReader; invCorpReadCogs_=globalThis.fixtureCogs; INV_BARREL_REPORT.read=()=>testPlan('barrels'); invLatestReportSnapshot_=testLatest; invStoreReviewedReportSnapshot_=testStore;",Object.assign(ctx,{
  testExecutiveState:()=>ready?{ready:true,rows:[['Sample','Packaging',4,5,'Explained']]}:{ready:false,problems:['ERP still differs']},
  testRawReader:()=>extra,fixtureCogs:()=>src
 }));
@@ -74,16 +89,111 @@ const raw=ctx.invCorpRawSource_([{Id:'one',RawMaterialId:'1',MaterialName:'Flavo
  {Id:'two',RawMaterialId:'2',MaterialName:'SCG - excluded',ClassOfMaterial:'FERMENTATION_SUPPORT',UnitOfMeasure:'Pounds',Units:5}]);
 assert.equal(raw.rows.length,1);
 assert.equal(raw.rows[0][2],'Blending Ingredient');
-const download=both=>ctx.apiInventoryAdminDownloadCorporateReport({sessionId:'Test1',both});
+const reviewFor=(label,tab)=>crypto.createHash('sha256').update(JSON.stringify([tab,active,saved.get(label)?.snapshotId||'',fingerprints[label]])).digest('hex');
+const reviewed=()=>({sessionId:active,barrelReview:reviewFor('barrels','CorporateBarrelSnapshots'),tankReview:reviewFor('tanks','Tank')});
+vm.runInContext("invWsSourceStamp_=v=>v",ctx);
+assert.throws(()=>ctx.invExecutiveBarrelPlan_([['BarrelId','OriginalPG','InternalSpiritType','OwnerName','Timestamp','Name'],
+ ['x',11,'Whiskey','','2026-12-01T12:00:00.000Z','']],'America/Chicago',true),/Missing Name/);
+const download=input=>ctx.apiInventoryAdminDownloadCorporateReport(input);
+assert.match(download({sessionId:active}).problems[0],/Preview both/);
+assert.equal(calls,0);
+const stale=reviewed();
+fingerprints.tanks='tank-changed';
+const staleResult=download(stale);
+assert(staleResult.previewAgain);
+assert.match(staleResult.problems[0],/tanks source or saved snapshot changed/);
+assert.deepEqual(writes,[],'Both previews must verify before either source is saved');
+assert.equal(calls,0);
 ready=false;
-assert.equal(download(true).ready,false);
-assert.equal(download(false).filename,'Corporate Inventory Report.xlsx');
+assert.match(ctx.invCorporateInputs_(reviewed(),{includeExecutive:true}).problems[0],/ERP still differs/);
+assert.deepEqual(writes,[],'An archive blocked by the Executive check does not save new snapshots');
+const x=download(reviewed());
+assert.equal(x.filename,'Corporate Inventory Report.xlsx');
+assert.equal(x.mimeType,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+assert.deepEqual(writes,['barrels','tanks']);
+assert.equal(x.barrelReceipt.snapshotId,saved.get('barrels').snapshotId);
+assert.equal(x.tankReceipt.snapshotId,saved.get('tanks').snapshotId);
+assert.equal(x.reviews.barrelReview,reviewed().barrelReview);
+assert.equal(x.reviews.tankReview,reviewed().tankReview);
+assert.equal(download({sessionId:active,...x.reviews}).filename,'Corporate Inventory Report.xlsx');
+assert.deepEqual(writes,['barrels','tanks'],'Valid refreshed previews reuse matching dated copies');
 ready=true;
-const both=download(true);
-assert.equal(both.filename,'Inventory Reports.zip');
-assert.deepEqual(JSON.parse(Buffer.from(both.base64,'base64')),['Executive Inventory Summary.xlsx','Corporate Inventory Report.xlsx']);
-assert.equal(calls,3,'One reconciliation read per export, including the combined export');
+const archived=ctx.invCorporateInputs_(reviewed(),{includeExecutive:true,captureArchive:({session,report:r,executive,tankSnapshot,barrelSnapshot,extras})=>{
+ assert(locked);assert.equal(session.LatestWSSnapshotID,'S2');assert.equal(r,report);
+ assert(executive.ready);assert.equal(tankSnapshot,saved.get('tanks'));
+ assert.equal(barrelSnapshot,saved.get('barrels'));assert.equal(extras,extra);
+ return ['captured'];
+}});
+assert.deepEqual(archived.archive,['captured']);
+assert.equal(ctx.invCorporateWorkbook_(archived,'Archive file.xlsx').filename,'Archive file.xlsx');
+fingerprints.barrels='barrels-replaced';fingerprints.tanks='tanks-replaced';
+failStore='tanks';
+const partial=download(reviewed());
+assert(partial.previewAgain);
+assert.match(partial.problems[0],/barrels snapshot was verified before the tanks save failed/);
+assert.deepEqual(writes,['barrels','tanks','barrels']);
+failStore='';
 allow=false;
-assert.throws(()=>download(true),/Administrator/);
+assert.throws(()=>download(reviewed()),/Administrator/);
+allow=true;
+const staleSession=reviewed();
+shiftOnRead=true;
+assert.throws(()=>download(staleSession),/active session/);
 assert.equal(locked,false);
-console.log('Corporate tabs, co-packer filter, recipe inheritance, blank costs, raw barrel extract and combined export passed');
+console.log('Corporate tabs, costs, raw extract, two reviewed previews, exact saved copies and stale guards passed');
+
+// Drive the real rendered-page control flow with mock RPC responses.
+{
+ const html=fs.readFileSync('src/Index.html','utf8');
+ const modal=html.slice(html.indexOf('id="view-corporate-report"'),html.indexOf('id="module-tools"'));
+ assert(!modal.includes('Generate Both'));
+ assert(!modal.includes('execBarrelLoad')&&!modal.includes('execTankLoad'));
+ assert(modal.indexOf('id="execBarrelPreview"')<modal.indexOf('id="execTankPreview"'));
+ assert(modal.indexOf('id="execTankPreview"')<modal.indexOf('id="downloadCorporate"'));
+ const declarations=html.slice(html.indexOf('const reportInputs=['),html.indexOf('function reportFileDownload'));
+ const exportCode=html.slice(html.indexOf('function corporateReportReviews()'),html.indexOf('let inventoryArchiveBusy='));
+ const snapshots=html.slice(html.indexOf('function reportSnapshotDate('),html.indexOf('function showInventoryMenu('));
+ const ui=new Function('el','activeSession','data','invRun','reportFileDownload',
+  declarations+exportCode+snapshots+'\nreturn {open:()=>{for(const c of reportInputs)reportSnapshotOpen(c);corporateReportButtons();},preview:i=>reportSnapshotRequest(reportInputs[i],\'preview\'),generate:corporateReportRequest};');
+ const nodes=new Map(),requests=[],downloads=[],session={id:'Current'};
+ let resultForGenerate=null,previewFailure=false,delayedBarrel=null,delayBarrel=false;
+ const b='a'.repeat(64),t='b'.repeat(64),b2='c'.repeat(64),t2='d'.repeat(64);
+ const published='2026-12-01T12:00:00.000Z';
+ const barrelReceipt={sourceAt:published,loadedAt:published,barrels:2},tankReceipt={sourceAt:published,loadedAt:published,tanks:3};
+ const el=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',disabled:true});return nodes.get(id);};
+ const work=ui(el,()=>session,{user:{role:'administrator'}},()=>({
+  withSuccessHandler(handler){this.success=handler;return this;},withFailureHandler(handler){this.error=handler;return this;},
+  apiInventoryAdminExecutiveBarrels(){this.success(barrelReceipt);},
+  apiInventoryAdminExecutiveTanks(){this.success(tankReceipt);},
+  apiInventoryAdminPreviewExecutiveBarrels(){
+   if(delayBarrel)delayedBarrel=this.success;
+   else this.success({sourceAt:published,barrels:2,review:b});
+  },
+  apiInventoryAdminPreviewExecutiveTanks(){
+   if(previewFailure)this.error(new Error('Tank source missing'));
+   else this.success({sourceAt:published,tanks:3,occupiedTanks:2,review:t});
+  },
+  apiInventoryAdminDownloadCorporateReport(input){requests.push(input);this.success(resultForGenerate);}
+ }),x=>downloads.push(x));
+ const button=el('downloadCorporate');
+ work.open();assert(button.disabled,'Already-saved copies do not constitute this session preview');
+ work.preview(0);assert(button.disabled);
+ previewFailure=true;work.preview(1);assert(button.disabled);
+ assert.match(el('execTankStatus').textContent,/Tank source missing/);
+ previewFailure=false;work.preview(1);assert(!button.disabled);
+ resultForGenerate={ready:true,reviews:{barrelReview:b2,tankReview:t2},barrelReceipt,tankReceipt};
+ work.generate();
+ assert.deepEqual(requests.at(-1),{sessionId:'Current',barrelReview:b,tankReview:t});
+ assert.equal(downloads.length,1);assert(!button.disabled);
+ resultForGenerate={ready:false,previewAgain:true,problems:['The sources changed. Preview both again.']};
+ work.generate();
+ assert.deepEqual(requests.at(-1),{sessionId:'Current',barrelReview:b2,tankReview:t2});
+ assert(button.disabled);assert.equal(downloads.length,1);
+ assert.match(el('execBarrelStatus').textContent,/Preview this snapshot again/);
+ delayBarrel=true;work.preview(0);
+ session.id='Another';work.open();
+ delayedBarrel({sourceAt:published,barrels:2,review:b});
+ work.preview(1);assert(button.disabled,'Old-session preview responses are discarded');
+ work.generate();assert.equal(requests.length,2,'Disabled generation does not submit an RPC');
+ console.log('Corporate preview controls require both successful current-session reviews and discard stale responses');
+}

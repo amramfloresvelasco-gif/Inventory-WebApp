@@ -14,8 +14,8 @@ function invExecutiveBarrelPlan_(grid,zone,full=false){
  });
  if(full&&(header.some(h=>!h)||new Set(header).size!==header.length||!header.includes('Name')))
   throw Error('The raw barrels snapshot needs unique, nonblank source headers and a Name column.');
- const seen=new Set(),dates=new Set(),rows=[];
- const clean=v=>String(v??'').trim();
+ const seen=new Set(),dates=new Set(),rows=[],nameIndex=full?header.indexOf('Name'):-1;
+ const clean=v=>String(v??'').trim();let missingNameRow=0;
  for(let i=1;i<grid.length;i++){
   const [id,pg,type,owner,date]=indexes.map(j=>grid[i][j]);
   if(grid[i].every(v=>v===''||v==null))continue;
@@ -24,12 +24,14 @@ function invExecutiveBarrelPlan_(grid,zone,full=false){
   if(!kind||!Number.isFinite(pg)||pg<0)throw Error('Missing spirit type or invalid OriginalPG at source row '+(i+1)+'.');
   const stamp=invReportSnapshotStamp_(date,zone);
   if(!stamp)throw Error('Missing or invalid snapshot timestamp at source row '+(i+1)+'.');
+  if(full&&!missingNameRow&&!clean(grid[i][nameIndex]))missingNameRow=i+1;
   dates.add(stamp);
   seen.add(key.toUpperCase());
   const raw=full?grid[i].map(v=>v instanceof Date?v.toISOString():v??''):null;
   rows.push(full?[key,pg,kind,ownership,raw]:[key,pg,kind,ownership]);
  }
  if(!rows.length||dates.size!==1)throw Error('The barrels feed must contain one complete, dated snapshot.');
+ if(missingNameRow)throw Error('Missing Name in the raw barrels source row '+missingNameRow+'.');
  if(!full)rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
  const summary=invExecutiveBarrelSummary_(rows);
  if(full)rows.unshift(header);
@@ -114,12 +116,31 @@ function invAdminReportSnapshot_(config,input){
  return invReportSnapshotReceipt_(invLatestReportSnapshot_(config,sessionId));
 }
 
+function invReportSnapshotReview_(config,sessionId,previous,p){
+ return invProductIndexSha256_(JSON.stringify([config.tab,sessionId,previous?.snapshotId||'',p.fingerprint]));
+}
+
 function invAdminPreviewReportSnapshot_(config,input){
  invRequireAdmin_();
  const sessionId=invActiveCatalogSession_(input),p=config.read();
  invActiveCatalogSession_(input);
- const base=invLatestReportSnapshot_(config,sessionId)?.snapshotId||'';
- return {sourceAt:p.sourceAt,review:invProductIndexSha256_(JSON.stringify([config.tab,sessionId,base,p.fingerprint])),...p.summary};
+ const base=invLatestReportSnapshot_(config,sessionId);
+ return {sourceAt:p.sourceAt,review:invReportSnapshotReview_(config,sessionId,base,p),...p.summary};
+}
+
+// Caller holds the script lock. Reuse an already-loaded identical copy.
+function invStoreReviewedReportSnapshot_(config,sessionId,latest,p,user){
+ if(latest?.fingerprint===p.fingerprint)return latest;
+ const s=invReportSnapshotSheet_(config,true),target=s.getLastRow()+1;
+ const head=[Utilities.getUuid(),sessionId,p.sourceAt,new Date().toISOString(),user.email,p.fingerprint];
+ const record=[...head,p.chunks.length,...p.chunks,...Array((config.limit||INV_EXEC_BARREL_CHUNKS)-p.chunks.length).fill('')];
+ invWsNeedRows_(s,target);
+ // Data and manifest share a single write. ISO text must not be interpreted as a date.
+ s.getRange(target,1,1,6).setNumberFormat('@');
+ const dst=s.getRange(target,1,1,record.length);
+ dst.setValues([record]);
+ SpreadsheetApp.flush();
+ return invReportSnapshotDecode_(config,dst.getValues()[0]);
 }
 
 function invAdminLoadReportSnapshot_(config,input){
@@ -130,19 +151,9 @@ function invAdminLoadReportSnapshot_(config,input){
  try{
   invActiveCatalogSession_(input);
   const latest=invLatestReportSnapshot_(config,sessionId);
-  const expected=invProductIndexSha256_(JSON.stringify([config.tab,sessionId,latest?.snapshotId||'',p.fingerprint]));
-  if(input.review!==expected)throw Error('The '+config.label+' source or loaded snapshot changed. Preview it again before loading.');
-  if(latest?.fingerprint===p.fingerprint)return invReportSnapshotReceipt_(latest);
-  const s=invReportSnapshotSheet_(config,true),target=s.getLastRow()+1;
-  const head=[Utilities.getUuid(),sessionId,p.sourceAt,new Date().toISOString(),user.email,p.fingerprint];
-  const record=[...head,p.chunks.length,...p.chunks,...Array((config.limit||INV_EXEC_BARREL_CHUNKS)-p.chunks.length).fill('')];
-  invWsNeedRows_(s,target);
-  // Data and manifest share a single write. ISO text must not be interpreted as a date.
-  s.getRange(target,1,1,6).setNumberFormat('@');
-  const dst=s.getRange(target,1,1,record.length);
-  dst.setValues([record]);
-  SpreadsheetApp.flush();
-  return invReportSnapshotReceipt_(invReportSnapshotDecode_(config,dst.getValues()[0]));
+  if(input.review!==invReportSnapshotReview_(config,sessionId,latest,p))
+   throw Error('The '+config.label+' source or loaded snapshot changed. Preview it again before loading.');
+  return invReportSnapshotReceipt_(invStoreReviewedReportSnapshot_(config,sessionId,latest,p,user));
  }finally{lock.releaseLock();}
 }
 

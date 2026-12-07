@@ -338,7 +338,7 @@ function apiInventoryEntryCorrectLine(input){
    return {ok:true,duplicate:true};
   }
   const live=scope.filter(r=>state.lines.get(String(r.EntryID)).status==='ACTIVE');
-  const view=invEntryLines_(raw,audits,scope.some(r=>r.ParentEntryID)?invPalletJournalRows_():[],invReference_(session).products,sessionId,user.email,false);
+  const view=invEntryLines_(raw,audits,scope.some(r=>r.ParentEntryID)?invPalletJournalRows_():[],invSessionProductRows_(session).filter(p=>String(p.Active).toLowerCase()==='true'),sessionId,user.email,false);
   const allowed=new Map(view.rows.map(r=>[r.entryId,r]));
   if(!live.length||live.some(r=>!(action==='EDIT_QTY'?allowed.get(String(r.EntryID))?.canEdit:allowed.get(String(r.EntryID))?.canVoid)))
     throw Error('This count is not editable. Refresh My Entries or contact an administrator.');

@@ -153,7 +153,7 @@ function invLocationEntryView_(sessionId,products,lockHeld=false){
 }
 function invLocationEffectiveRows_(view){
  const reviews=new Set(view.rows.filter(r=>r.needsReview).map(r=>r.entryId));
- return [...view.state.lines].map(([id,x])=>({...x.row,Quantity:x.quantity,Status:x.status,UnverifiedForComparison:reviews.has(id)}));
+ return [...view.state.lines].filter(([,x])=>!invInventoryItemExcluded_(x.row.WSItemID)).map(([id,x])=>({...x.row,Quantity:x.quantity,Status:x.status,UnverifiedForComparison:reviews.has(id)}));
 }
 /** Reuse the map's normalized quantities. A declaration is not an editable quantity. */
 function invLocationReconciliation_(location,valid,invalid,rows){

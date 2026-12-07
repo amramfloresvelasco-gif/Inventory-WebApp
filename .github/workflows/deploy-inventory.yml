@@ -33,6 +33,8 @@ jobs:
           node tests/executive-barrel-snapshot.test.js
           node tests/executive-summary.test.js
           node tests/corporate-report.test.js
+          node tests/inventory-report-archive.test.js
+          node tests/inventory-item-exclusion.test.js
           node tests/physical-count-import.test.js
           node tests/ownership-exclusions.test.js
           node tests/index-ui-syntax.test.js

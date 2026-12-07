@@ -18,6 +18,9 @@ on:
       - 'src/WSConnectedSnapshot.gs'
       - 'src/InventorySessionSetup.gs'
       - 'src/Reconciliation.gs'
+      - 'src/InventoryReportArchive.gs'
+      - 'src/CorporateReport.gs'
+      - 'src/appsscript.json'
       - 'src/OwnershipExclusions.gs'
       - 'src/LocationComparison.gs'
       - 'src/LocationComparisonTests.gs'
@@ -47,6 +50,9 @@ on:
       - 'src/WSConnectedSnapshot.gs'
       - 'src/InventorySessionSetup.gs'
       - 'src/Reconciliation.gs'
+      - 'src/InventoryReportArchive.gs'
+      - 'src/CorporateReport.gs'
+      - 'src/appsscript.json'
       - 'src/OwnershipExclusions.gs'
       - 'src/LocationComparison.gs'
       - 'src/LocationComparisonTests.gs'
@@ -104,8 +110,12 @@ jobs:
         run: node tests/executive-barrel-snapshot.test.js
       - name: Executive Summary readiness and XLSX export
         run: node tests/executive-summary.test.js
-      - name: Corporate report and combined export
+      - name: Corporate report and two-source preview workflow
         run: node tests/corporate-report.test.js
+      - name: Restricted Drive archive and recovery workbook
+        run: node tests/inventory-report-archive.test.js
+      - name: Case Label inventory exclusion
+        run: node tests/inventory-item-exclusion.test.js
       - name: Physical count CSV import
         run: node tests/physical-count-import.test.js
       - name: Ownership exclusion configuration

@@ -51,6 +51,7 @@ const mocks={
  }
 };
 const ctx=vm.createContext(mocks);
+vm.runInContext(fs.readFileSync('src/Code.gs','utf8').match(/function invInventoryItemExcluded_.*$/m)[0],ctx);
 for(const file of ['Catalog.gs','WSSnapshots.gs','WSSnapshotVersions.gs','Reconciliation.gs','ErpReview.gs','LocationComparison.gs','InventoryEntryApi.gs'])
  vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
 vm.runInContext("invCountingWarehouseIds_=()=>new Set(['1610']);",ctx);

@@ -317,20 +317,26 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <div id="executiveSummaryRows" class="product-change-scroll" role="region" aria-label="Executive Summary" tabindex="0"></div>
 </section></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3>
 <p class="muted">Four Excel sheets. Finished Goods and Packaging use physical counts; other dry and raw classes use the saved Latest WS balances. Blank costs mean no verified SPIRITS COGS cost.</p>
-<div class="ws-action-row"><button id="downloadCorporate" type="button" disabled>Download Corporate .xlsx</button>
-<button id="downloadBothInventoryReports" type="button" disabled>Generate Both</button></div>
-<p id="corporateReportStatus" role="status"></p>
-<section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">Barrels Snapshot</h4>
-<p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Barrels without an owner stay unclassified, not included in BMD totals.</p>
+<section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">1. Barrels Snapshot</h4>
+<p class="muted">Check the Whiskey Systems source timestamp for this inventory. Preview is read-only.</p>
 <p id="execBarrelSaved" role="status"></p>
-<div class="ws-action-row"><button id="execBarrelPreview" type="button" disabled>Preview Barrels Snapshot</button>
-<button id="execBarrelLoad" type="button" hidden disabled>Load Barrels Snapshot</button></div>
-<p id="execBarrelStatus" role="status"></p></section><section aria-labelledby="execTankHeading"><h4 id="execTankHeading">Tanks Snapshot</h4>
-<p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Tanks and their bulk spirits come from the same file. Occupied tanks without an owner stay unclassified.</p>
+<div class="ws-action-row"><button id="execBarrelPreview" type="button" disabled>Preview Barrels Snapshot</button></div>
+<p id="execBarrelStatus" role="status"></p></section><section aria-labelledby="execTankHeading"><h4 id="execTankHeading">2. Tanks Snapshot</h4>
+<p class="muted">Check the source timestamp. This snapshot supplies the Bulk Spirits sheet.</p>
 <p id="execTankSaved" role="status"></p>
-<div class="ws-action-row"><button id="execTankPreview" type="button" disabled>Preview Tanks Snapshot</button>
-<button id="execTankLoad" type="button" hidden disabled>Load Tanks Snapshot</button></div>
-<p id="execTankStatus" role="status"></p></section></section></div>
+<div class="ws-action-row"><button id="execTankPreview" type="button" disabled>Preview Tanks Snapshot</button></div>
+<p id="execTankStatus" role="status"></p></section>
+<section aria-labelledby="generateCorporateHeading"><h4 id="generateCorporateHeading">3. Generate Corporate Report</h4>
+<p class="muted">Preview both snapshots first. Generating saves the reviewed copies to this session and downloads the workbook. Copackers are excluded by OTS and SCG name tags.</p>
+<div class="ws-action-row"><button id="downloadCorporate" type="button" disabled>Generate Corporate .xlsx</button></div>
+<p id="corporateReportStatus" role="status"></p></section>
+<section aria-labelledby="inventoryArchiveHeading"><h4 id="inventoryArchiveHeading">Save reports to Drive</h4>
+<p class="muted">Save the Executive, Corporate, and recovery workbooks together under the inventory year and month. Preview both snapshots first. This is separate from downloading Corporate.</p>
+<label for="inventoryArchivePeriod">Inventory month</label><input id="inventoryArchivePeriod" type="month" min="2000-01" max="2099-12" aria-describedby="inventoryArchiveHint">
+<p id="inventoryArchiveHint" class="muted">Choose the month being counted, not the date you generate the reports.</p>
+<div class="ws-action-row"><button id="inventoryArchiveSave" type="button" disabled>Save All Three to Drive</button></div>
+<p id="inventoryArchiveStatus" role="status"></p><ul id="inventoryArchiveFiles"></ul></section>
+</section></div>
 <div id="module-tools" data-module-panel="tools" hidden><h2>Tools</h2><nav class="inventory-tabs" aria-label="Tools tabs"><button type="button" id="tab-legacy-catalog" data-inventory-tab="legacy-catalog" aria-controls="view-legacy-catalog" aria-pressed="false">Legacy Catalog Diagnostic</button><button type="button" id="tab-ownership-exclusions" data-inventory-tab="ownership-exclusions" aria-controls="view-ownership-exclusions" aria-pressed="false">Extended Report 2 Ownership Exclusions</button><button type="button" id="tab-legacy-uom" data-inventory-tab="legacy-uom" aria-controls="view-legacy-uom" aria-pressed="false">Extended Report 2 · Legacy UOM</button></nav><section class="panel inventory-view" id="view-legacy-catalog" aria-labelledby="tab-legacy-catalog" hidden><h3>Legacy Catalog Diagnostic</h3><p class="muted">Older SPIRITS-only diagnostic; its missing-UOM warnings do not represent the ProductIndex import validation.</p><button id="previewCatalog" type="button">Run legacy diagnostic</button><pre id="catalogStatus" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section><section class="panel inventory-view" id="view-ownership-exclusions" aria-labelledby="tab-ownership-exclusions" hidden><h3>Extended Report 2 Ownership Exclusions</h3><p class="muted">Only additional report sections are filtered. Physical counts and Report 1 are unaffected.</p><button id="loadOwnership" type="button">Load exclusions</button><div id="ownershipStatus" role="status"></div><div id="ownershipRows"></div><button id="addOwnership" type="button" disabled>Add token</button><button id="saveOwnership" type="button" disabled>Save exclusions</button><button id="initOwnership" type="button" hidden>Initialize exclusion table</button></section><section class="panel inventory-view" id="view-legacy-uom" aria-labelledby="tab-legacy-uom" hidden><h3>Extended Report 2 · Legacy UOM</h3><p class="muted">Read-only blending ingredients and barrels. Barrel quantities retain source UOM and are not converted to countable quantities.</p><p id="legacySnapshotSummary" class="muted">No WS snapshot selected.</p><button id="loadExtendedSnapshots" type="button">Load snapshots</button><label for="extendedSnapshot">WS snapshot</label><select id="extendedSnapshot"></select><p id="snapshotStatus" role="status"></p><button id="viewExtended" type="button" disabled>View extended source report</button><button id="exportExtended" type="button" disabled>Export extended source CSV</button><div id="extendedStatus" role="status"></div><div id="extendedResults" style="overflow-x:auto"></div></section></div>
 </div></main>
 <button id="invPerfToggle" class="inv-perf-button" type="button" hidden aria-expanded="false">Stats for Nerds</button>
@@ -1766,8 +1772,8 @@ function inventoryDestination(menu,tab){
  return [key,inventoryModules[key].includes(tab)?tab:inventoryModules[key][0]];
 }
 const reportInputs=[
- {prefix:'execTank',label:'tanks',amount:'tanks',rpc:'Tanks'},
- {prefix:'execBarrel',label:'barrels',amount:'barrels',rpc:'Barrels'}
+ {prefix:'execBarrel',label:'barrels',amount:'barrels',rpc:'Barrels',key:'barrelReview'},
+ {prefix:'execTank',label:'tanks',amount:'tanks',rpc:'Tanks',key:'tankReview'}
 ];
 let corporateExportBusy=false;
 function reportFileDownload(result){
@@ -1776,27 +1782,111 @@ function reportFileDownload(result){
  const link=document.createElement('a');link.href=url;link.download=result.filename;
  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
-function corporateReportButtons(){
- const disabled=corporateExportBusy||data?.user?.role!=='administrator'||!activeSession()?.id;
- el('downloadCorporate').disabled=disabled;el('downloadBothInventoryReports').disabled=disabled;
-}
-function corporateReportRequest(both){
+function corporateReportReviews(){
  const sessionId=activeSession()?.id;
- if(corporateExportBusy||!sessionId||data?.user?.role!=='administrator')return;
+ if(corporateExportBusy||data?.user?.role!=='administrator'||!sessionId||
+    reportInputs.some(c=>c.sessionId!==sessionId||c.busy||!c.review))return null;
+ return {sessionId,...Object.fromEntries(reportInputs.map(c=>[c.key,c.review]))};
+}
+function corporateReportButtons(){
+ el('downloadCorporate').disabled=!corporateReportReviews();
+ for(const c of reportInputs)reportSnapshotControls(c);
+ if(typeof inventoryArchiveControls==='function')inventoryArchiveControls();
+}
+function corporateApplyReviews(reviews,sessionId){
+ if(sessionId!==activeSession()?.id||!reviews||reportInputs.some(c=>c.sessionId!==sessionId||
+    typeof reviews[c.key]!=='string'||!/^[0-9a-f]{64}$/.test(reviews[c.key])))return false;
+ for(const c of reportInputs)c.review=reviews[c.key];
+ return true;
+}
+function corporateResetReviews(sessionId){
+ for(const c of reportInputs)if(c.sessionId===sessionId){
+  c.review=null;el(c.prefix+'Status').textContent='Preview this snapshot again.';
+ }
+}
+function corporateReportRequest(){
+ const payload=corporateReportReviews();
+ if(!payload)return;
+ const {sessionId}=payload;
  corporateExportBusy=true;corporateReportButtons();
  const status=el('corporateReportStatus');
- status.textContent=both?'Checking both reports and preparing Excel files…':'Preparing the Corporate workbook…';
- invRun().withSuccessHandler(r=>{
-  corporateExportBusy=false;corporateReportButtons();
-  if(sessionId!==activeSession()?.id){status.textContent='The active inventory session changed. Generate again.';return;}
-  try{
-   if(r.ready){reportFileDownload(r);status.textContent=both?'Download started. The ZIP contains two separate Excel files.':'Corporate Excel download started.';}
-   else status.textContent=r.problems.join(' ');
-  }catch(error){status.textContent=error?.message||String(error);}
- }).withFailureHandler(error=>{
-  corporateExportBusy=false;corporateReportButtons();
-  status.textContent=error?.message||String(error);
- }).apiInventoryAdminDownloadCorporateReport({sessionId,both});
+ status.textContent='Verifying both previews and preparing the Corporate workbook…';
+ const fail=error=>{
+  corporateExportBusy=false;
+  if(sessionId===activeSession()?.id){
+   corporateResetReviews(sessionId);
+   status.textContent=(error?.message||String(error))+' Preview both snapshots before retrying.';
+  }
+  corporateReportButtons();
+ };
+ try{
+  invRun().withSuccessHandler(r=>{
+   corporateExportBusy=false;
+   if(sessionId!==activeSession()?.id){corporateReportButtons();return;}
+   try{
+    if(r.previewAgain)corporateResetReviews(sessionId);
+    if(r.reviews&&!corporateApplyReviews(r.reviews,sessionId))throw Error('The saved previews could not be verified.');
+    if(r.ready){
+     for(const c of reportInputs)corporateShowSaved(c,r[c.key==='barrelReview'?'barrelReceipt':'tankReceipt']);
+     reportFileDownload(r);status.textContent='Corporate Excel download started.';
+    }else status.textContent=r.problems.join(' ');
+   }catch(error){status.textContent=error?.message||String(error);}
+   corporateReportButtons();
+  }).withFailureHandler(fail).apiInventoryAdminDownloadCorporateReport(payload);
+ }catch(error){fail(error);}
+}
+let inventoryArchiveBusy=false,inventoryArchiveSession='';
+function inventoryArchiveControls(){
+ const sessionId=activeSession()?.id||'';
+ if(inventoryArchiveSession!==sessionId){
+  inventoryArchiveSession=sessionId;
+  el('inventoryArchivePeriod').value='';
+  el('inventoryArchiveStatus').textContent='';
+  el('inventoryArchiveFiles').replaceChildren();
+ }
+ const month=el('inventoryArchivePeriod');
+ month.disabled=!sessionId||inventoryArchiveBusy;
+ const valid=/^20\d{2}-(0[1-9]|1[0-2])$/.test(month.value);
+ el('inventoryArchiveSave').disabled=inventoryArchiveBusy||!valid||!corporateReportReviews();
+}
+function inventoryArchiveRequest(){
+ const payload=corporateReportReviews(),period=el('inventoryArchivePeriod').value;
+ if(!payload||inventoryArchiveBusy||!/^20\d{2}-(0[1-9]|1[0-2])$/.test(period))return;
+ const {sessionId}=payload,[year,month]=period.split('-');
+ if(!confirm('Save the Executive, Corporate, and recovery workbooks to Inventory / '+year+' / '+month+'? Existing files will not be replaced.'))return;
+ inventoryArchiveBusy=true;corporateExportBusy=true;corporateReportButtons();
+ const status=el('inventoryArchiveStatus'),list=el('inventoryArchiveFiles');
+ status.textContent='Checking readiness and saving three Excel files to Drive…';list.replaceChildren();
+ const done=()=>{inventoryArchiveBusy=false;corporateExportBusy=false;corporateReportButtons();};
+ const failed=error=>{
+  if(sessionId===activeSession()?.id){
+   corporateResetReviews(sessionId);
+   status.textContent=(error?.message||String(error))+' Preview both snapshots again before retrying.';
+  }
+  done();
+ };
+ try{
+  invRun().withSuccessHandler(r=>{
+   if(sessionId!==activeSession()?.id){done();return;}
+   try{
+    if(r.previewAgain)corporateResetReviews(sessionId);
+    if(r.reviews&&!corporateApplyReviews(r.reviews,sessionId))throw Error('The saved previews could not be verified.');
+    if(!r.ready){status.textContent='Archive not saved.';for(const p of r.problems||[]){const li=document.createElement('li');li.textContent=p;list.append(li);}}
+    else{
+     if(r.period!==period||r.files?.length!==3||
+        !r.files.every(f=>typeof f.name==='string'&&/^https:\/\/drive\.google\.com\//.test(f.url)))
+      throw Error('Drive returned an incomplete archive receipt. Check the archive folder before retrying.');
+     for(const c of reportInputs)corporateShowSaved(c,r[c.key==='barrelReview'?'barrelReceipt':'tankReceipt']);
+     status.textContent='Saved three Excel files to Inventory / '+year+' / '+month+'.';
+     for(const file of r.files){
+      const li=document.createElement('li'),a=document.createElement('a');
+      a.href=file.url;a.textContent=file.name;a.target='_blank';a.rel='noopener noreferrer';li.append(a);list.append(li);
+     }
+    }
+   }catch(error){status.textContent=error?.message||String(error);}
+   done();
+  }).withFailureHandler(failed).apiInventoryAdminArchiveReports({...payload,period});
+ }catch(error){failed(error);}
 }
 const executiveSummary={generation:0,sessionId:null,busy:false,review:''};
 function executiveSummaryButtons(){
@@ -1872,45 +1962,48 @@ function reportSnapshotDate(value){
 }
 function reportSnapshotControls(c){
  const active=activeSession()?.id||'';
- const can=data?.user?.role==='administrator'&&!!active&&active===c.sessionId&&!c.busy;
+ const can=data?.user?.role==='administrator'&&!!active&&active===c.sessionId&&!c.busy&&!corporateExportBusy;
  el(c.prefix+'Preview').disabled=!can;
- el(c.prefix+'Load').hidden=!c.review;
- el(c.prefix+'Load').disabled=!can||!c.review;
+}
+function corporateShowSaved(c,result){
+ el(c.prefix+'Saved').textContent=result
+  ? 'Saved '+result[c.amount].toLocaleString()+' '+c.label+' · Snapshot: '+reportSnapshotDate(result.sourceAt)
+   +' · Saved: '+reportSnapshotDate(result.loadedAt)
+  : 'No '+c.label+' snapshot saved for this session.';
 }
 function reportSnapshotRequest(c,kind){
  const sessionId=c.sessionId;
- if(!sessionId||c.busy||sessionId!==activeSession()?.id||data?.user?.role!=='administrator')return;
- const review=c.review;
- if(kind==='load'&&!review)return;
+ if(!sessionId||c.busy||corporateExportBusy||sessionId!==activeSession()?.id||data?.user?.role!=='administrator')return;
  c.busy=true;c.review=null;
  const generation=c.generation;
- reportSnapshotControls(c);
+ corporateReportButtons();
  const status=el(c.prefix+'Status');
- status.textContent=kind==='current'?'Checking saved '+c.label+'…':kind==='preview'?'Checking the Whiskey Systems '+c.label+' feed…':'Loading the reviewed snapshot…';
+ status.textContent=kind==='current'?'Checking saved '+c.label+'…':'Checking the Whiskey Systems '+c.label+' feed…';
  const current=()=>generation===c.generation&&sessionId===activeSession()?.id;
- const run=invRun().withSuccessHandler(result=>{
+ const failed=error=>{
   if(!current())return;
-  c.busy=false;
-  if(kind==='preview'){
-   c.review=result.review;
-   status.textContent='Snapshot: '+reportSnapshotDate(result.sourceAt)+' · '+result[c.amount].toLocaleString()+' '+c.label
-    +(result.occupiedTanks===undefined?'':' · '+result.occupiedTanks.toLocaleString()+' occupied')
-    +' · '+result.blankOwners.toLocaleString()+' without ownership. Loading preserves these as unclassified.';
-  }else{
-   el(c.prefix+'Saved').textContent=result
-    ? 'Loaded '+result[c.amount].toLocaleString()+' '+c.label+' · Snapshot: '+reportSnapshotDate(result.sourceAt)
-     +' · Loaded: '+reportSnapshotDate(result.loadedAt)+' · Unclassified: '+result.blankOwners.toLocaleString()
-    : 'No '+c.label+' snapshot loaded for this session.';
-   status.textContent=kind==='load'?'Snapshot saved for this session.':'';
-  }
-  reportSnapshotControls(c);
- }).withFailureHandler(error=>{
-  if(!current())return;
-  c.busy=false;status.textContent=error?.message||String(error);
-  reportSnapshotControls(c);
- });
- const action=kind==='current'?'':kind==='preview'?'Preview':'Load';
- run['apiInventoryAdmin'+action+'Executive'+c.rpc](kind==='load'?{sessionId,review}:{sessionId});
+  c.busy=false;c.review=null;status.textContent=error?.message||String(error);
+  corporateReportButtons();
+ };
+ try{
+  const run=invRun().withSuccessHandler(result=>{
+   if(!current())return;
+   c.busy=false;
+   try{
+    if(kind==='preview'){
+     if(typeof result?.review!=='string'||!/^[0-9a-f]{64}$/.test(result.review))throw Error('The snapshot preview could not be verified.');
+     status.textContent='Preview ready · '+reportSnapshotDate(result.sourceAt)+' · '+result[c.amount].toLocaleString()+' '+c.label
+      +(result.occupiedTanks===undefined?'':' · '+result.occupiedTanks.toLocaleString()+' occupied');
+     c.review=result.review;
+    }else{
+     corporateShowSaved(c,result);status.textContent='';
+    }
+   }catch(error){failed(error);return;}
+   corporateReportButtons();
+  }).withFailureHandler(failed);
+  const action=kind==='current'?'':'Preview';
+  run['apiInventoryAdmin'+action+'Executive'+c.rpc]({sessionId});
+ }catch(error){failed(error);}
 }
 function reportSnapshotOpen(c){
  const id=activeSession()?.id||'';
@@ -1949,10 +2042,10 @@ function showInventoryMenu(menu,tab){
 }
 for(const c of Object.values(reportInputs)){
  el(c.prefix+'Preview').addEventListener('click',()=>reportSnapshotRequest(c,'preview'));
- el(c.prefix+'Load').addEventListener('click',()=>reportSnapshotRequest(c,'load'));
 }
-el('downloadCorporate').addEventListener('click',()=>corporateReportRequest(false));
-el('downloadBothInventoryReports').addEventListener('click',()=>corporateReportRequest(true));
+el('downloadCorporate').addEventListener('click',corporateReportRequest);
+el('inventoryArchivePeriod').addEventListener('input',inventoryArchiveControls);
+el('inventoryArchiveSave').addEventListener('click',inventoryArchiveRequest);
 el('executiveSummaryCheck').addEventListener('click',()=>executiveSummaryRequest(false));
 el('executiveSummaryDownload').addEventListener('click',()=>executiveSummaryRequest(true));
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{

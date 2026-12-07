@@ -178,6 +178,11 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 #reviewDialog[data-team]{background:var(--review-tint,#fff);border-color:var(--review-accent,#ccd5e2);border-top:6px solid var(--review-accent,#ccd5e2)}
 #reviewDialog[data-team] #preview{background:#ffffffb0}
 #reviewDialog[data-team] #reviewChange,#reviewDialog[data-team] #reviewStay{background:var(--review-accent,#1755a5);color:var(--review-text,#fff)}
+.scan-field.voice-location-field{grid-template-columns:minmax(0,1fr) auto auto}
+@container (max-width:420px){.scan-field.voice-location-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.voice-location-field input{grid-column:1/-1}.voice-location-field button{width:100%}}
+#voiceDialog{width:min(480px,calc(100% - 26px));box-sizing:border-box;max-height:85vh;border:1px solid #ccd5e2;border-radius:12px;padding:16px}
+#voiceDialog::backdrop{background:#14203999}#voiceCommand{box-sizing:border-box;width:100%;font-size:16px}#voiceProductChoices{display:grid;gap:6px;max-height:30vh;overflow:auto}#voiceProductChoices[hidden]{display:none}#voiceProductChoices button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#reviewDialog[data-voice-action="stay"] #reviewStay,#reviewDialog[data-voice-action="change"] #reviewChange{outline:3px solid var(--review-accent,#1755a5);outline-offset:2px}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="navMap" hidden>Map</button><button type="button" id="backAdmin" hidden>Admin</button><button type="button" id="navDiscrepancies" hidden>Discrepancies</button><button type="button" id="navReports" hidden>Reports</button><button type="button" id="navTools" hidden>Tools</button></nav><main id="countView">
 <header class="count-header"><h1>BMD Inventory — Count Entry</h1>
 <nav class="count-tabs" id="entryTopTabs" aria-label="Count views">
@@ -189,7 +194,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <div id="entryForm" class="entry-form">
 <section data-count-panel="2">
 <div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><div id="teamLabel" class="manual-choice-title">Counting team</div><div class="manual-choices count-button-pair" role="group" aria-labelledby="teamLabel"><button id="teamPickA" type="button" aria-pressed="false" disabled>Team A</button><button id="teamPickB" type="button" aria-pressed="false" disabled>Team B</button></div><select id="team" hidden><option value=""></option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
-<label for="location">Location barcode / location ID</label><div class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button></div>
+<label for="location">Location barcode / location ID</label><div class="scan-field voice-location-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button><button id="openVoiceEntry" type="button" disabled>Voice Entry</button></div>
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><div id="warehouseTitle" class="manual-choice-title">Warehouse</div><div id="warehouseChoices" class="manual-choices" role="group" aria-labelledby="warehouseTitle"></div><p id="warehouseHint" class="manual-choice-hint">No warehouses available.</p><select id="warehouse" hidden disabled><option value="">Choose warehouse</option></select></div><div><div id="bayTitle" class="manual-choice-title">Bay</div><div id="bayChoices" class="manual-choices" role="group" aria-labelledby="bayTitle"></div><p id="bayHint" class="manual-choice-hint">Choose a warehouse first.</p><select id="bay" hidden disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 <strong id="locationConditionLabel">Location</strong>
 <div class="manual-choices count-button-pair" role="group" aria-labelledby="locationConditionLabel">
@@ -281,6 +286,14 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <dialog id="entryLineHistory" class="entry-dialog" aria-labelledby="entryLineHistoryTitle">
 <h2 id="entryLineHistoryTitle">Line history</h2><p id="entryLineHistoryStatus" role="status"></p><ol id="entryLineHistoryEvents"></ol>
 <button type="button" id="entryLineHistoryClose">Close</button>
+</dialog>
+<dialog id="voiceDialog" aria-labelledby="voiceTitle">
+<h2 id="voiceTitle">Voice Entry</h2>
+<p id="voiceHelp">Use your keyboard mic or type: “Location LRA-C1-L1, item 164965, 1,500 units, keep location.” You can say the product name instead. Review fills a new draft without saving.</p>
+<label for="voiceCommand">Count command</label><textarea id="voiceCommand" rows="3" maxlength="400" autocomplete="off" spellcheck="false" aria-describedby="voiceHelp voiceStatus"></textarea>
+<p id="voiceStatus" role="status"></p>
+<div id="voiceProductChoices" role="group" aria-label="Matching products" hidden></div>
+<p class="review-buttons"><button type="button" id="voiceReview">Review draft</button><button type="button" id="voiceCancel">Cancel</button></p>
 </dialog>
 <dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p class="review-buttons"><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewChange" type="button">Confirm &amp; Change Location</button><button id="reviewStay" type="button">Confirm &amp; Stay in Location</button></p></dialog><script>
 
@@ -839,6 +852,7 @@ function setSaveButtons(){
  const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;
  el('scanLocation').disabled=!!pending||busy||el('location').disabled||!locations.length;
+ el('openVoiceEntry').disabled=!voiceDraftAllowed();
  el('scanProduct').disabled=el('product').disabled;
  el('submitCount').disabled=!countReady;
  el('conditionChange').disabled=!(ready&&condition&&readiness.empty);
@@ -1098,6 +1112,158 @@ el('cameraScanChoose').addEventListener('click',chooseCameraPhoto);
 el('cameraScanFile').addEventListener('change',readCameraFile);
 el('cameraScanCancel').addEventListener('click',closeCameraScan);
 el('cameraScanDialog').addEventListener('cancel',e=>{e.preventDefault();closeCameraScan();});
+const voiceSmall='zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const voiceTens=['twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+const voiceNumberWord=[...voiceSmall,...voiceTens,'hundred','thousand','and'].join('|');
+function voiceWholeNumber(text){
+ const raw=text.trim().toLowerCase();
+ if(/^\d+$|^\d{1,3}(?:,\d{3})+$/.test(raw)){
+  const n=Number(raw.replace(/,/g,''));return Number.isSafeInteger(n)?n:null;
+ }
+ const tokens=raw.split(/[\s-]+/);
+ const small=parts=>{
+  if(parts.length===1&&voiceSmall.includes(parts[0]))return voiceSmall.indexOf(parts[0]);
+  const ten=voiceTens.indexOf(parts[0]);
+  const one=voiceSmall.indexOf(parts[1]);
+  return ten>=0&&(parts.length===1||parts.length===2&&one>=1&&one<=9)?
+   (ten+2)*10+(parts.length===2?one:0):null;
+ };
+ const hundreds=parts=>{
+  const mark=parts.indexOf('hundred');
+  if(mark<0)return small(parts);
+  const lead=small(parts.slice(0,mark)),tail=parts.slice(mark+1);
+  if(!lead)return null;
+  if(tail[0]==='and'){tail.shift();if(!tail.length)return null;}
+  const rest=tail.length?small(tail):0;
+  return rest===null?null:lead*100+rest;
+ };
+ const thousand=tokens.indexOf('thousand');
+ if(thousand<0)return hundreds(tokens);
+ const lead=hundreds(tokens.slice(0,thousand)),tail=tokens.slice(thousand+1);
+ if(tail[0]==='and'){tail.shift();if(!tail.length)return null;}
+ const rest=tail.length?hundreds(tail):0;
+ return lead&&rest!==null&&rest<1000?lead*1000+rest:null;
+}
+const voiceQuantityPattern=new RegExp(
+ '(?:^|\\s)(-?\\d[\\d.,]*|(?:'+voiceNumberWord+')(?:[ -]+(?:'+voiceNumberWord+'))*)\\s+(loose\\s+bottles?|bottles?|cases?|units?|each)$','i');
+function trimVoicePunctuation(value){return value.trim().replace(/^[,;:\s]+|[.,;!?:\s]+$/g,'');}
+function takeVoiceQuantity(value){
+ const matched=voiceQuantityPattern.exec(value);
+ if(!matched)return null;
+ const prior=value.slice(0,matched.index).trimEnd();
+ if(/(?:\b(?:minus|negative|point|decimal)|[+\-])$/i.test(prior))throw Error('Say a nonnegative whole quantity.');
+ // The conjunction before a quantity is a separator, not part of the number.
+ const amount=voiceWholeNumber(matched[1].replace(/^and\s+/i,''));
+ if(amount===null)throw Error('Say a nonnegative whole quantity, such as 1,500 units.');
+ const unit=matched[2].toLowerCase();
+ return {amount,kind:unit.includes('bottle')?'bottles':unit.startsWith('case')?'cases':'units',
+  rest:trimVoicePunctuation(prior.replace(/\band\s*$/i,''))};
+}
+function parseInventoryVoice(raw){
+ if(typeof raw!=='string'||!raw.trim()||raw.length>400)throw Error('Dictate a count of up to 400 characters.');
+ let command=trimVoicePunctuation(raw.normalize('NFKC').replace(/[\u2010-\u2015]/g,'-').replace(/\s+/g,' '));
+ let action='',location='';
+ const tail=command.match(/(?:^|[,;\s])((?:keep|stay(?:\s+(?:in|at))?)\s+(?:(?:the|same|current|this)\s+)?location|change\s+(?:(?:the|to (?:the )?next)\s+)?location)$/i);
+ if(tail){action=/^change/i.test(tail[1])?'change':'stay';command=trimVoicePunctuation(command.slice(0,tail.index));}
+ const last=takeVoiceQuantity(command);
+ if(!last)throw Error('End with an amount and unit, such as 1,500 units or 10 cases.');
+ let cases=null,bottles=null,units=null,subject=last.rest;
+ if(last.kind==='bottles'){
+  bottles=last.amount;
+  const first=takeVoiceQuantity(subject);
+  if(first?.kind==='cases'){cases=first.amount;subject=first.rest;}
+  else if(first)throw Error('For two quantities, say cases first, then loose bottles.');
+ }else if(last.kind==='cases')cases=last.amount;
+ else units=last.amount;
+ if(![cases,bottles,units].some(x=>x>0))throw Error('Enter a quantity greater than zero.');
+ if(/^location\b/i.test(subject)){
+  const prefix=subject.match(/^location\s+(.+?)(?:[,;]\s*|\s+(?=(?:item|product)\s+))(.+)$/i);
+  if(!prefix)throw Error('After the location, say “item” or pause and add a comma before the product name.');
+  location=trimVoicePunctuation(prefix[1]);subject=trimVoicePunctuation(prefix[2]);
+ }
+ subject=trimVoicePunctuation(subject.replace(/^(?:item|product)\s+(?:(?:id|number)\s+)?/i,''));
+ if(!subject)throw Error('Say the product name or item ID.');
+ return {location,subject,cases,bottles,units,action};
+}
+function voiceCatalogKey(value){
+ return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/(\d)\s*(?:-\s*)?(?:packs?|pk)\b/g,'$1 pk')
+  .replace(/(\d)\s*(?:milliliters?|millilitres?|ml)\b/g,'$1 ml')
+  .replace(/[^a-z0-9]+/g,' ').trim();
+}
+function voiceLocationKey(value){
+ return value.toLowerCase().replace(/\b(?:dash|hyphen)\b/g,' ')
+  .replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine)\b/g,word=>String(voiceSmall.indexOf(word)))
+  .replace(/[^a-z0-9]/g,'');
+}
+function voiceLocationPick(value){
+ if(!value){
+  if(!resolvedLocation)throw Error('Scan or say the location first.');
+  return resolvedLocation;
+ }
+ const key=voiceLocationKey(value);
+ const matches=locations.filter(site=>[site.locationId,site.barcode].some(alias=>alias&&voiceLocationKey(alias)===key));
+ if(matches.length!==1)throw Error(matches.length?'That location is ambiguous. Choose it using the location dropdown.':'Location not found. Check the dictated code.');
+ return matches[0];
+}
+function voiceProductChoices(subject){
+ const words=subject.toLowerCase().split(/[\s-]+/);
+ const spokenId=words.every(w=>voiceSmall.indexOf(w)>=0&&voiceSmall.indexOf(w)<=9)?
+  words.map(w=>voiceSmall.indexOf(w)).join(''):'';
+ const digitId=/^\d[\d\s,]*$/.test(subject)?subject.replace(/[\s,]/g,''):'';
+ const id=spokenId||digitId;
+ if(id)return searchableProducts.filter(row=>String(row.product.id)===id).map(row=>row.product);
+ const key=voiceCatalogKey(subject);
+ if(key.length<2)return [];
+ const catalog=searchableProducts.map(row=>({product:row.product,name:voiceCatalogKey(row.product.name)}));
+ const exact=catalog.filter(row=>row.name===key);
+ if(exact.length)return exact.map(row=>row.product);
+ return catalog.filter(row=>{
+  const parts=row.name.split(' ');
+  return key.split(' ').every(word=>parts.some(token=>/^\d+$/.test(word)?token===word:token.startsWith(word)));
+ }).map(row=>row.product);
+}
+function voiceDraftAllowed(){
+ return !!(readiness&&productsReady&&el('session').value&&['A','B'].includes(el('team').value)&&
+  el('myEntriesView').hidden&&!busy&&!pending&&!storageBlocked&&locationCondition()==='COUNT');
+}
+function clearVoiceChoices(){
+ const choices=el('voiceProductChoices');choices.replaceChildren();choices.hidden=true;
+}
+function prepareVoiceDraft(command,picked){
+ const status=el('voiceStatus');
+ clearVoiceChoices();
+ try{
+  if(!voiceDraftAllowed())throw Error('Choose a team and make sure Counts is ready for a new item.');
+  const intent=parseInventoryVoice(command),location=voiceLocationPick(intent.location),products=voiceProductChoices(intent.subject);
+  if(!products.length)throw Error('Product not found. Check the item ID or add more of the catalog name.');
+  if(products.length>1&&!picked){
+   const list=el('voiceProductChoices');
+   for(const product of products.slice(0,12)){
+    const button=document.createElement('button');button.type='button';
+    button.textContent=product.name+' · '+product.category+' · ID '+product.id;
+    button.addEventListener('click',()=>prepareVoiceDraft(command,product));list.append(button);
+   }
+   list.hidden=false;
+   status.textContent=products.length>12?'Choose a match or add the size or pack to narrow the list.':'Choose the correct product.';
+   return;
+  }
+  const product=picked||products[0];
+  if(!products.includes(product)||cameraProductIds.get(String(product.id))!==product)
+   throw Error('That product ID is not unique. Choose a different catalog record.');
+  const fg=matchesProductType(product,'finished good');
+  if(fg&&intent.units!==null)throw Error('For finished goods, say cases or loose bottles, not units.');
+  if(!fg&&(intent.cases!==null||intent.bottles!==null))throw Error('For this item, say units. Review will show the catalog unit.');
+  const primary=fg?(intent.cases??0):intent.units,loose=fg?(intent.bottles??0):0;
+  if(!Number.isSafeInteger(primary+loose))throw Error('The quantity is too large.');
+  // Only now replace the draft. Nothing in this path calls the writer.
+  cameraFlowEnabled=false;hideScanNext();applyCameraLocation(location,false);
+  selectedByName=product;scannedProduct=null;el('product').value=product.name;
+  resetQuantities();update();el('casesPerPallet').value=primary?String(primary):'';
+  el('bottles').value=loose?String(loose):'';el('notes').value='';
+  setSaveButtons();showCountTab(3);el('voiceDialog').close();openReview(intent.action);
+ }catch(error){status.textContent=error.message;}
+}
 function collectSubmission(change){
  const mode=locationCondition(),count=mode==='COUNT';
  if(!contextReady()||!['COUNT','EMPTY','NO_COUNT'].includes(mode))return null;
@@ -1122,16 +1288,19 @@ function reviewText(request){
  if(fg||request.looseBottles)lines.push('Loose bottles: '+(request.looseBottles||0));
  return lines.join('\n');
 }
-function openReview(){
+function openReview(voiceAction){
  const dialog=el('reviewDialog');
  if(busy||storageBlocked||!readiness||dialog.open)return;
  const proposed=pending||collectSubmission(true);
  if(!proposed)return;
  reviewDraft=proposed;
  dialog.dataset.team=proposed.request.team;
+ dialog.dataset.voiceAction=!pending&&['stay','change'].includes(voiceAction)?voiceAction:'';
  const declaration=proposed.request.mode!=='COUNT';
  el('reviewAction').textContent=pending?'Retry the same submission and next step.':declaration?
-  'After saving the location status, move to the next location.':'Choose what to do after this count is saved.';
+  'After saving the location status, move to the next location.':dialog.dataset.voiceAction==='stay'?
+  'Voice command: stay in this location after saving. Confirm or go back to edit.':dialog.dataset.voiceAction==='change'?
+  'Voice command: change location after saving. Confirm or go back to edit.':'Choose what to do after this count is saved.';
  el('preview').textContent=reviewText(proposed.request);
  el('reviewEdit').textContent=pending?'Go Back':'Go Back & Edit';
  el('reviewChange').hidden=!!pending&&!pending.change;
@@ -1174,6 +1343,14 @@ function confirmReview(change){
 }
 el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(el('multiple').checked)el('pallets').focus();else if(!el('submitCount').disabled)openReview();}});
 el('pallets').addEventListener('keydown',e=>{if(e.key==='Enter'&&el('multiple').checked){e.preventDefault();el('partialQty').focus();}});
+el('openVoiceEntry').addEventListener('click',()=>{
+ if(!voiceDraftAllowed()||el('reviewDialog').open)return;
+ el('voiceCommand').value='';el('voiceStatus').textContent='';clearVoiceChoices();
+ el('voiceDialog').showModal();el('voiceCommand').focus();
+});
+el('voiceCommand').addEventListener('input',()=>{clearVoiceChoices();el('voiceStatus').textContent='';});
+el('voiceReview').addEventListener('click',()=>prepareVoiceDraft(el('voiceCommand').value));
+el('voiceCancel').addEventListener('click',()=>el('voiceDialog').close());
 for(const id of ['submitCount','conditionChange','retryPending'])el(id).addEventListener('click',openReview);
 el('reviewEdit').addEventListener('click',dismissReview);
 el('reviewChange').addEventListener('click',()=>confirmReview(true));

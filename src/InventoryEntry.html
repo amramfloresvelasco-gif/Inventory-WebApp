@@ -91,7 +91,6 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
  input:not([type="checkbox"]):not([type="file"]),select{min-height:48px}
  .manual-toggle,.compact-options .manual-toggle{min-height:44px}
  #multiple{width:20px;height:20px;flex:none;margin:0}
- #multipleToggle{min-height:44px}
  .compact-options{gap:2px 10px}
  .compact-options input[type="checkbox"],.manual-toggle input[type="checkbox"]{width:18px;height:18px}
  #submitCount,#conditionChange,#retryPending,#scanNext{width:100%;min-height:48px}
@@ -157,6 +156,28 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 .entry-search-scan input{width:100%;min-width:0}
 .entry-search-scan button{width:auto;flex:none}
 #historyFilterStatus:empty{display:none}
+/* Keep the three entry rows beside the total, including on phones. */
+.quantity-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(4.5rem,23%);gap:8px;max-width:40rem;align-items:start}
+.quantity-rows{display:grid;gap:5px;min-width:0}
+.quantity-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px}
+.quantity-row[hidden],#multipleFields[hidden],#multiple[hidden],#quantityBottlesTotal[hidden]{display:none}
+.quantity-row label,.quantity-rows>label{margin:0;font-size:.85em;overflow-wrap:anywhere}
+.quantity-row input{width:100%;min-width:0;padding-inline:5px}
+.quantity-row [type="number"]{min-height:44px}
+.quantity-row #multipleToggle{min-height:44px;padding:5px 7px;font-size:.8em;white-space:normal}
+.quantity-row #multipleToggle[aria-pressed="true"]{background:#1755a5;color:#fff}
+.quantity-row #multipleToggle[aria-pressed="false"]{background:#eef2f7;color:#1a2940;border:1px solid #aebacc}
+.full-pallet-row{grid-template-columns:minmax(0,1fr) auto auto}
+#multipleFields{display:grid;grid-template-columns:auto minmax(2.4rem,3.7rem);gap:3px;align-items:center}
+#multipleFields input{padding-inline:3px}
+.quantity-total{min-width:0;background:#eef3fa;border:1px solid #d8e1ee;border-radius:8px;padding:7px;text-align:right;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.quantity-total strong,.quantity-total span{display:block}
+.quantity-total span{margin-top:5px}
+#reviewDialog[data-team="A"]{--review-tint:#eaf2ff;--review-accent:#1755a5;--review-text:#fff}
+#reviewDialog[data-team="B"]{--review-tint:#eff8df;--review-accent:#426b16;--review-text:#fff}
+#reviewDialog[data-team]{background:var(--review-tint,#fff);border-color:var(--review-accent,#ccd5e2);border-top:6px solid var(--review-accent,#ccd5e2)}
+#reviewDialog[data-team] #preview{background:#ffffffb0}
+#reviewDialog[data-team] #reviewChange,#reviewDialog[data-team] #reviewStay{background:var(--review-accent,#1755a5);color:var(--review-text,#fff)}
 </style></head><body><nav class="inv-sidebar" aria-label="Inventory modules"><button type="button" id="navCounts" aria-current="page">Counts</button><button type="button" id="navMap" hidden>Map</button><button type="button" id="backAdmin" hidden>Admin</button><button type="button" id="navDiscrepancies" hidden>Discrepancies</button><button type="button" id="navReports" hidden>Reports</button><button type="button" id="navTools" hidden>Tools</button></nav><main id="countView">
 <header class="count-header"><h1>BMD Inventory — Count Entry</h1>
 <nav class="count-tabs" id="entryTopTabs" aria-label="Count views">
@@ -189,10 +210,17 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 </section>
 <section data-count-panel="3" hidden><h2>Quantities</h2>
 <p id="quantityProductName" class="quantity-product" hidden></p>
-<label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label><input id="casesPerPallet" type="number" inputmode="numeric" min="0" step="1">
-<label id="multipleToggle" class="manual-toggle"><input id="multiple" type="checkbox">Multiple pallets of the same product</label>
-<div id="multipleFields" hidden><label for="pallets">Number of identical pallets</label><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" value="1"><label for="partialQty" id="partialLabel">Partial pallet quantity (optional)</label><input id="partialQty" type="number" inputmode="numeric" min="0" step="1"></div>
-<div id="looseFields" hidden><label for="bottles">Loose bottles</label><input id="bottles" type="number" inputmode="numeric" min="0" step="1"></div>
+<div class="quantity-layout">
+<div class="quantity-rows">
+<label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label>
+<div class="quantity-row full-pallet-row"><input id="casesPerPallet" type="number" inputmode="numeric" min="0" step="1">
+<button id="multipleToggle" type="button" aria-pressed="false" aria-controls="multipleFields" disabled>Multiplier</button><input id="multiple" type="checkbox" hidden>
+<div id="multipleFields" hidden><span aria-hidden="true">×</span><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" aria-label="Number of identical pallets"></div></div>
+<div class="quantity-row"><input id="partialQty" type="number" inputmode="numeric" min="0" step="1" disabled><label for="partialQty" id="partialLabel" title="Enable Multiplier to enter a partial pallet">Partial</label></div>
+<div class="quantity-row" id="looseFields" hidden><input id="bottles" type="number" inputmode="numeric" min="0" step="1"><label for="bottles">Loose bottles</label></div>
+</div>
+<div class="quantity-total" role="status" aria-live="polite" aria-atomic="true"><strong>Total</strong><span id="quantityMainTotal">0</span><span id="quantityBottlesTotal" hidden></span></div>
+</div>
 <label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
 </section>
 <section data-count-panel="3" hidden>
@@ -313,7 +341,7 @@ function readQuantities(){
  const total=q*n+p;
  const valid=[q,n,p,b].every(Number.isSafeInteger)&&n>=1&&n<=100&&(!multi||q>0)&&
   Number.isSafeInteger(total+b)&&total+b>0;
- return {q,n,p,b,valid};
+ return {q,n,p,b,total,valid};
 }
 function update(){
  const get=id=>el(id).value.trim();
@@ -327,15 +355,32 @@ function update(){
  quantityProduct.hidden=!productName;
  document.getElementById('category').value=resolvedProduct?resolvedProduct.category:'';
  if(productsReady)document.getElementById('productStatus').textContent=resolvedProduct?resolvedProduct.name+' — '+resolvedProduct.category+' — '+resolvedProduct.uom:'Scan a barcode or type at least 2 letters or numbers to search.';
- const fg=isFinishedGood(),multi=el('multiple').checked;
- document.getElementById('multipleFields').hidden=!multi;
- document.getElementById('looseFields').hidden=!fg;
- document.getElementById('quantityLabel').textContent=fg?'Cases on pallet':resolvedProduct?'Quantity on pallet ('+resolvedProduct.uom+')':'Quantity on pallet';
- el('partialLabel').textContent=fg?'Partial pallet cases (optional)':'Partial pallet quantity'+(resolvedProduct?' ('+resolvedProduct.uom+')':'')+' (optional)';
-
+ document.getElementById('quantityLabel').textContent=isFinishedGood()?'Cases on pallet':resolvedProduct?'Quantity on pallet ('+resolvedProduct.uom+')':'Quantity on pallet';
+ renderQuantityControls();
+}
+function renderQuantityControls(){
+ const fg=isFinishedGood(),multi=el('multiple').checked,locked=!!busy||!!pending||!!storageBlocked;
+ const q=readQuantities(),main=el('quantityMainTotal'),loose=el('quantityBottlesTotal');
+ el('multipleFields').hidden=!multi;
+ el('looseFields').hidden=!fg;
+ el('multipleToggle').disabled=!resolvedProduct||locked;
+ el('multipleToggle').setAttribute('aria-pressed',String(multi));
+ el('partialQty').disabled=!multi||locked;
+ const haveTotal=[q.q,q.n,q.p,q.total].every(Number.isSafeInteger)&&q.n>=1&&q.n<=100;
+ const nextMain=haveTotal?String(q.total)+(fg?(q.total===1?' case':' cases'):resolvedProduct?.uom?' '+resolvedProduct.uom:''):'Check quantity';
+ const nextLoose=Number.isSafeInteger(q.b)?String(q.b)+(q.b===1?' loose bottle':' loose bottles'):'Check bottles';
+ if(main.textContent!==nextMain)main.textContent=nextMain;
+ loose.hidden=!fg;
+ if(loose.textContent!==nextLoose)loose.textContent=nextLoose;
 }
 for(const id of ids)document.getElementById(id).addEventListener('input',update);
 document.getElementById('multiple').addEventListener('change',()=>{if(!el('multiple').checked)el('partialQty').value='';update();});
+document.getElementById('multipleToggle').addEventListener('click',()=>{
+ if(el('multipleToggle').disabled||busy||pending)return;
+ const field=el('multiple');field.checked=!field.checked;
+ field.dispatchEvent(new Event('change',{bubbles:true}));
+ if(field.checked)el('pallets').focus();
+});
 let locations=[],locationIndex=new Map(),resolvedLocation=null;
 const el=id=>document.getElementById(id);
 let entriesVersion=0,entriesNextOffset=null;
@@ -784,7 +829,7 @@ function syncCountChoiceButtons(){
  }
 }
 function setSaveButtons(){
- syncCountSteps();renderManualChoices();syncCountChoiceButtons();
+ syncCountSteps();renderManualChoices();syncCountChoiceButtons();renderQuantityControls();
  const mode=locationCondition(),count=mode==='COUNT',condition=['EMPTY','NO_COUNT'].includes(mode);
  const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;
@@ -1031,8 +1076,7 @@ function collectSubmission(change){
   quantity:q,pallets:n,partialQuantity:p,looseBottles:b,notes:count?el('notes').value:''},change};
 }
 function reviewText(request){
- const location=locations.find(x=>x.locationId===request.locationId);
- const lines=['Team: '+request.team,'Location: '+(location?locationDescription(location):request.locationId)];
+ const lines=['Location: '+request.locationId];
  if(request.mode!=='COUNT'){
   lines.push(request.mode==='EMPTY'?'Mark this location Empty.':'Mark this location No Count (outside inventory scope).','No product quantities will be recorded.');
   return lines.join('\n');
@@ -1040,10 +1084,8 @@ function reviewText(request){
  const product=searchableProducts.find(x=>String(x.product.id)===String(request.productId))?.product;
  const fg=product&&matchesProductType(product,'finished good'),p=request.partialQuantity||0;
  lines.push('Product: '+(product?.name||request.productId));
- lines.push('Pallet breakdown: '+request.quantity+' × '+request.pallets+(p?' + '+p+' partial':''));
  lines.push((fg?'Total cases: ':'Total quantity: ')+(request.quantity*request.pallets+p)+(product&&!fg?' '+product.uom:''));
  if(fg||request.looseBottles)lines.push('Loose bottles: '+(request.looseBottles||0));
- if(request.notes)lines.push('Notes: '+request.notes);
  return lines.join('\n');
 }
 function openReview(){
@@ -1052,6 +1094,7 @@ function openReview(){
  const proposed=pending||collectSubmission(true);
  if(!proposed)return;
  reviewDraft=proposed;
+ dialog.dataset.team=proposed.request.team;
  const declaration=proposed.request.mode!=='COUNT';
  el('reviewAction').textContent=pending?'Retry the same submission and next step.':declaration?
   'After saving the location status, move to the next location.':'Choose what to do after this count is saved.';

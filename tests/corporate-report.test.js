@@ -59,6 +59,43 @@ assert.equal(c.tankCost('Unknown (70 PF)'),null);
 assert.equal(c.material('1','Gallons'),35);
 assert(Math.abs(c.finished('fg')-(105*9/3.785411784/100*1.02+2.4))<1e-8);
 assert.equal(c.finished('no cost'),null);
+// Bulk recipe lines use their saved WG/PG vendor price before normalizing the output.
+{
+ const whiskey='Whiskey base (125 PF)',cream='Cream source (34 PF)',original='Cream original (40PF) (BT)';
+ const newLinks=[
+  ['v','bulk',whiskey,whiskey,0],['v','bulk',cream,cream,13.68],
+  ['v','ingredients','taste1','Flavor one',85.8],['v','ingredients','taste2','Flavor two',190.65],
+  ['v','ingredients','sweet','Sweetener',0.479]
+ ];
+ const recipes=rows('RecipeID RecipeName Status',[['orig',original,'Active']]);
+ const recipeMembers=rows('RecipeID GroupID InternalSpiritType SortOrder',
+  [['orig',1,whiskey,1],['orig',2,cream,1]]);
+ const recipeGroups=rows('RecipeID GroupID QuantityPer100WG Method',[['orig',1,18.83,'PG'],['orig',2,60,'WG']]);
+ const setup={...src,BMDV4VendorMaterials:rows('VendorID Category MaterialID MaterialName Price',newLinks),
+  COGSPurchasingDetails:rows('MaterialKey Vendor',[[`BULKSOURCE|${encodeURIComponent(cream)}|WG`,'Supplier']]),
+  LiquidRecipes:recipes,LiquidRecipeMembers:recipeMembers,LiquidRecipeGroups:recipeGroups,
+  LiquidRecipeIngredients:rows('RecipeID RawMaterialId QuantityPer100WG UOM',
+   [['orig','taste1',1.82,'Gallons'],['orig','taste2',1.13,'Gallons'],['orig','sweet',138.2,'Pounds']])};
+ const confirmed=ctx.invCorpCogs_(setup);
+ const near=(a,b)=>assert(Math.abs(a-b)<1e-9,`Expected ${a} ≈ ${b}`);
+ near(confirmed.tankCost(original),31.4647075);
+ near(confirmed.tankCost(cream),13.68/0.34);
+ assert.equal(confirmed.tankCost(whiskey),0);
+ const otherUnit={...setup,LiquidRecipeGroups:recipeGroups.map(g=>g.GroupID===2?{...g,QuantityPer100WG:20.4,Method:'PG'}:g)};
+ near(ctx.invCorpCogs_(otherUnit).tankCost(original),31.4647075);
+ const withPg={...setup,BMDV4VendorMaterials:[...setup.BMDV4VendorMaterials,...rows('VendorID Category MaterialID MaterialName Price',[
+  ['v','bulk',cream+' (PG)',cream+' (PG)',50]
+ ])]};
+ const bothRateEngine=ctx.invCorpCogs_(withPg);
+ near(bothRateEngine.tankCost(original),31.4647075); // WG quote first for WG ingredients.
+ assert.equal(bothRateEngine.tankCost(cream),50); // The explicit PG price beats conversion for standalone stock.
+ const unresolved={...setup,COGSPurchasingDetails:rows('MaterialKey Vendor',[[`BULKSOURCE|${encodeURIComponent(cream)}|WG`,'Missing vendor']])};
+ assert.equal(ctx.invCorpCogs_(unresolved).tankCost(original),null);
+ const mixedNoSelection={...setup,COGSPurchasingDetails:[],LiquidRecipes:[...recipes,{RecipeID:'other',RecipeName:'Other (80 PF)',Status:'Active'}],
+  LiquidRecipeGroups:[...recipeGroups,{RecipeID:'other',GroupID:1,QuantityPer100WG:10,Method:'PG'}],
+  LiquidRecipeMembers:[...recipeMembers,{RecipeID:'other',GroupID:1,InternalSpiritType:cream,SortOrder:1}]};
+ assert.equal(ctx.invCorpCogs_(mixedNoSelection).tankCost(original),null); // No guessing a bare price across units.
+}
 const report={items:[
  {id:'fg',name:'Pickers',materialClass:'Finished Good',physical:2.5,teamsMatch:true,unit:'Case'},
  {id:'2',name:'Glass',materialClass:'Packaging',physical:5,teamsMatch:true,unit:'Each'},

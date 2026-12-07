@@ -53,13 +53,6 @@ function invCorpCogs_(src){
   const saved=costFor(materialPrices.get(str(id))||[],packaging?[root,root+'|EACH',root+'|EA']:[root+'|'+norm(uom),root+'|'+u,root]);
   return saved.configured?saved.value:numeric(first(exact,norm(root+'|'+u))?.Cost);
  }
- function directBulk(name,measure){
-  const k='BULKSOURCE|'+encodeURIComponent(name)+'|'+norm(measure);
-  const links=bulkPrices.filter(r=>[r.MaterialID,r.MaterialName].some(v=>norm(v).replace(/\s+\((?:PG|WG|GALLONS?)\)$/,'')===norm(name)));
-  const saved=costFor(links,[k]);
-  if(saved.configured)return saved.value;
-  return numeric(first(stored,'BULK|'+norm(name)+'|'+unit(measure))?.CostPerUOM);
- }
  const recipes=src.LiquidRecipes.filter(r=>norm(r.Status)==='ACTIVE');
  const recipesByName=by(recipes,r=>norm(r.RecipeName)),recipesById=by(recipes,r=>str(r.RecipeID));
  const groups=by(src.LiquidRecipeGroups,r=>str(r.RecipeID));
@@ -76,12 +69,40 @@ function invCorpCogs_(src){
  const proof=n=>{const v=Number(norm(n).match(/(?:^|[ (])(\d+(?:\.\d+)?)\s*(?:PF|PROOF)(?:[ )]|$)/)?.[1]);return v>0&&v<=200?v:null;};
  const subs=(g)=>(members.get(JSON.stringify([str(g.RecipeID),str(g.GroupID)]))||[]).slice()
   .sort((a,b)=>Number(a.SortOrder)-Number(b.SortOrder)).map(r=>str(r.InternalSpiritType)).filter(Boolean);
- const costCandidates=new Map();
+ const bulkUnit=v=>{
+  const u=unit(v);
+  return u==='PG'?'PG':['WG','GALLONS'].includes(u)?'WG':'';
+ };
+ const bulkSuffix=/\s+\((PG|WG|GAL|GALLONS?)\)$/i;
+ const bulkKey=(name,measure)=>'BULKSOURCE|'+encodeURIComponent(name)+'|'+measure;
+ const selectionUnits=new Map();
+ for(const row of src.COGSPurchasingDetails){
+  const key=str(row.MaterialKey),match=key.match(/^BULKSOURCE\|([^|]+)\|([^|]+)$/i);
+  if(!match||!str(row.Vendor)||!bulkUnit(match[2]))continue;
+  let source;try{source=norm(decodeURIComponent(match[1]));}catch(_){continue;}
+  if(!selectionUnits.has(source))selectionUnits.set(source,new Set());
+  selectionUnits.get(source).add(bulkUnit(match[2]));
+ }
+ const bulkLinks=new Map();
+ for(const row of bulkPrices){
+  const labels=[row.MaterialID,row.MaterialName].map(norm).filter(Boolean);
+  const tags=[...new Set(labels.map(v=>bulkUnit(v.match(bulkSuffix)?.[1])).filter(Boolean))];
+  for(const name of new Set(labels.map(v=>v.replace(bulkSuffix,'')))){
+   if(!bulkLinks.has(name))bulkLinks.set(name,[]);
+   bulkLinks.get(name).push({row,tags});
+  }
+ }
+ const costCandidates=new Map(),recipeUnits=new Map();
  for(const recipe of recipes){
   const rid=str(recipe.RecipeID);
   for(const group of groups.get(rid)||[]){
-   const options=subs(group),base=options.at(-1);
+   const options=subs(group),base=options.at(-1),measure=bulkUnit(group.Method);
    if(!base)continue;
+   if(measure&&numeric(group.QuantityPer100WG)>0){
+    const key=norm(base);
+    if(!recipeUnits.has(key))recipeUnits.set(key,new Set());
+    recipeUnits.get(key).add(measure);
+   }
    for(const option of options){
     // An output with a recipe of its own must be priced from that recipe instead.
     if(norm(option)===norm(base)||recipesByName.has(norm(option)))continue;
@@ -89,6 +110,47 @@ function invCorpCogs_(src){
     costCandidates.get(norm(option)).add(base);
    }
   }
+ }
+ function bulkQuote(name,measure){
+  const key=norm(name),aliases=measure==='PG'?['PG']:['WG','GALLONS','GALLON','GAL'];
+  const selected=aliases.flatMap(u=>(choices.get(norm(bulkKey(name,u)))||[]).filter(r=>str(r.Vendor)));
+  const links=bulkLinks.get(key)||[];
+  const single=list=>list.length===1?numeric(list[0].row.Price):null;
+  if(selected.length){
+   const vendorsRequested=new Set(selected.map(r=>norm(r.Vendor)));
+   const acceptable=links.filter(x=>x.tags.length===0||(x.tags.length===1&&x.tags[0]===measure));
+   const matching=acceptable.filter(x=>vendorsRequested.has(vendors.get(str(x.row.VendorID))));
+   return {known:true,value:vendorsRequested.size===1?single(matching):null};
+  }
+  const tagged=links.filter(x=>x.tags.length===1&&x.tags[0]===measure);
+  if(tagged.length)return {known:true,value:single(tagged)};
+  const saved=[...new Set(aliases.map(unit))].flatMap(u=>stored.get('BULK|'+key+'|'+u)||[]);
+  if(saved.length)return {known:true,value:choose(saved.map(r=>numeric(r.CostPerUOM)))};
+  // A bare vendor price has no UOM column. Use it only if the recipe source
+  // has one unambiguous pricing unit, never as both a WG and a PG price.
+  const knownUnits=selectionUnits.get(key)||recipeUnits.get(key);
+  const bare=links.filter(x=>!x.tags.length);
+  if(bare.length&&knownUnits?.size===1&&knownUnits.has(measure))return {known:true,value:single(bare)};
+  return {known:false,value:null};
+ }
+ function convertBulkRate(rate,from,to,name){
+  if(rate===null)return null;
+  if(from===to)return rate;
+  const pf=proof(name);
+  return pf?(from==='WG'?rate/(pf/100):rate*(pf/100)):null;
+ }
+ function bulkRate(name,requested){
+  const target=bulkUnit(requested);
+  if(!target)return {known:true,value:null};
+  const same=bulkQuote(name,target);
+  if(same.known)return same;
+  const alternate=target==='PG'?'WG':'PG',other=bulkQuote(name,alternate);
+  return {known:other.known,value:convertBulkRate(other.value,alternate,target,name)};
+ }
+ function recipeBulkRate(name,measure,chain){
+  const quoted=bulkRate(name,measure);
+  if(quoted.known)return quoted.value; // An ambiguous official quote stays blank.
+  return convertBulkRate(tankCost(name,chain),'PG',bulkUnit(measure),name);
  }
  const tankMemo=new Map();
  function costRecipe(rid,resolve){
@@ -119,16 +181,12 @@ function invCorpCogs_(src){
   let cost=null;
   if(named.length===1){
    const pg=proof(name);
-   const total=pg?costRecipe(str(named[0].RecipeID),(base,u)=>{
-    // A recipe is allowed to select its own liquid only if it has an exact unit price.
-    if(norm(base)===key)return directBulk(base,u);
-    const p=tankCost(base,next);
-    return p===null?null:u==='PG'?p:proof(base)?p*proof(base)/100:null;
-   }):null;
+   // Charge each line in its pricing units before dividing by output proof gallons.
+   const total=pg?costRecipe(str(named[0].RecipeID),(base,u)=>recipeBulkRate(base,u,next)):null;
    if(total!==null)cost=total/pg;
   }else if(!named.length){
    const sources=[...(costCandidates.get(key)||[])];
-   cost=sources.length?choose(sources.map(s=>tankCost(s,next))):directBulk(name,'PG');
+   cost=sources.length?choose(sources.map(s=>tankCost(s,next))):bulkRate(name,'PG').value;
   }
   if(cost!==null||!chain.size)tankMemo.set(key,cost);
   return cost;
@@ -148,7 +206,8 @@ function invCorpCogs_(src){
   const sid=str(sub?.BrandReleaseTypeID),rid=str(first(subtypeRecipe,sid)?.RecipeID);
   const wg=Number(sub?.SizeML)*Number(sub?.UnitsPerCase)/1000/3.785411784;
   if(!sid||!rid||!first(recipesById,rid)||!(wg>0)||Number(p.UnitsPerCase)!==Number(sub.UnitsPerCase)||Number(p.SizeML)!==Number(sub.SizeML))return null;
-  const recipeCost=costRecipe(rid,(base,u)=>directBulk(base,u));
+  const recipe=first(recipesById,rid),costChain=new Set([norm(recipe.RecipeName)]);
+  const recipeCost=costRecipe(rid,(base,u)=>recipeBulkRate(base,u,costChain));
   const lines=bom.get(sid)||[];
   if(recipeCost===null||!lines.length)return null;
   let dry=0;

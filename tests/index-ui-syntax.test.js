@@ -95,13 +95,14 @@ const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
   id,hidden:['myEntriesView','navMyEntriesTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
-  prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(){},removeAttribute(){},children:[],replaceChildren(){this.children=[];this.value='';},add(){},
+  prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
  return entryField.get(id);
 };
 let elementNumber=0;
-const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-tab]'?[Object.assign(entryEl('productTab'),{dataset:{countTab:'2'}}),Object.assign(entryEl('quantitiesTab'),{dataset:{countTab:'3'}})]:selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(){},createElement:tag=>entryEl(tag+(++elementNumber))};
+const countEntryEvents={};
+const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-tab]'?[Object.assign(entryEl('productTab'),{dataset:{countTab:'2'}}),Object.assign(entryEl('quantitiesTab'),{dataset:{countTab:'3'}})]:selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(name,fn){countEntryEvents[name]=fn;},createElement:tag=>entryEl(tag+(++elementNumber))};
 let lastHistoryQuery;
 let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
@@ -153,11 +154,26 @@ entryEl('locationSelect').value='conflict-1';
 entryEl('locationSelect').events.change();
 assert.match(entryEl('locationStatus').textContent,/Bay 2 \| Location: conflict-1$/);
 entryEl('manualLocation').checked=true;entryEl('manualLocation').events.change();
-entryEl('warehouse').value='Other Warehouse';entryEl('warehouse').events.change();
+const manualButton=(field,name)=>entryEl(field+'Choices').children.find(b=>b.textContent===name);
+assert.match(entryHtml,/<select id="warehouse" hidden/);
+assert.match(entryHtml,/<select id="bay" hidden/);
+assert.match(entryHtml,/<select id="locationSelect" disabled/);
+manualButton('warehouse','Other Warehouse').events.click();
+assert.equal(manualButton('warehouse','Other Warehouse').attributes['aria-pressed'],'true');
 assert.strictEqual(entryEl('bay').value,'Only Bay');
+assert.equal(manualButton('bay','Only Bay').attributes['aria-pressed'],'true');
 assert.strictEqual(entryEl('locationSelect').value,'ONLY-01');
 assert.match(entryEl('locationStatus').textContent,/Other Warehouse.*Only Bay.*ONLY-01/);
+manualButton('warehouse','Lynnville').events.click();
+assert.equal(entryEl('bay').value,'','A warehouse change clears the previous bay');
+assert.equal(entryEl('locationSelect').value,'','A warehouse change clears the previous location');
+assert.deepEqual(entryEl('bayChoices').children.map(b=>b.textContent),['Bay 1','Bay 2']);
+manualButton('bay','Bay 2').events.click();
+assert.equal(entryEl('locationSelect').value,'conflict-1');
+assert.equal(manualButton('bay','Bay 2').attributes['aria-pressed'],'true');
 lookupLocation('lra-c1-l1');
+assert.equal(manualButton('bay','Bay 1').attributes['aria-pressed'],'true','Barcode selection updates the manual buttons');
+assert.equal(manualButton('bay','Bay 2').attributes['aria-pressed'],'false');
 assert.strictEqual(entryEl('locationEmpty').checked,false);
 assert.strictEqual(entryEl('locationNoCount').checked,false);
 const typeProduct=value=>{entryEl('product').value=value;entryEl('product').events.input();};
@@ -200,8 +216,13 @@ assert.strictEqual(entryEl('fgFilters').hidden,true);
 typeProduct('bottle  clear');
 assert.strictEqual(suggestions.children.length,1);
 assert.strictEqual(suggestions.firstElementChild.textContent,'Clear Bottle 1 L');
-suggestions.firstElementChild.events.click();
-assert.strictEqual(focusedEntry,'casesPerPallet','Explicitly selecting a name focuses quantity');
+const firstTapTarget=suggestions.firstElementChild;
+countEntryEvents.change({target:entryEl('product')});
+assert.strictEqual(suggestions.firstElementChild,firstTapTarget,'Blur/change cannot remove the pressed product row');
+countEntryEvents.change({target:entryEl('notes')});
+assert.strictEqual(suggestions.firstElementChild,firstTapTarget,'An identical refresh preserves the actual button');
+firstTapTarget.events.click();
+assert.strictEqual(focusedEntry,'casesPerPallet','A single selection focuses quantity');
 assert.strictEqual(entryEl('quantityProductName').textContent,'Clear Bottle 1 L');
 assert.strictEqual(suggestions.hidden,true);
 assert.strictEqual(entryEl('quantitiesTab').disabled,false);

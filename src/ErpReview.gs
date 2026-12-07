@@ -53,8 +53,10 @@ function apiInventoryAdminSaveErpReview(input){
   if(String(session.Status).trim().toUpperCase()!=='OPEN')throw Error('The inventory session is no longer active.');
   const {grounded,legacy}=invErpComparisonSnapshots_(session,invRows_('WSSnapshots'));
   if(!grounded||String(grounded.SnapshotID)!==baselineId)throw Error('The WS baseline changed. Run ERP Comparison again before saving.');
-  if(invSessionProductRows_(session,legacy).filter(p=>String(p.WSItemID)===itemId).length!==1)
-   throw Error('This item is not unique in the session catalog.');
+  const products=invSessionProductRows_(session,legacy).filter(p=>String(p.WSItemID)===itemId);
+  if(products.length!==1)throw Error('This item is not unique in the session catalog.');
+  if(invSessionOtsExcluded_(sessionId)&&invOtsItemName_(products[0].ItemName))
+   throw Error('OTS is excluded from counting for this session.');
   let sheet=invErpReviewSheet_();
   const key=invErpReviewKey_(sessionId,baselineId,itemId),matches=[];
   invErpReviewRows_(sheet).forEach((row,i)=>{if(row[0]===key)matches.push({row,index:i+2});});

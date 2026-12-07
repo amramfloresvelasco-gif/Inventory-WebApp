@@ -9,6 +9,39 @@ function invErpLocationReadiness_(map){
   for(const loc of map.locations)counts[loc.color]++;
   return {...counts,allGreen:map.allGreen,total:map.locations.length,issues:map.invalid.length};
 }
+// This exception belongs to one count session, not to the shared catalog or WS.
+function invOtsItemName_(name){
+ return /(^|[^a-z0-9])OTS(?=$|[^a-z0-9])/i.test(String(name??''));
+}
+function invOtsExceptionKey_(sessionId){return 'INV_OTSEXCLUDE:'+sessionId;}
+function invSessionOtsExcluded_(sessionId){
+ const stored=PropertiesService.getScriptProperties().getProperty(invOtsExceptionKey_(sessionId));
+ if(stored==null)return false;
+ const parsed=JSON.parse(stored);
+ if(typeof parsed?.enabled!=='boolean')throw Error('The session OTS exclusion could not be verified.');
+ return parsed.enabled;
+}
+function apiInventoryAdminSetOtsExclusion(input){
+ const admin=invRequireAdmin_();
+ const {sessionId,enabled,expected}=input||{};
+ if(typeof sessionId!=='string'||!/^[A-Za-z0-9-]{1,150}$/.test(sessionId)||
+    typeof enabled!=='boolean'||typeof expected!=='boolean')throw Error('Choose whether to exclude OTS for the active session.');
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(10000))throw Error('Inventory is busy. Try again shortly.');
+ try{
+  const {row}=invWsSnapshotSession_(sessionId);
+  if(String(row.Status).trim().toUpperCase()!=='OPEN')throw Error('The inventory session is no longer active.');
+  const current=invSessionOtsExcluded_(sessionId);
+  if(current!==enabled){
+   if(current!==expected)throw Error('The OTS setting changed. Reload the active session and try again.');
+   const properties=PropertiesService.getScriptProperties(),key=invOtsExceptionKey_(sessionId);
+   const next=JSON.stringify({enabled,updatedAt:new Date().toISOString(),updatedBy:admin.email});
+   properties.setProperty(key,next);
+   if(properties.getProperty(key)!==next)throw Error('The OTS setting could not be verified. Reload the active session.');
+  }
+  return {sessionId,otsExcluded:enabled};
+ }finally{lock.releaseLock();}
+}
 function invReconciliationPreview_(sessionId,lockHeld=false) {
   const {row:session}=invWsSnapshotSession_(sessionId);
   if(String(session.Status).trim().toUpperCase()!=='OPEN')throw Error('There is no active session for this comparison.');
@@ -18,6 +51,8 @@ function invReconciliationPreview_(sessionId,lockHeld=false) {
   const snapshotId=String(latest.SnapshotID),originalSnapshotId=String(grounded.SnapshotID);
   const productRows=invSessionProductRows_(session,legacy);
   const products=new Map(productRows.map(p=>[String(p.WSItemID),p]));
+  const otsExcluded=invSessionOtsExcluded_(sessionId);
+  const excludedItems=new Set(otsExcluded?productRows.filter(p=>invOtsItemName_(p.ItemName)).map(p=>String(p.WSItemID)):[]);
   const baselineUnits=new Map();
   const ws=new Map(),originalWs=snapshotId===originalSnapshotId?ws:new Map(),invalid=[],physical={A:new Map(),B:new Map()};
   function add(map,id,amount) {map.set(id,(map.get(id)||0)+amount);}
@@ -50,7 +85,7 @@ function invReconciliationPreview_(sessionId,lockHeld=false) {
   if(!officialRows||!originalRows||(officialMeta&&officialMeta.rows!==officialRows)||(originalMeta&&originalMeta.rows!==originalRows))
     throw Error('A linked WS snapshot has missing or unexpected saved balances.');
   const view=invLocationEntryView_(sessionId,productRows,lockHeld);
-  const entries=invLocationEffectiveRows_(view);
+  const entries=invLocationEffectiveRows_(view).filter(r=>!excludedItems.has(String(r.WSItemID)));
   const locationMap=invBuildLocationComparison_(sessionId,invLocationRowsWithHistory_(invRows_('Locations'),view.rows),productRows,entries);
   const locations=new Map(locationMap.locations.map(x=>[x.locationId,x]));
   const startedTeams=new Set(),byItemLocation=new Map();
@@ -95,7 +130,7 @@ function invReconciliationPreview_(sessionId,lockHeld=false) {
     const a=physical.A.get(id)||0,b=physical.B.get(id)||0,original=originalWs.get(id)||0,official=ws.get(id)||0;
     const matched=startedTeams.size===2&&Math.abs(a-b)<1e-8;
     const product=products.get(id),materialClass=String(product?.ClassOfMaterial||'');
-    const fg=materialClass.toLowerCase()==='finished good';
+    const fg=materialClass.toLowerCase()==='finished good',excluded=excludedItems.has(id);
     const locationCounts=[...(byItemLocation.get(id)?.values()||[])].map(row=>{
       const location=locations.get(row.locationId);
       const matchedAtLocation=row.teamA!==null&&row.teamB!==null&&Math.abs(row.teamA-row.teamB)<1e-8;
@@ -105,11 +140,12 @@ function invReconciliationPreview_(sessionId,lockHeld=false) {
     return {id,name:String(product?.ItemName||''),materialClass,locationCounts,
       ...(fg?{baselineUnits:baselineUnits.get(id)||{cases:0,bottles:0}}:{}),
       unit:fg?'Case':String(product?.DefaultUOM||''),
-      teamA:a,teamB:b,teamsMatch:matched,originalWS:original,officialWS:official,
-      physical:matched?a:null,originalDifference:matched?a-original:null,difference:matched?a-official:null};
+      ...(excluded?{excludedFromCount:true}:{}),
+      teamA:excluded?null:a,teamB:excluded?null:b,teamsMatch:!excluded&&matched,originalWS:original,officialWS:official,
+      physical:!excluded&&matched?a:null,originalDifference:!excluded&&matched?a-original:null,difference:!excluded&&matched?a-official:null};
   });
   return {sessionId,snapshotId,originalSnapshotId,locationReadiness:invErpLocationReadiness_(locationMap),snapshotVersion:Number(latest.Version),
-    grounded:invWsVersionPublic_(grounded,true),latest:invWsVersionPublic_(latest,true),items,invalid,bothTeamsStarted:startedTeams.size===2,readyForReview:locationMap.allGreen&&invalid.length===0&&items.every(x=>x.teamsMatch),
+    grounded:invWsVersionPublic_(grounded,true),latest:invWsVersionPublic_(latest,true),items,invalid,bothTeamsStarted:startedTeams.size===2,readyForReview:locationMap.allGreen&&invalid.length===0&&items.every(x=>x.excludedFromCount||x.teamsMatch),
     note:'Preview only; zero counts are not proof of a completed location. Location map completion gate is pending.'};
 }
 function apiInventoryAdminReconciliationPreview(input) {

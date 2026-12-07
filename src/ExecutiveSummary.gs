@@ -10,6 +10,7 @@ function invExecutiveSummaryPlan_(report,reviews){
  const same=(a,b)=>Math.abs(a-b)<1e-8;
  let unverified=0,mismatched=0,missing=0;
  for(const item of report.items){
+  if(item.excludedFromCount===true)continue;
   const cls=String(item.materialClass).trim().toLowerCase();
   if(!['finished good','finished goods','packaging'].includes(cls))continue;
   if(!item.teamsMatch||![item.physical,item.originalWS,item.officialWS].every(x=>Number.isFinite(x)&&x>=0)){

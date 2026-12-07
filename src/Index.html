@@ -97,7 +97,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .inventory-view{min-width:0;overflow-wrap:anywhere}
 .inv-perf-button,.inv-perf-panel{left:calc(var(--inventory-rail) + 8px)}
 .inv-perf-panel{width:min(420px,calc(100% - var(--inventory-rail) - 16px))}
-#closeSession[hidden],#newSessionControls[hidden]{display:none}
+#closeSession[hidden],#newSessionControls[hidden],#sessionOtsControls[hidden]{display:none}
 .setup-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
 .setup-grid>section{min-width:0;padding:12px;border:1px solid #dbe1e9;border-radius:8px}
 .setup-grid h3{font-size:16px;margin:0 0 8px}
@@ -224,6 +224,10 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><div class="setup-grid">
 <section><h3>Session</h3><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
+<div id="sessionOtsControls" hidden>
+<p class="muted">Skip OTS copacker items for this session. ERP still shows both WS balances; the executive report omits these items.</p>
+<button id="sessionOtsToggle" type="button" aria-pressed="false">Exclude OTS for This Session</button>
+<p id="sessionOtsStatus" role="status"></p></div>
 <div id="newSessionControls" hidden><label for="inventoryName">New session name</label><input id="inventoryName" type="text" maxlength="120" placeholder="December 2026">
 <button id="createSession" type="button" disabled>Create New Session</button><p class="muted" id="sessionCreateHint"></p></div></section>
 <section><h3>Product Index</h3><p id="setupStampCATALOG" class="setup-stamp" role="status"></p>
@@ -1095,6 +1099,7 @@ function setupTimestampDetails(entry,legacy=false){
 }
 function clearSetupState(){
  sessionSetup=null;setupKey=null;setupLoading=false;++setupEpoch;
+ el('sessionOtsStatus').textContent='';
  for(const mode of setupModes){
   delete setupReview[mode];el('setupResult'+mode).textContent='';el('setupIssues'+mode).replaceChildren();
  }
@@ -1125,6 +1130,12 @@ function loadSessionSetup(id,force=false){
 function renderSessionSetup(){
  const s=sessionSetup,active=!!s?.sessionId,readyCatalog=!!(s?.catalog||s?.legacyCatalog),name=el('inventoryName').value.trim();
  el('createSession').disabled=sessionSaving||setupBusy||setupLoading||!name||!s?.catalog||!s?.grounded||active;
+ el('sessionOtsControls').hidden=!active;
+ const ots=el('sessionOtsToggle'),excluded=s?.otsExcluded===true;
+ ots.disabled=!active||setupBusy||setupLoading||sessionSaving;
+ ots.setAttribute('aria-pressed',String(excluded));
+ ots.textContent=excluded?'Include OTS Again':'Exclude OTS for This Session';
+ if(!setupBusy)el('sessionOtsStatus').textContent=excluded?'OTS is excluded for this session.':'';
  el('sessionCreateHint').textContent=s?.catalog&&s?.grounded?'Product Index and WS Baseline Inventory are ready.':'Import Product Index and WS Baseline Inventory to enable Create New Session.';
  el('sessionValidateOfficial').hidden=!readyCatalog;
  el('sessionValidateOfficial').disabled=setupBusy||setupLoading||sessionSaving;
@@ -1172,6 +1183,22 @@ function setupLock(locked){
  setupBusy=locked;el('closeSession').disabled=locked||sessionSaving;
  renderSessionSetup();renderRecentInventorySessions(!sessionSetup?.sessionId&&data?.sessions?.length===0);
 }
+el('sessionOtsToggle').addEventListener('click',()=>{
+ if(!sessionSetup?.sessionId||el('sessionOtsToggle').disabled)return;
+ const {sessionId}=sessionSetup,expected=sessionSetup.otsExcluded===true,enabled=!expected;
+ setupLock(true);const status=el('sessionOtsStatus');status.textContent='Saving…';
+ const failed=e=>{setupLock(false);status.textContent=e?.message||String(e);};
+ try{
+  invRun().withSuccessHandler(r=>{
+   if(r?.sessionId!==sessionId||r.otsExcluded!==enabled||sessionSetup?.sessionId!==sessionId){
+    failed(new Error('The OTS setting save could not be verified. Reload the session.'));return;
+   }
+   sessionSetup.otsExcluded=r.otsExcluded;
+   setupLock(false);status.textContent=enabled?'OTS is excluded for this session.':'OTS is included again for this session.';
+   clearErpResults('Count scope changed. Run ERP Comparison again.');
+  }).withFailureHandler(failed).apiInventoryAdminSetOtsExclusion({sessionId,enabled,expected});
+ }catch(e){failed(e);}
+});
 function setupMessage(mode,message,issues=[]){
  el('setupResult'+mode).textContent=message;
  const list=el('setupIssues'+mode);list.replaceChildren();
@@ -1238,6 +1265,7 @@ el('inventoryName').addEventListener('input',renderSessionSetup);
 
 const erpStatusChoices=['Match','Explained','Unexplained'];
 function erpEffectiveStatus(item){
+ if(item.excludedFromCount===true)return 'Not counted';
  // Reported zero can mean neither team counted this item. Do not default to Match then.
  const counted=Number.isFinite(item.physical)&&(item.physical!==0||item.locationCounts?.length>0);
  const matchesBaseline=item.teamsMatch&&counted&&Number.isFinite(item.originalDifference)&&Math.abs(item.originalDifference)<1e-8;
@@ -1345,7 +1373,7 @@ function renderErpLocationBreakdown(item,show,detailId){
  physical.table.setAttribute('aria-label','Physical counts by location for '+erpItemLabel(item));
  if(!locations.length){
   const line=document.createElement('tr'),empty=document.createElement('td');
-  empty.colSpan=fg?4:2;empty.textContent='No physical counts were recorded for this item.';line.append(empty);physical.body.append(line);
+  empty.colSpan=fg?4:2;empty.textContent=item.excludedFromCount?'OTS is excluded from counting for this session.':'No physical counts were recorded for this item.';line.append(empty);physical.body.append(line);
  }
  for(const location of locations){
   const fmt=v=>v==null?'Not counted':showCount(v)+unit;
@@ -1410,26 +1438,31 @@ function renderErpComparison(){
   toggle.addEventListener('click',e=>{e.stopPropagation();toggleDetails();});
   row.addEventListener('click',e=>{if(!e.target.closest('button, select, input, a'))toggleDetails();});
   const itemCell=document.createElement('td');itemCell.append(toggle);row.append(itemCell);
-  const unit=x.unit?' '+x.unit:'',count=x.teamsMatch?show(x.physical)+unit:erpReport.bothTeamsStarted===false?'Waiting for both teams':
+  const unit=x.unit?' '+x.unit:'',count=x.excludedFromCount?'—':x.teamsMatch?show(x.physical)+unit:erpReport.bothTeamsStarted===false?'Waiting for both teams':
    'A '+show(x.teamA)+' / B '+show(x.teamB)+unit;
   const values=[erpClass(x),count,show(x.originalWS),show(x.originalDifference)];
   for(const v of values){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
   const status=erpEffectiveStatus(x),statusCell=document.createElement('td');
   statusCell.className='erp-review-status'+(erpStatusChoices.includes(status)?' erp-status-'+status.toLowerCase():'');
-  const select=document.createElement('select');
-  select.setAttribute('aria-label','Review status for '+erpItemLabel(x));select.disabled=erpReviewPending.has(x);
-  for(const choice of ['',...erpStatusChoices]){
-   const option=document.createElement('option');option.textContent=choice||'Select status';option.value=choice;
-   option.disabled=!choice;select.append(option);
+  if(x.excludedFromCount){
+   statusCell.textContent='Not counted';statusCell.title='OTS is excluded for this session.';
+   const noteCell=document.createElement('td');noteCell.textContent='OTS excluded';row.append(statusCell);row.append(noteCell);
+  }else{
+   const select=document.createElement('select');
+   select.setAttribute('aria-label','Review status for '+erpItemLabel(x));select.disabled=erpReviewPending.has(x);
+   for(const choice of ['',...erpStatusChoices]){
+    const option=document.createElement('option');option.textContent=choice||'Select status';option.value=choice;
+    option.disabled=!choice;select.append(option);
+   }
+   select.value=status;
+   select.addEventListener('change',()=>saveErpReview(x,'status',select.value));
+   statusCell.append(select);row.append(statusCell);
+   const noteCell=document.createElement('td');noteCell.className='erp-note-cell';
+   const noteButton=document.createElement('button');noteButton.type='button';noteButton.className='inventory-link';
+   noteButton.textContent=x.review?.note||'Add note';noteButton.disabled=erpReviewPending.has(x);
+   noteButton.setAttribute('aria-label',(x.review?.note?'Edit':'Add')+' note for '+erpItemLabel(x));
+   noteButton.addEventListener('click',()=>openErpNote(x));noteCell.append(noteButton);row.append(noteCell);
   }
-  select.value=status;
-  select.addEventListener('change',()=>saveErpReview(x,'status',select.value));
-  statusCell.append(select);row.append(statusCell);
-  const noteCell=document.createElement('td');noteCell.className='erp-note-cell';
-  const noteButton=document.createElement('button');noteButton.type='button';noteButton.className='inventory-link';
-  noteButton.textContent=x.review?.note||'Add note';noteButton.disabled=erpReviewPending.has(x);
-  noteButton.setAttribute('aria-label',(x.review?.note?'Edit':'Add')+' note for '+erpItemLabel(x));
-  noteButton.addEventListener('click',()=>openErpNote(x));noteCell.append(noteButton);row.append(noteCell);
   for(const v of [show(x.officialWS),show(x.difference)]){const cell=document.createElement('td');cell.textContent=v;row.append(cell);}
   tbody.append(row);
   if(expanded)tbody.append(renderErpLocationBreakdown(x,show,detailId));
@@ -1442,7 +1475,7 @@ function renderErpComparison(){
  }
 }
 function openErpNote(item){
- if(!erpReport?.items.includes(item)||erpReviewPending.has(item))return;
+ if(item.excludedFromCount||!erpReport?.items.includes(item)||erpReviewPending.has(item))return;
  erpNoteEdit=item;el('erpNoteItem').textContent=erpItemLabel(item);el('erpNoteText').value=item.review?.note||'';
  el('erpNoteMessage').textContent='';el('erpNoteDialog').showModal();el('erpNoteText').focus();
 }
@@ -1455,7 +1488,7 @@ function lockErpNote(locked){
 }
 function saveErpReview(item,field,value){
  const report=erpReport;
- if(!report?.items.includes(item)||erpReviewPending.has(item))return;
+ if(item.excludedFromCount||!report?.items.includes(item)||erpReviewPending.has(item))return;
  const editingNote=field==='note',message=el(editingNote?'erpNoteMessage':'erpReviewStatus');
  const payload={sessionId:report.sessionId,baselineId:report.originalSnapshotId,itemId:item.id,field,value,revision:item.review?.revision||''};
  erpReviewPending.add(item);

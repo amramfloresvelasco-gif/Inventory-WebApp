@@ -14,12 +14,14 @@ const products=[
 ];
 const physical=['A','B'].map(Team=>({SessionID:'S1',Team,WSItemID:'001',UOM:'Each',Quantity:12,EntryMethod:'Manual',Status:'ACTIVE',LocationID:'L1'}));
 let authorized=true,locked=false,id=0,failWrite=false,failPromote=false,misread=false;
+const draftStore=new Map();
 const reviewDb={
  getSheetByName:name=>grid[name]?mocks.invSheet_(name):null,
  insertSheet:name=>{assert(locked);assert(!grid[name]);grid[name]=[];return mocks.invSheet_(name);}
 };
 const mocks={
  INV_DB_ID:'test-db',
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>draftStore.get(k)??null,setProperty:(k,v)=>{assert(locked);draftStore.set(k,v);},deleteProperty:k=>draftStore.delete(k)})},
  invCatalogForSession_:()=>products,invSessionProductRows_:()=>products,
  INV_HEADERS:{InventorySessions:inventoryHeaders,WSSnapshots:snapshotHeaders,WSRows:balanceHeaders},
  invProductIndexSha256_:v=>crypto.createHash('sha256').update(v).digest('hex'),
@@ -238,8 +240,7 @@ console.log('PASS: connected source-only validation, versioned catalog, safe pro
 mocks.INV_HEADERS.InventorySessions=[...inventoryHeaders];
 ctx.INV_SPLIT_SESSION_HEADERS=['CatalogSnapshotID','GroundedWSSnapshotID','LatestWSSnapshotID'];
 ctx.invCatalogPointer_=r=>String(r?.CatalogSnapshotID||r?.UpdatedWSSnapshotID||r?.OriginalWSSnapshotID||'');
-const draftStore=new Map();
-ctx.PropertiesService={getScriptProperties:()=>({getProperty:k=>draftStore.get(k),setProperty:(k,v)=>draftStore.set(k,v),deleteProperty:k=>draftStore.delete(k)})};
+
 ctx.Session={getScriptTimeZone:()=> 'America/Chicago'};
 ctx.Utilities.formatDate=()=> '2026-12-03';
 const currentSheet=ctx.invSheet_;
@@ -350,3 +351,33 @@ assert.equal(history({sessionId:newSession.id}).versions.length,4);
 assert.equal(draftStore.size,0);
 assert(!locked);
 console.log('PASS: draft prerequisites, independent WS pointers, retained histories, and two discrepancies');
+
+// Enabling the exception for a single session leaves source balances and count history untouched.
+const otsSession=newSession.id;
+const oldLookup=ctx.invSessionProductRows_;
+ctx.invSessionProductRows_=(...args)=>oldLookup(...args).map(p=>String(p.WSItemID)==='003'?{...p,ItemName:'OTS - Fixture FG'}:p);
+physical.push({SessionID:otsSession,Team:'A',WSItemID:'003',UOM:'Case',Quantity:1,EntryMethod:'Manual',Status:'ACTIVE',LocationID:'L1'});
+const sourceBefore=JSON.stringify([grid.WSRows,physical]);
+const setOts=ctx.apiInventoryAdminSetOtsExclusion;
+const otsReq={sessionId:otsSession,enabled:true,expected:false};
+const otsItem=()=>ctx.apiInventoryAdminReconciliationPreview({sessionId:otsSession}).items.find(x=>x.id==='003');
+assert.equal(splitStatus().otsExcluded,false);
+assert.equal(otsItem().excludedFromCount,undefined);
+assert.equal(otsItem().teamA,1);
+authorized=false;assert.throws(()=>setOts(otsReq),/Administrator/);authorized=true;
+assert.throws(()=>setOts({...otsReq,sessionId:'S2'}),/no longer active/);
+assert.equal(setOts(otsReq).otsExcluded,true);
+assert.equal(setOts(otsReq).otsExcluded,true,'Duplicate save is harmless');
+assert.equal(splitStatus().otsExcluded,true);
+assert.equal(ctx.invSessionOtsExcluded_('S2'),false);
+assert.equal(ctx.invOtsItemName_('Boots packaging'),false);
+assert.equal(ctx.invOtsItemName_('SCG packaging'),false);
+const skipped=otsItem();
+assert.deepEqual([skipped.excludedFromCount,skipped.physical,skipped.teamA,skipped.teamB,skipped.teamsMatch,skipped.originalDifference,
+ skipped.difference,skipped.originalWS,skipped.officialWS],[true,null,null,null,false,null,null,4.5,4.5]);
+assert.throws(()=>saveReview({...reviewIn,baselineId:g2.snapshotId,itemId:'003'}),/OTS is excluded/);
+assert.equal(setOts({...otsReq,enabled:false,expected:true}).otsExcluded,false);
+assert.equal(otsItem().teamA,1);
+assert.equal(JSON.stringify([grid.WSRows,physical]),sourceBefore);
+assert(!locked);
+console.log('PASS: session-scoped OTS options, blank physical count, intact WS balances, and preserved count history');

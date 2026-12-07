@@ -117,7 +117,7 @@ function apiInventoryAdminSessionSetupStatus(){
    return {id:String(r.SessionID),catalog:invSplitPublic_(c),grounded:invSplitPublic_(w.grounded),latest:invSplitPublic_(w.latest)};
   }catch(_){return {id:String(r.SessionID),linkError:true};}
  });
- return {sessionId:open.length?String(row.SessionID):'',draftId:open.length?'':String(row.SessionID||''),
+ return {sessionId:open.length?String(row.SessionID):'',otsExcluded:!!open.length&&invSessionOtsExcluded_(String(row.SessionID)),draftId:open.length?'':String(row.SessionID||''),
   catalog:invSplitPublic_(catalog),legacyCatalog:base,grounded:invSplitPublic_(linked.grounded),
   latest:invSplitPublic_(linked.latest),historical};
 }

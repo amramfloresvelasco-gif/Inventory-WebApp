@@ -615,12 +615,13 @@ require('./product-index-name-refresh.test.js');
 {
  const nodes=new Map(),sent=[];
  const el=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(node){this.children.push(node);},
-  replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
+  replaceChildren(){this.children=[];},setAttribute(k,v){this[k]=v;},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
  const time='2026-12-03T11:00:00Z',rawAt='2026-12-03T10:01:00Z',fgAt='2026-12-03T10:02:00Z';
- let ready=false,catalog=null,grounded=null,latest=null,sessionId='',replacementWord=null,promptCount=0;
+ let ready=false,catalog=null,grounded=null,latest=null,sessionId='',replacementWord=null,promptCount=0,otsExcluded=false;
  const run={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(){return this;},
-  apiInventoryAdminSessionSetupStatus(){this.success({sessionId,draftId:catalog&&!sessionId?'INV-1':'',catalog,grounded,latest,historical:[]});},
+  apiInventoryAdminSessionSetupStatus(){this.success({sessionId,otsExcluded,draftId:catalog&&!sessionId?'INV-1':'',catalog,grounded,latest,historical:[]});},
+  apiInventoryAdminSetOtsExclusion(p){sent.push(['ots',p]);otsExcluded=p.enabled;this.success({sessionId,otsExcluded});},
   apiInventoryAdminValidateSessionUpload(p){sent.push(['validate',p]);this.success({mode:p.mode,ready,review:ready?'review':'',
     issueCount:ready?0:1,issues:ready?[]:[{id:'166656',reason:'Duplicate'}],products:5,balances:7});},
   apiInventoryAdminImportSessionUpload(p){
@@ -634,7 +635,7 @@ require('./product-index-name-refresh.test.js');
  const ui=new Function('el','document','invRun','confirm','prompt','data',
   'let sessionSaving=false,adminSessionHistory=[];\n'+script[1].slice(start,end)+'\nreturn {loadSessionSetup,validateSessionSetupUpload,importSessionSetupUpload,setupTimestampDetails};')(
   el,{createElement:()=>el('node-'+nodes.size)},()=>run,()=>true,()=>{promptCount++;return replacementWord;},{sessions:[]});
- ui.loadSessionSetup('');
+ ui.loadSessionSetup('');assert(el('sessionOtsControls').hidden);
  el('inventoryName').value='Test session';el('inventoryName').input();
  assert(el('createSession').disabled);assert(el('setupValidateGROUNDED').disabled);assert(el('setupValidateLATEST').disabled);
  ui.validateSessionSetupUpload('CATALOG');
@@ -653,6 +654,16 @@ require('./product-index-name-refresh.test.js');
  assert.deepEqual(sent.at(-1)[1],{mode:'GROUNDED',draftId:'INV-1',sessionId:'',review:'review',confirm:'IMPORT_SESSION_UPLOAD'});
  assert.equal(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
  sessionId='INV-1';ui.loadSessionSetup(sessionId);
+ assert(!el('sessionOtsControls').hidden);
+ el('sessionOtsToggle').click();
+ assert.deepEqual(sent.at(-1),['ots',{sessionId:'INV-1',enabled:true,expected:false}]);
+ assert.equal(el('sessionOtsToggle')['aria-pressed'],'true');
+ assert.match(el('sessionOtsStatus').textContent,/excluded/);
+ ui.loadSessionSetup(sessionId,true);
+ assert.equal(el('sessionOtsToggle')['aria-pressed'],'true');
+ el('sessionOtsToggle').click();
+ assert.deepEqual(sent.at(-1),['ots',{sessionId:'INV-1',enabled:false,expected:true}]);
+ assert.equal(el('sessionOtsToggle')['aria-pressed'],'false');
  assert(!el('setupValidateLATEST').disabled);
  ui.validateSessionSetupUpload('LATEST');ui.importSessionSetupUpload('LATEST');
  assert.notEqual(el('setupStampGROUNDED').textContent,el('setupStampLATEST').textContent);
@@ -999,5 +1010,13 @@ require('./location-admin.test.js');
  assert.equal(report.items[0].review.status,'');
  report.items[0].originalDifference=-1;node('loadErpComparison').click();
  assert.equal(statuses()['A default match'],'');
+ report.items=[{...matching,id:'ots',name:'OTS - sample',excludedFromCount:true,physical:null,
+  originalWS:9,officialWS:10,originalDifference:null,difference:null,locationCounts:[]}];
+ node('loadErpComparison').click();
+ const excluded=rows()[0].children;
+ assert.deepEqual(rowValues(rows()[0]),['+ OTS - sample','Finished Goods','—','9','—','10','—']);
+ assert.equal(excluded[5].textContent,'Not counted');
+ assert.equal(excluded[5].children.length,0,'Excluded items cannot be assigned a status');
+ assert.equal(excluded[6].children.length,0,'Excluded items cannot be reviewed as discrepancies');
  console.log('PASS: ERP filter, bidirectional sort, independent differences and all review statuses and notes');
 }

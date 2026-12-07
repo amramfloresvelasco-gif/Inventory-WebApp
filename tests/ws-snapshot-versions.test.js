@@ -153,7 +153,8 @@ const latest=[
  [{ProductID:'1',WSFinishedGoodsID:'003',BrandID:'B',SubtypeID:'ST',UnitsPerCase:12}],
  [{ProductID:'1',ReleaseType:'Bottled'}],
  [{BrandReleaseTypeID:'ST',BrandID:'B',ReleaseTypeName:'Bottled',UnitsPerCase:12}],
- [{WarehouseID:'1610',WarehouseName:'Berlin',Counts:true,Internal:true,Active:true}]
+ [{WarehouseID:'1610',WarehouseName:'Berlin',Counts:true,Internal:true,Active:true}],
+ [{WarehouseID:'FG-Berlin',WarehouseName:'WH: Berlin',ApprovedForPlanning:true,Active:true}]
 ];
 ctx.latest=latest;
 for(const file of ['ProductIndexPreview.gs','WSConnectedSnapshot.gs'])vm.runInContext(fs.readFileSync('src/'+file,'utf8'),ctx);
@@ -165,7 +166,7 @@ vm.runInContext(`
 // ERP scope: both ordinary and Tax-Paid FG require an active count warehouse;
 // raw materials also require Internal.
 {
- const [raw,fg,products,releases,subtypes,[berlin]]=latest;
+ const [raw,fg,products,releases,subtypes,[berlin],fgBase]=latest;
  const [rawRef]=raw,[fgRef]=fg;
  const warehouseFlags=[berlin,
   {WarehouseID:'2',WarehouseName:'External',Counts:'TRUE',Internal:'FALSE',Active:'TRUE'},
@@ -176,16 +177,24 @@ vm.runInContext(`
   ...['WH: External','WH: No count','WH: Inactive','Tax-Paid WH: No count','Tax-Paid WH: External',
    'Tax-Paid WH: Unmapped','Tax-Paid WH: Inactive','Bailment: Tax Paid Stock'].map((warehouse,i)=>({
     ...fgRef,Commands:'fg-'+i,'Warehouse/Location':warehouse,CS:i+7,BTL:0}))];
- const plan=ctx.invConnectedWsPlan_(rawRows,fgRows,products,releases,subtypes,warehouseFlags);
+ const fgFlags=[...fgBase,
+  ...[['WH: External',true,true],['WH: No count',false,true],['WH: Inactive',true,false],
+   ['Tax-Paid WH: No count',true,true],['Tax-Paid WH: External',false,true],
+   ['Tax-Paid WH: Inactive',true,false],['Bailment: Tax Paid Stock',false,true]]
+    .map(([WarehouseName,ApprovedForPlanning,Active],i)=>({WarehouseID:'FG-'+i,WarehouseName,ApprovedForPlanning,Active}))];
+ const plan=ctx.invConnectedWsPlan_(rawRows,fgRows,products,releases,subtypes,warehouseFlags,fgFlags);
  assert.equal(plan.issues.length,0,JSON.stringify(plan.issues));
  assert.equal(plan.warnings.length,1);
  assert.match(plan.warnings[0],/Tax-Paid WH: Unmapped/);
  assert.equal(plan.excluded.rawWarehouse,3);
  assert.equal(plan.excluded.finishedWarehouse,6);
- assert.deepEqual(Array.from(plan.balances.filter(r=>r[2]==='Case'&&r[1]!=='1610'),r=>[r[1],r[3]]),
-  [['2',7],['WS_TAX_PAID:external',11]]);
- const invalidTax=ctx.invConnectedWsPlan_(raw,[...fg,{...fgRef,'Warehouse/Location':'Tax-Paid WH:'}],products,releases,subtypes,warehouseFlags);
+ assert.deepEqual(Array.from(plan.balances.filter(r=>r[2]==='Case'),r=>[r[1],r[3]]),
+  [['FG-Berlin',4],['FG-0',7],['FG-3',10]]);
+ const invalidTax=ctx.invConnectedWsPlan_(raw,[...fg,{...fgRef,'Warehouse/Location':'Tax-Paid WH:'}],products,releases,subtypes,warehouseFlags,fgFlags);
  assert.match(invalidTax.issues.at(-1).reason,/Missing WS finished-good warehouse/);
+ const duplicate=ctx.invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouseFlags,
+  [...fgFlags,{WarehouseID:'UNIQUE',WarehouseName:'  TAX-PAID WH:   no count ',ApprovedForPlanning:false,Active:true}]);
+ assert.match(duplicate.issues[0].reason,/Duplicate.*finished-goods warehouse/);
 }
 const nativeValidate=ctx.apiInventoryAdminValidateConnectedSnapshot,nativeImport=ctx.apiInventoryAdminImportConnectedSnapshot;
 sessions[1][2]='OPEN';

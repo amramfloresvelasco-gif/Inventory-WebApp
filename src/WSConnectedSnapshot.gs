@@ -24,7 +24,7 @@ function invWsFeedTimestamp_(rows,source,issues){
  }
  return dates.values().next().value;
 }
-function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedCatalog){
+function invConnectedWsPlan_(raw,fg,products,releases,subtypes,rawWarehouseRows,fgWarehouseRows,fixedCatalog){
  const issues=[],warnings=[];
  const packs=fixedCatalog?null:invResolveSpiritsCasePacks_(products,releases,subtypes);
  const catalog=fixedCatalog?{products:fixedCatalog,counts:{products:fixedCatalog.length,
@@ -42,20 +42,30 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedC
   issues.push({reason:'WS raw and finished goods snapshots were taken more than 30 minutes apart. Refresh both source feeds.'});
  const cutoff=rawAt>fgAt?rawAt:fgAt;
  const byId=new Map(catalog.products.map(p=>[String(p.WSItemID),p]));
- const locations=new Map(),locationIds=new Set(),clean=v=>String(v??'').trim(),nameKey=v=>clean(v).replace(/^(?:Tax-Paid WH|WH):\s*/i,'').toLowerCase().replace(/\s+/g,' ');
- // The SPIRITS Counts flag applies to every warehouse, including Tax-Paid.
- const taxPaidPrefix=/^Tax-Paid WH:\s*/i;
- const finishedWarehouses=new Set(),rawWarehouses=new Set();
- for(const row of warehouses){
-  const id=clean(row.WarehouseID),name=nameKey(row.WarehouseName),isActive=clean(row.Active).toUpperCase()==='TRUE',counts=clean(row.Counts).toUpperCase()==='TRUE';
-  if(!id||!name||locationIds.has(id)||locations.has(name)){issues.push({id,reason:'Duplicate or incomplete SPIRITS warehouse mapping.'});continue;}
-  locationIds.add(id);locations.set(name,id);
-  if(isActive&&counts){
-   finishedWarehouses.add(id);
-   if(clean(row.Internal).toUpperCase()==='TRUE')rawWarehouses.add(id);
+ const clean=v=>String(v??'').trim(),nameKey=v=>clean(v).toLowerCase().replace(/\s+/g,' ');
+ const flag=v=>clean(v).toUpperCase()==='TRUE';
+ const rawWarehouseIds=new Set(),rawWarehouses=new Set();
+ for(const row of rawWarehouseRows){
+  const id=clean(row.WarehouseID);
+  if(!id||!clean(row.WarehouseName)||rawWarehouseIds.has(id)){
+   issues.push({id,reason:'Duplicate or incomplete SPIRITS raw-material warehouse mapping.'});continue;
   }
+  rawWarehouseIds.add(id);
+  if(flag(row.Active)&&flag(row.Counts)&&flag(row.Internal))rawWarehouses.add(id);
  }
- if(!finishedWarehouses.size)issues.push({reason:'No active countable warehouses configured in SPIRITS.'});
+ // SPIRITS finished-goods "Include in Counts" is stored as ApprovedForPlanning.
+ // Match the full WS label so WH, Tax-Paid WH and Bailment never share a rule.
+ const fgLocations=new Map(),fgIds=new Set();let countableFg=0;
+ for(const row of fgWarehouseRows){
+  const id=clean(row.WarehouseID),name=nameKey(row.WarehouseName);
+  if(!id||!name||fgIds.has(id)||fgLocations.has(name)){
+   issues.push({id,reason:'Duplicate or incomplete SPIRITS finished-goods warehouse mapping.'});continue;
+  }
+  const countable=flag(row.Active)&&flag(row.ApprovedForPlanning);
+  fgLocations.set(name,{id,countable});fgIds.add(id);
+  if(countable)countableFg++;
+ }
+ if(!countableFg)issues.push({reason:'No active finished-goods warehouses are marked Include in Counts in SPIRITS.'});
  const balances=new Map(),excluded={rawWarehouse:0,rawClass:0,finishedWarehouse:0},unconfigured=new Set();
  const seenRaw=new Set(),seenFg=new Set(),classKey=v=>clean(v).toUpperCase().replace(/[^A-Z]/g,'');
  const add=(item,id,warehouse,uom,value)=>{
@@ -72,7 +82,7 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedC
  for(const r of raw){
   const id=clean(r.RawMaterialId),warehouse=clean(r.WarehouseId),cls=classKey(r.ClassOfMaterial),src=clean(r.Id);
   if(!['PACKAGING','BLENDINGINGREDIENT'].includes(cls)){excluded.rawClass++;continue;}
-  if(!warehouse||!locationIds.has(warehouse)){issues.push({id,reason:'Unknown raw material warehouse in WS: '+warehouse});continue;}
+  if(!warehouse||!rawWarehouseIds.has(warehouse)){issues.push({id,reason:'Unknown raw material warehouse in WS: '+warehouse});continue;}
   if(!rawWarehouses.has(warehouse)){excluded.rawWarehouse++;continue;}
   if(!src||seenRaw.has(src)){issues.push({id,reason:'Missing or duplicate WS raw material balance record: '+src});continue;}
   seenRaw.add(src);
@@ -87,15 +97,14 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedC
  }
  for(const r of fg){
   const id=clean(r['Master Id']),label=clean(r['Warehouse/Location']);
-  const taxPaid=taxPaidPrefix.test(label),name=nameKey(label),mapped=locations.get(name);
-  if(!label||(taxPaid&&!name)){issues.push({id,reason:'Missing WS finished-good warehouse/location.'});continue;}
-  // Keep tax-paid stock separate even when a bonded warehouse shares the same name.
-  const warehouse=taxPaid?'WS_TAX_PAID:'+name:mapped;
-  if(!mapped||!finishedWarehouses.has(mapped)){
+  const location=fgLocations.get(nameKey(label));
+  if(!label||/^(?:WH|Tax-Paid WH):$/i.test(label)){issues.push({id,reason:'Missing WS finished-good warehouse/location.'});continue;}
+  if(!location?.countable){
    excluded.finishedWarehouse++;
-   if(!mapped&&(taxPaid||/^WH:/i.test(label))&&(Number(r.CS)!==0||Number(r.BTL)!==0))unconfigured.add(label);
+   if(!location&&(Number(r.CS)!==0||Number(r.BTL)!==0))unconfigured.add(label);
    continue;
   }
+  const warehouse=location.id;
   const key=JSON.stringify([clean(r.Commands),id,warehouse,clean(r['Lot No. (YYMMDD)'])]);
   if(!clean(r.Commands)||seenFg.has(key)){issues.push({id,reason:'Missing or duplicate WS finished-good balance record for '+label+'.'});continue;}
   seenFg.add(key);
@@ -126,13 +135,16 @@ function invReadConnectedSpirits_(){
  const subtypes=invProductPreviewRows_(INV_SPIRITS_ID,'BrandReleaseTypes',['BrandReleaseTypeID','BrandID','ReleaseTypeName','UnitsPerCase'],10000);
  return [products,releases,subtypes];
 }
-function invReadCountingWarehouses_(){
+function invReadRawCountingWarehouses_(){
  return invProductPreviewRows_(INV_SPIRITS_ID,'RawMaterialWarehouses',['WarehouseID','WarehouseName','Counts','Internal','Active'],10000);
+}
+function invReadFinishedGoodsCountingWarehouses_(){
+ return invProductPreviewRows_(INV_SPIRITS_ID,'Warehouses',['WarehouseID','WarehouseName','ApprovedForPlanning','Active'],10000);
 }
 function invFreshConnectedWsPlan_(fixedCatalog,includeCorporate=false){
  const balances=invReadConnectedWsBalances_();
  const plan=invConnectedWsPlan_(...balances,...(fixedCatalog?[[],[],[]]:invReadConnectedSpirits_()),
-  invReadCountingWarehouses_(),fixedCatalog);
+  invReadRawCountingWarehouses_(),invReadFinishedGoodsCountingWarehouses_(),fixedCatalog);
  if(includeCorporate&&plan.fingerprint){
   plan.corporateRaw=invCorpRawSource_(balances[0]);
   plan.fingerprint=invProductIndexSha256_(JSON.stringify([plan.fingerprint,plan.corporateRaw]));

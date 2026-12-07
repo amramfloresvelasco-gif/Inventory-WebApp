@@ -215,7 +215,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label>
 <div class="quantity-row full-pallet-row"><input id="casesPerPallet" type="number" inputmode="numeric" min="0" step="1">
 <button id="multipleToggle" type="button" aria-pressed="false" aria-controls="multipleFields" disabled>Multiplier</button><input id="multiple" type="checkbox" hidden>
-<div id="multipleFields" hidden><span aria-hidden="true">×</span><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" value="1" aria-label="Number of identical pallets"></div></div>
+<div id="multipleFields" hidden><span aria-hidden="true">×</span><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" aria-label="Number of identical pallets"></div></div>
 <div class="quantity-row"><input id="partialQty" type="number" inputmode="numeric" min="0" step="1" disabled><label for="partialQty" id="partialLabel" title="Enable Multiplier to enter a partial pallet">Partial</label></div>
 <div class="quantity-row" id="looseFields" hidden><input id="bottles" type="number" inputmode="numeric" min="0" step="1"><label for="bottles">Loose bottles</label></div>
 </div>
@@ -326,7 +326,7 @@ let facetState='idle',facetIndex=new Map();
 const ids=['team','category','pallets','casesPerPallet','multiple','partialQty','bottles'];
 function isFinishedGood(){return !!resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good';}
 function resetQuantities(){
- el('casesPerPallet').value='';el('pallets').value='1';el('multiple').checked=false;
+ el('casesPerPallet').value='';el('pallets').value='';el('multiple').checked=false;
  el('partialQty').value='';el('bottles').value='';
 }
 function readQuantities(){
@@ -374,7 +374,7 @@ function renderQuantityControls(){
  if(loose.textContent!==nextLoose)loose.textContent=nextLoose;
 }
 for(const id of ids)document.getElementById(id).addEventListener('input',update);
-document.getElementById('multiple').addEventListener('change',()=>{if(!el('multiple').checked)el('partialQty').value='';update();});
+document.getElementById('multiple').addEventListener('change',()=>{if(!el('multiple').checked){el('partialQty').value='';el('pallets').value='';}update();});
 document.getElementById('multipleToggle').addEventListener('click',()=>{
  if(el('multipleToggle').disabled||busy||pending)return;
  const field=el('multiple');field.checked=!field.checked;
@@ -845,6 +845,7 @@ function buildCameraIdIndex(products){
  for(const p of products){const id=String(p.id??'').trim();if(id)index.set(id,index.has(id)?null:p);}
  return index;
 }
+let countsScanAudio=null;
 let cameraTarget='',cameraPurpose='count',cameraAttempt=0,liveScan=null,cameraFlowEnabled=false,scanNextTarget='';
 function hideScanNext(){scanNextTarget='';el('scanNextRow').hidden=true;}
 function showScanNext(target){
@@ -874,6 +875,25 @@ function openCameraScan(target,purpose='count'){
  if(!el('cameraScanDialog').open)el('cameraScanDialog').showModal();
  if(liveEnabled&&!reserveLiveScan(target,'continuous'))el('cameraScanStatus').textContent='The scanner tab could not open. Allow pop-ups or use Photo scan.';
 }
+function armCountsScanAudio(){
+ const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
+ if(!Audio)return;
+ try{
+  countsScanAudio??=new Audio();
+  if(countsScanAudio.state!=='running')countsScanAudio.resume().catch(()=>{});
+ }catch(_){}
+}
+function countsScanFeedbackFallback(scannerCanBeep){
+ const audio=countsScanAudio;
+ if(scannerCanBeep===true||audio?.state!=='running')return {};
+ try{
+  const now=audio.currentTime,tone=audio.createOscillator(),volume=audio.createGain();
+  tone.frequency.value=1050;volume.gain.setValueAtTime(.12,now);
+  volume.gain.exponentialRampToValueAtTime(.001,now+.1);
+  tone.connect(volume);volume.connect(audio.destination);
+  tone.start(now);tone.stop(now+.11);return {soundFallback:true};
+ }catch(_){return {};}
+}
 function reserveLiveScan(target,flow){
  const scannerUrl=configuredLiveScannerUrl();
  if(!scannerUrl)return null;
@@ -881,8 +901,9 @@ function reserveLiveScan(target,flow){
  if(!nonce||typeof window.open!=='function'||!window.location?.origin)return null;
  endLiveScan(true);
  const url=new URL(scannerUrl);
- url.searchParams.set('v','2');
+ url.searchParams.set('v','3');
  url.hash=new URLSearchParams({target,nonce,origin:window.location.origin,flow}).toString();
+ armCountsScanAudio();
  let popup;
  try{popup=window.open(url.href,'_blank');}catch(_){}
  if(!popup)return null;
@@ -925,7 +946,7 @@ function onInventoryScanMessage(event){
   const value=event.data.value.trim();
   if(current.purpose==='history'){
    applyHistoryScan(current.target,value);
-   endLiveScan(false);closeCameraScan();sendLiveScan(current,'accepted');return;
+   endLiveScan(false);closeCameraScan();sendLiveScan(current,'accepted',countsScanFeedbackFallback(event.data.audioReady));return;
   }
   if(!value||el(current.target).disabled||busy||pending||!el('myEntriesView').hidden)throw Error('Counts is not ready for this scan.');
   const match=cameraScanMatch(current.target,value);
@@ -934,7 +955,7 @@ function onInventoryScanMessage(event){
    applyCameraLocation(match);
    if(contextReady()&&locationCondition()==='COUNT'){
     current.target='product';cameraTarget='product';
-    sendLiveScan(current,'next-product',{location:match.locationId});
+    sendLiveScan(current,'next-product',{location:match.locationId,...countsScanFeedbackFallback(event.data.audioReady)});
     return;
    }
   }
@@ -942,7 +963,7 @@ function onInventoryScanMessage(event){
   endLiveScan(false); // The scanner closes itself only after a trusted acknowledgement.
   closeCameraScan();
   if(target==='product')applyCameraProduct(value,match);
-  sendLiveScan(current,'accepted');
+  sendLiveScan(current,'accepted',countsScanFeedbackFallback(event.data.audioReady));
  }catch(e){
   sendLiveScan(current,'rejected');el('cameraScanStatus').textContent=e?.message||'This code was not recognized.';
  }

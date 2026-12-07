@@ -93,7 +93,7 @@ assert(entryScript,'Count-entry script missing');
 const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
-  value:({pallets:'1'})[id]||'',
+  value:'',
   id,hidden:['myEntriesView','navMyEntriesTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},dispatchEvent(event){this.events[event.type]?.({target:this});if(event.bubbles)countEntryEvents[event.type]?.({target:this});},
   prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
@@ -256,6 +256,8 @@ setQty('casesPerPallet','10');
 assert.equal(entryEl('quantityMainTotal').textContent,'10 EACH');
 entryEl('multipleToggle').events.click();
 assert.equal(entryEl('multipleToggle').attributes['aria-pressed'],'true');
+assert.equal(entryEl('pallets').value,'','Multiplier opens blank');
+assert.equal(entryEl('submitCount').disabled,true,'Enabled multiplier requires explicit input');
 assert.equal(entryEl('partialQty').disabled,false);
 assert.strictEqual(entryEl('multipleFields').hidden,false);
 entryEl('casesPerPallet').events.keydown({key:'Enter',preventDefault(){}});
@@ -282,6 +284,8 @@ entryEl('submitCount').events.click();
 assert.match(entryEl('preview').textContent,/Total quantity: 10/);
 entryEl('reviewEdit').events.click();
 entryEl('multiple').checked=true;entryEl('multiple').events.change();
+assert.equal(entryEl('pallets').value,'','Reopening Multiplier never reuses the old value');
+setQty('pallets','5');
 setQty('partialQty','-5');entryEl('submitCount').events.click();
 assert.strictEqual(sentRequest,undefined,'An invalid partial never submits');
 setQty('partialQty','5');entryEl('submitCount').events.click();
@@ -305,6 +309,7 @@ assert.strictEqual(sentRequest,originalRequest,'Retries reuse the exact request'
 assert.strictEqual(persistedDrafts,1);
 onSuccess({ok:true,elapsedMs:20});
 assert.strictEqual(entryEl('casesPerPallet').value,'','Saving resets Quantity to blank');
+assert.equal(entryEl('pallets').value,'','Saving resets Multiplier to blank');
 assert.strictEqual(entryEl('partialQty').value,'','Saving clears partial for the next item');
 const toggleCondition=(id,checked)=>{
  if(entryEl(id).checked!==checked)entryEl(id+'Pick').events.click();

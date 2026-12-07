@@ -28,13 +28,43 @@ function scannerReplyMatches(event,opener,request){
 }
 function startInventoryScanner(){
  const el=id=>document.getElementById(id),status=el('status'),start=el('start'),back=el('back'),video=el('camera');
+ const feedbackButton=el('feedback');
  const opener=window.opener,req=parseScannerRequest(location.hash);
  if(!req||!opener)return;
  history.replaceState(null,'',location.pathname);
  el('heading').textContent=req.target==='location'?'Scan location':'Scan product';
  back.hidden=false;
  let stream=null,timer=null,ackTimer=null,generation=0,running=false,waiting=false,last='',stable=0,rejected='',frameNo=0,lastAt=0;
- let authorized=req.flow!=='wait';
+ let authorized=req.flow!=='wait',audio=null,returnTimer=null,feedbackTapped=false;
+ const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
+ const canVibrate=typeof navigator.vibrate==='function';
+ function showFeedbackButton(){
+  feedbackButton.hidden=!(Audio&&audio?.state!=='running'||canVibrate&&!feedbackTapped&&!navigator.userActivation?.hasBeenActive);
+ }
+ function armFeedback(){
+  try{
+   if(Audio){
+    audio??=new Audio();
+    if(audio.state!=='running')audio.resume().then(showFeedbackButton).catch(()=>{});
+   }
+  }catch(_){}
+  showFeedbackButton();
+ }
+ function cueAccepted(skipSound){
+  let playing=false,pulsing=false;
+  try{if(canVibrate)pulsing=navigator.vibrate(70)===true;}catch(_){}
+  try{
+   if(!skipSound&&audio?.state==='running'){
+    const now=audio.currentTime,tone=audio.createOscillator(),volume=audio.createGain();
+    tone.frequency.value=1050;volume.gain.setValueAtTime(.12,now);
+    volume.gain.exponentialRampToValueAtTime(.001,now+.1);
+    tone.connect(volume);volume.connect(audio.destination);tone.start(now);tone.stop(now+.11);playing=true;
+   }
+  }catch(_){}
+  return playing||pulsing;
+ }
+ feedbackButton.addEventListener('click',()=>{feedbackTapped=true;armFeedback();});
+ armFeedback();
  function displayLocation(value){
   if(typeof value!=='string'||!value||value.length>200)return;
   const banner=el('locationBanner');banner.textContent='Location set: '+value;banner.hidden=false;
@@ -46,10 +76,10 @@ function startInventoryScanner(){
   for(const track of stream?.getTracks()||[])track.stop();
   stream=null;video.srcObject=null;el('preview').hidden=true;
  };
- const leave=()=>{stop();try{opener.focus();}catch(_){}window.close();};
+ const leave=()=>{clearTimeout(returnTimer);stop();try{opener.focus();}catch(_){}window.close();};
  function failed(message){stop();status.textContent=message;start.hidden=false;}
  back.addEventListener('click',()=>{ping('cancel');leave();});
- window.addEventListener('pagehide',stop);
+ window.addEventListener('pagehide',()=>{clearTimeout(returnTimer);stop();});
  window.addEventListener('message',event=>{
   if(!scannerReplyMatches(event,opener,req))return;
   if(event.data.type==='start'&&!authorized&&req.flow==='wait'){
@@ -59,9 +89,13 @@ function startInventoryScanner(){
   if(event.data.type==='next-product'&&req.target==='location'){
    clearTimeout(ackTimer);waiting=false;rejected=last;last='';stable=0;req.target='product';
    el('heading').textContent='Scan first item';displayLocation(event.data.location);
-   status.textContent=scanPrompt();return;
+   status.textContent=scanPrompt();cueAccepted(event.data.soundFallback===true);return;
   }
-  if(event.data.type==='accepted'){status.textContent='Barcode found. Returning to Counts…';leave();}
+  if(event.data.type==='accepted'){
+   status.textContent='Barcode found. Returning to Counts…';stop();
+   if(cueAccepted(event.data.soundFallback===true))returnTimer=setTimeout(leave,150);
+   else leave();
+  }
   if(event.data.type==='rejected'){
    clearTimeout(ackTimer);waiting=false;rejected=last;last='';stable=0;
    status.textContent='That code is not recognized in Counts. Point at a different label.';
@@ -96,7 +130,7 @@ function startInventoryScanner(){
      if(value&&value.length<=512&&value!==rejected){
       const now=Date.now();stable=value===last&&now-lastAt<900?stable+1:1;last=value;lastAt=now;
       if(stable>=2){
-       waiting=true;status.textContent='Barcode found. Checking with Counts…';ping('result',{value});
+       waiting=true;status.textContent='Barcode found. Checking with Counts…';ping('result',audio?.state==='running'?{value,audioReady:true}:{value});
        ackTimer=setTimeout(()=>failed('Counts did not respond. Return to Counts and try again or use Photo scan.'),4500);
       }
      }
@@ -108,7 +142,7 @@ function startInventoryScanner(){
    if(current===generation)failed(e?.name==='NotAllowedError'?'Camera access was not allowed. Allow it and try again, or return to Counts and use Photo scan.':'Could not start the camera. Try again or use Photo scan in Counts.');
   }
  }
- start.addEventListener('click',begin);
+ start.addEventListener('click',()=>{feedbackTapped=true;armFeedback();begin();});
  if(authorized)begin();
  else{status.textContent='Waiting for Counts to confirm the save…';ping('ready');}
 }

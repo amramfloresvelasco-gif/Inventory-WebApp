@@ -15,3 +15,7 @@ Set `INVENTORY_LIVE_SCANNER_HOST` to that bare production hostname. The app acce
 3. Verify HTTPS and asset availability. Hosting must preserve the scanner's connection to the tab that opened it; do not use a Cross-Origin-Opener-Policy that severs this connection. Keep the existing content security policy and no-referrer settings.
 4. In the Inventory Apps Script Project Settings, set `INVENTORY_LIVE_SCANNER_HOST` to the approved bare hostname (for example, `scan.bsbco.com`, not a URL). Reload Counts. A missing or invalid setting leaves Photo scan in place; remove the property to turn live scanning off again.
 5. Before resuming the pilot, check iPhone Safari and Android: scan location, then product without closing the camera in between; confirm save-and-stay and save-and-change; verify My Entries scanning and that no personal address appears. Start with a dedicated test session. Counts still validates barcodes and saves under the signed-in user's authorization.
+
+### Scan feedback
+
+Re-upload a fresh ZIP to the existing project after scanner changes. An accepted barcode gives a short tone and, where the browser allows it, a vibration. If the browser blocks feedback, the scanner offers an **Enable scan feedback** button. Test both location and product on the actual devices; vibration is not available in iPhone Safari. No feedback is triggered by a rejected or unauthenticated result.

@@ -5,10 +5,15 @@
 #manualFields select[hidden]{display:none}
 .manual-choice-title{font-weight:600;margin:6px 0}
 .manual-choices{display:flex;flex-wrap:wrap;gap:6px}
-.manual-choices button{min-height:44px;max-width:100%;padding:7px 12px;background:#eef2f7;color:#1a2940;border:1px solid #aebacc;overflow-wrap:anywhere;text-align:left}
+.manual-choices button{flex:1 1 auto;min-height:44px;max-width:100%;padding:7px 12px;background:#eef2f7;color:#1a2940;border:1px solid #aebacc;overflow-wrap:anywhere;text-align:center}
 .manual-choices button[aria-pressed="true"]{background:#1755a5;color:white;border-color:#1755a5}
 .manual-choice-hint{margin:0;color:#52627a;font-size:.9em}
 #locationSelect{max-width:20rem}
+.count-button-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:25rem}
+.count-button-pair button{min-width:0;white-space:normal}
+.count-button-pair input[hidden]{display:none}
+#locationConditionLabel{display:block;margin:8px 0 6px}
+#teamPickB[aria-pressed="true"]{background:#a8df17;color:#1c2b09;border-color:#6a9410}
 
 body{margin:0;background:#f4f7fb;color:#1a2940;font:15px Arial,sans-serif}main{max-width:780px;margin:auto;padding:20px}
 h1{font-size:23px}section{background:#fff;border:1px solid #ccd5e2;border-radius:10px;padding:16px;margin:14px 0}
@@ -28,14 +33,14 @@ body{--menu-width:calc(48px + env(safe-area-inset-left,0px));padding-inline-star
 .inv-sidebar button[aria-current="page"]{background:#1755a5;color:#fff}
 main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 .count-tabs{display:flex;gap:8px;border-bottom:1px solid #ccd5e2;margin:16px 0;overflow-x:auto}.count-tabs button{background:transparent;color:#17243b;border-radius:0;border-bottom:3px solid transparent;white-space:nowrap}.count-tabs button[aria-selected="true"]{color:#1755a5;border-bottom-color:#1755a5;font-weight:600}[data-count-panel][hidden]{display:none}
-.count-tabs{background:#e3eaf4;border-bottom:0;padding:6px 6px 0;gap:4px}.count-tabs button{background:#d5dfed;border:0;border-radius:10px 10px 0 0;padding:12px 24px}.count-tabs button[aria-selected="true"]{background:white;color:#1755a5;border:0}#manualFields[hidden],#teamSquare[hidden],#team[hidden],#session[hidden]{display:none}.manual-toggle{display:flex;align-items:center;gap:8px}.manual-toggle input{width:auto}#teamSquare{width:100%;height:36px;padding:0;border-radius:0;border:0;cursor:pointer}
+.count-tabs{background:#e3eaf4;border-bottom:0;padding:6px 6px 0;gap:4px}.count-tabs button{background:#d5dfed;border:0;border-radius:10px 10px 0 0;padding:12px 24px}.count-tabs button[aria-selected="true"]{background:white;color:#1755a5;border:0}#manualFields[hidden],#team[hidden],#session[hidden]{display:none}.manual-toggle{display:flex;align-items:center;gap:8px}.manual-toggle input{width:auto}
  #productMatches{margin-top:6px;max-height:230px;overflow:auto;border:1px solid #aebacc;border-radius:7px}#productMatches[hidden]{display:none}#productMatches button{display:block;width:100%;text-align:left;background:#fff;color:#1a2940;border-radius:0;white-space:normal;overflow-wrap:anywhere}#productMatches button+button{border-top:1px solid #dbe1e9}#productMatches button:hover,#productMatches button:focus-visible{background:#e5effc;outline-offset:-2px}#productMatches small{display:block;margin-top:3px}#fgFilters[hidden],#productPanel[hidden],#conditionAction[hidden],#retryAction[hidden]{display:none}#reviewDialog{box-sizing:border-box;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto;border:1px solid #aebacc;border-radius:10px;padding:18px;color:#1a2940}#reviewDialog::backdrop{background:#14203999}#reviewDialog #preview{overflow-wrap:anywhere}.review-buttons{display:flex;flex-wrap:wrap;gap:8px}#reviewDialog .review-buttons button[hidden]{display:none}.review-buttons button{flex:1 1 140px}#reviewEdit{background:#e3eaf4;color:#17243b}.compact-options{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:10px 0}.compact-options .manual-toggle{margin:0;min-height:36px;white-space:nowrap}.compact-options input{flex:none;margin:0}.entry-history{margin-top:20px;border-top:1px solid #ccd5e2}.entry-history .count-tabs{margin:0;padding:0 6px 6px}.entry-history .count-tabs button{border-radius:0 0 10px 10px}#myEntriesView[hidden],#myEntriesMore[hidden]{display:none}.entries-scroll{overflow:auto}.entries-table{border-collapse:collapse;width:100%;min-width:650px}.entries-table th,.entries-table td{padding:9px;text-align:left;border-bottom:1px solid #dbe1e9;vertical-align:top}.entries-table th{background:#e3eaf4}.entries-review{display:block;color:#835416;font-size:.9em;margin-top:4px}
 .count-header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:12px 0 16px}.count-header h1{margin:0}.count-build{margin-left:auto;background:#e3eaf4;color:#42536a;border-radius:6px;padding:5px 8px;font-size:.8em;white-space:nowrap}
 
 .count-workspace{position:relative;--team-rail-size:18px;--team-color:transparent}
 .count-workspace[data-team="A"]{--team-color:#2563eb}.count-workspace[data-team="B"]{--team-color:#a8df17}
 .count-workspace::before{content:"";position:absolute;inset:0 auto 0 calc(-1 * var(--team-rail-size));width:var(--team-rail-size);background:var(--team-color);pointer-events:none}
-#teamSquare{background:var(--team-color)}#navMyEntriesTop[hidden],#entryForm[hidden],#entryTopTabs button[hidden]{display:none}
+#navMyEntriesTop[hidden],#entryForm[hidden],#entryTopTabs button[hidden]{display:none}
 #entryTopTabs{margin-top:0;flex-wrap:wrap;align-items:center}#entryTopTabs button{padding-inline:clamp(8px,2vw,24px)}
 @media(max-width:600px){.count-workspace{--team-rail-size:9px}}
 
@@ -83,7 +88,7 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
  .scan-field{grid-template-columns:minmax(0,1fr) auto;gap:6px}
  .scan-field button{min-width:64px;min-height:48px}
  input:not([type="checkbox"]):not([type="file"]),select,textarea{font-size:16px;line-height:1.25}
- input:not([type="checkbox"]):not([type="file"]),select,#teamSquare{min-height:48px}
+ input:not([type="checkbox"]):not([type="file"]),select{min-height:48px}
  .manual-toggle,.compact-options .manual-toggle{min-height:44px}
  #multiple{width:20px;height:20px;flex:none;margin:0}
  #multipleToggle{min-height:44px}
@@ -162,21 +167,24 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <div id="countWorkspace" class="count-workspace">
 <div id="entryForm" class="entry-form">
 <section data-count-panel="2">
-<div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><label for="team">Counting team</label><button id="teamSquare" type="button" hidden title="Change counting team"></button><select id="team"><option value="">Choose team</option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
+<div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><div id="teamLabel" class="manual-choice-title">Counting team</div><div class="manual-choices count-button-pair" role="group" aria-labelledby="teamLabel"><button id="teamPickA" type="button" aria-pressed="false" disabled>Team A</button><button id="teamPickB" type="button" aria-pressed="false" disabled>Team B</button></div><select id="team" hidden><option value=""></option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
 <label for="location">Location barcode / location ID</label><div class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button></div>
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><div id="warehouseTitle" class="manual-choice-title">Warehouse</div><div id="warehouseChoices" class="manual-choices" role="group" aria-labelledby="warehouseTitle"></div><p id="warehouseHint" class="manual-choice-hint">No warehouses available.</p><select id="warehouse" hidden disabled><option value="">Choose warehouse</option></select></div><div><div id="bayTitle" class="manual-choice-title">Bay</div><div id="bayChoices" class="manual-choices" role="group" aria-labelledby="bayTitle"></div><p id="bayHint" class="manual-choice-hint">Choose a warehouse first.</p><select id="bay" hidden disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
-<div class="compact-options" role="group" aria-labelledby="locationConditionLabel"><strong id="locationConditionLabel">Location</strong>
-<label class="manual-toggle"><input id="locationEmpty" type="checkbox" disabled> Empty</label>
-<label class="manual-toggle"><input id="locationNoCount" type="checkbox" title="Outside inventory scope" disabled> No Count</label></div>
+<strong id="locationConditionLabel">Location</strong>
+<div class="manual-choices count-button-pair" role="group" aria-labelledby="locationConditionLabel">
+<button id="locationEmptyPick" type="button" aria-pressed="false" disabled>Empty</button>
+<button id="locationNoCountPick" type="button" aria-pressed="false" title="Outside inventory scope" disabled>No Count</button>
+<input id="locationEmpty" type="checkbox" hidden disabled><input id="locationNoCount" type="checkbox" hidden disabled></div>
 <p id="conditionAction" hidden><button id="conditionChange" type="button" disabled>Submit</button></p>
 </section>
 <section data-count-panel="2" id="productPanel"><h2>Product</h2>
 <label for="product">Product barcode or name</label><div class="scan-field"><input id="product" autocomplete="off" autocapitalize="none" spellcheck="false" aria-controls="productMatches" aria-describedby="productStatus" placeholder="Scan or type name"><button id="scanProduct" type="button" aria-label="Scan product with camera" disabled>Scan</button></div><div id="productMatches" role="group" aria-label="Matching products" hidden></div>
 <p id="productStatus" role="status">Loading inventory products…</p><input id="category" type="hidden" value="">
 <strong id="productTypeLabel">Filter by product type</strong>
-<div class="compact-options" role="group" aria-labelledby="productTypeLabel">
-<label class="manual-toggle"><input id="filterPackaging" type="checkbox" disabled> Packaging</label>
-<label class="manual-toggle"><input id="filterFinishedGoods" type="checkbox" disabled> Finished Goods</label>
+<div class="manual-choices count-button-pair" role="group" aria-labelledby="productTypeLabel">
+<button id="filterPackagingPick" type="button" aria-pressed="false" disabled>Packaging</button>
+<button id="filterFinishedGoodsPick" type="button" aria-pressed="false" disabled>Finished Goods</button>
+<input id="filterPackaging" type="checkbox" hidden disabled><input id="filterFinishedGoods" type="checkbox" hidden disabled>
 </div><div id="fgFilters" class="row" hidden><div><label for="filterBrand">Brand</label><select id="filterBrand" disabled><option value="">All brands</option></select></div><div><label for="filterSubtype">Subtype</label><select id="filterSubtype" disabled><option value="">All subtypes</option></select></div><div><label for="filterFlavor">Flavor</label><select id="filterFlavor" disabled><option value="">All flavors</option></select></div><div><label for="filterSize">Size</label><select id="filterSize" disabled><option value="">All sizes</option></select></div></div><p><small id="filterStatus" role="status"></small></p>
 </section>
 <section data-count-panel="3" hidden><h2>Quantities</h2>
@@ -538,9 +546,12 @@ function locationCondition(){
  return el('locationEmpty').checked?'EMPTY':el('locationNoCount').checked?'NO_COUNT':'COUNT';
 }
 function clearLocationCondition(){for(const id of conditionIds)el(id).checked=false;}
-function renderTeam(){const t=el('team').value;el('countWorkspace').dataset.team=t;el('teamSquare').hidden=!t;el('team').hidden=!!t;el('teamSquare').setAttribute('aria-label','Team '+t+' — change team');}
-el('team').addEventListener('change',()=>{renderTeam();setSaveButtons();});el('team').addEventListener('blur',renderTeam);
-el('teamSquare').addEventListener('click',()=>{if(busy||pending)return;el('teamSquare').hidden=true;el('team').hidden=false;el('team').focus();});
+function renderTeam(){el('countWorkspace').dataset.team=el('team').value;}
+el('team').addEventListener('change',()=>{renderTeam();setSaveButtons();});
+for(const team of ['A','B'])el('teamPick'+team).addEventListener('click',()=>{
+ if(busy||pending||!readiness||el('team').disabled||el('team').value===team)return;
+ el('team').value=team;el('team').dispatchEvent(new Event('change',{bubbles:true}));
+});
 el('manualLocation').addEventListener('change',()=>{
  cameraFlowEnabled=false;hideScanNext();
  const manual=el('manualLocation').checked;el('manualFields').hidden=!manual;
@@ -755,8 +766,25 @@ function syncCountSteps(){
  if(pending||!allowed)showCountTab(2);
 }
 function locationDescription(x){return x?'Warehouse: '+x.warehouse+' | Bay: '+x.bay+' | Location: '+x.locationId:'Scan or select location';}
+const countToggleFields=['locationEmpty','locationNoCount','filterPackaging','filterFinishedGoods'];
+for(const id of countToggleFields)el(id+'Pick').addEventListener('click',()=>{
+ const field=el(id);
+ if(busy||pending||field.disabled)return;
+ field.checked=!field.checked;field.dispatchEvent(new Event('change',{bubbles:true}));
+});
+function syncCountChoiceButtons(){
+ for(const id of countToggleFields){
+  const field=el(id),button=el(id+'Pick');
+  button.disabled=field.disabled;button.setAttribute('aria-pressed',String(field.checked));
+ }
+ for(const team of ['A','B']){
+  const button=el('teamPick'+team),field=el('team');
+  button.disabled=!!busy||!!pending||!readiness||field.disabled;
+  button.setAttribute('aria-pressed',String(field.value===team));
+ }
+}
 function setSaveButtons(){
- syncCountSteps();renderManualChoices();
+ syncCountSteps();renderManualChoices();syncCountChoiceButtons();
  const mode=locationCondition(),count=mode==='COUNT',condition=['EMPTY','NO_COUNT'].includes(mode);
  const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;

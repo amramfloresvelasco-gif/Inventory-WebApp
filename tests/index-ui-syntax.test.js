@@ -345,6 +345,11 @@ const sendHistoryScan=(popup,value)=>cameraUi.onInventoryScanMessage({
  nonce:new URLSearchParams(popup.url.hash.slice(1)).get('nonce'),type:'result',value}
 });
 entryEl('historyScanLocation').events.click();
+assert.equal(openedScanners.length,0,'Unconfigured history scan never opens an external tab');
+assert.match(entryEl('cameraScanStatus').textContent,/Use Photo scan/);
+entryEl('cameraScanCancel').events.click();
+entryEl('cameraScanDialog').dataset.liveScannerUrl='https://scan.bsbco.com/';
+entryEl('historyScanLocation').events.click();
 const historyLocationPopup=openedScanners.at(-1);
 sendHistoryScan(historyLocationPopup,'scan-101');
 assert.strictEqual(historyLocationPopup.posts.at(-1).type,'accepted','History location is a one-shot scan');
@@ -378,21 +383,32 @@ assert.strictEqual(focusedEntry,'casesPerPallet');
 assert.strictEqual(writes,writesBeforeCamera,'Camera scanning must not submit a count.');
 assert.throws(()=>cameraUi.acceptCameraCode('product','unrecognized-product'),/active product/);
 assert.strictEqual(entryEl('product').value,'P-3','Failed photo preserves draft selection.');
-const popupSource={},scanRequest={popup:popupSource,nonce:'nonce'};
-const validScanEvent={source:popupSource,origin:'https://amramfloresvelasco-gif.github.io',data:{protocol:'bmd-inventory-live-scan-v1',nonce:'nonce'}};
+// Pilot defaults to the local photo path, including an invalid personal host.
+for(const setting of ['', 'https://personal.github.io/','https://scan.bsbco.com.example.com/']){
+ entryEl('cameraScanDialog').dataset.liveScannerUrl=setting;
+ entryEl('scanLocation').events.click();
+ assert.strictEqual(openedScanners.length,0);
+ assert.match(entryEl('cameraScanStatus').textContent,/Use Photo scan/);
+ assert.strictEqual(entryEl('cameraScanChoose').disabled,false);
+ entryEl('cameraScanCancel').events.click();
+}
+entryEl('cameraScanDialog').dataset.liveScannerUrl='https://scan.bsbco.com/';
+const popupSource={},scanRequest={popup:popupSource,nonce:'nonce',origin:'https://scan.bsbco.com'};
+const validScanEvent={source:popupSource,origin:'https://scan.bsbco.com',data:{protocol:'bmd-inventory-live-scan-v1',nonce:'nonce'}};
 assert.strictEqual(cameraUi.inventoryScanMessageMatches(validScanEvent,scanRequest),true);
 assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,source:{}},scanRequest),false);
 assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,origin:'https://example.com'},scanRequest),false);
 assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,data:{...validScanEvent.data,nonce:'other'}},scanRequest),false);
 assert.strictEqual(openedScanners.length,0,'Manual and photo submit choices never auto-open a scanner');
 const scannerEvent=(popup,type,value)=>cameraUi.onInventoryScanMessage({
- source:popup,origin:'https://amramfloresvelasco-gif.github.io',
+ source:popup,origin:'https://scan.bsbco.com',
  data:{protocol:'bmd-inventory-live-scan-v1',nonce:new URLSearchParams(popup.url.hash.slice(1)).get('nonce'),type,value}
 });
 const hashValue=(popup,key)=>new URLSearchParams(popup.url.hash.slice(1)).get(key);
 const activePopup=()=>openedScanners.at(-1);
 entryEl('scanLocation').events.click();
 const locPopup=activePopup();
+assert.equal(locPopup.url.origin,'https://scan.bsbco.com');
 scannerEvent(locPopup,'result','lra-c1-l1');
 assert.deepStrictEqual(locPopup.posts.map(msg=>msg.type),['next-product']);
 assert.strictEqual(locPopup.posts[0].location,'LRA-C1-L1');
@@ -503,9 +519,10 @@ console.log('SPIRITS catalog filter metadata and distinct No Count map states pa
   addMetaTag(name,content){this.meta[name]=content;return this;},
   setTitle(title){this.title=title;return this;}
  });
- let checks=0,allowed=true;
+ let checks=0,allowed=true,scannerHost=null;
  const server=vm.createContext({
-  HtmlService:{createTemplateFromFile:file=>({evaluate:()=>mkOutput(file)}),createHtmlOutputFromFile:mkOutput},
+  PropertiesService:{getScriptProperties:()=>({getProperty:key=>{assert.equal(key,'INVENTORY_LIVE_SCANNER_HOST');return scannerHost;}})},
+  HtmlService:{createTemplateFromFile:file=>({evaluate(){return {...mkOutput(file),liveScannerUrl:this.liveScannerUrl};}}),createHtmlOutputFromFile:mkOutput},
   invRequireCounts_:()=>{checks++;if(!allowed)throw Error('Access denied');}
  });
  // Load the real Code.gs, then substitute the authorization boundary only.
@@ -518,6 +535,12 @@ console.log('SPIRITS catalog filter metadata and distinct No Count map states pa
   assert.strictEqual(output.meta.viewport,'width=device-width, initial-scale=1');
  }
  assert.strictEqual(checks,1);
+ for(const [host,want] of [[null,''],['personal.github.io',''],['scan.bsbco.com.example.com',''],
+  ['scan.bsbco.com/path',''],['scan.bsbco.com@evil.example',''],['https://scan.bsbco.com',''],
+  ['scan.bsbco.com:443',''],[' SCAN.bsbcO.com ','https://scan.bsbco.com/']]){
+  scannerHost=host;
+  assert.strictEqual(server.doGet({parameter:{view:'entry'}}).liveScannerUrl,want);
+ }
  allowed=false;
  assert.throws(()=>server.doGet({parameter:{view:'entry'}}),/Access denied/);
  console.log('Apps Script Admin and Counts responses set the top-level phone viewport');

@@ -220,7 +220,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
  </div>
 </div>
 </main>
-<dialog id="cameraScanDialog" class="scan-dialog" aria-labelledby="cameraScanTitle">
+<dialog id="cameraScanDialog" class="scan-dialog" aria-labelledby="cameraScanTitle" data-live-scanner-url="<?= liveScannerUrl ?>">
 <h2 id="cameraScanTitle">Scan a barcode</h2>
 <p id="cameraScanStatus" role="status">Fill the photo with one barcode or QR code.</p>
 <input id="cameraScanFile" type="file" accept="image/*" capture="environment" hidden>
@@ -733,8 +733,10 @@ function showScanNext(target){
  el('scanNext').textContent=target==='location'?'Scan next location':'Scan next item';
 }
 el('scanNext').addEventListener('click',()=>{if(scanNextTarget)openCameraScan(scanNextTarget);});
-const inventoryScannerUrl='https://amramfloresvelasco-gif.github.io/Inventory-WebApp/';
-const inventoryScannerOrigin=new URL(inventoryScannerUrl).origin;
+function configuredLiveScannerUrl(){
+ const url=el('cameraScanDialog').dataset.liveScannerUrl||'';
+ return /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.bsbco\.com\/$/.test(url)?url:'';
+}
 const inventoryScanProtocol='bmd-inventory-live-scan-v1';
 const cameraHint='Fill the photo with one sharp, well-lit barcode or QR code.';
 function openCameraScan(target,purpose='count'){
@@ -747,22 +749,25 @@ function openCameraScan(target,purpose='count'){
  }
  cameraTarget=target;cameraPurpose=purpose;cameraAttempt++;
  el('cameraScanTitle').textContent=target==='location'?'Scan location':'Scan product';
- el('cameraScanStatus').textContent='Point your phone at the label in the scanner tab. Use Photo scan if live scanning is unavailable.';
+ const liveEnabled=!!configuredLiveScannerUrl();
+ el('cameraScanStatus').textContent=liveEnabled?'Point your phone at the label in the scanner tab. Use Photo scan if live scanning is unavailable.':'Use Photo scan to take a picture of the barcode, or cancel to enter it manually.';
  el('cameraScanChoose').disabled=false;
  if(!el('cameraScanDialog').open)el('cameraScanDialog').showModal();
- if(!reserveLiveScan(target,'continuous'))el('cameraScanStatus').textContent='The scanner tab could not open. Allow pop-ups or use Photo scan.';
+ if(liveEnabled&&!reserveLiveScan(target,'continuous'))el('cameraScanStatus').textContent='The scanner tab could not open. Allow pop-ups or use Photo scan.';
 }
 function reserveLiveScan(target,flow){
+ const scannerUrl=configuredLiveScannerUrl();
+ if(!scannerUrl)return null;
  const nonce=globalThis.crypto?.randomUUID?.();
  if(!nonce||typeof window.open!=='function'||!window.location?.origin)return null;
  endLiveScan(true);
- const url=new URL(inventoryScannerUrl);
+ const url=new URL(scannerUrl);
  url.searchParams.set('v','2');
  url.hash=new URLSearchParams({target,nonce,origin:window.location.origin,flow}).toString();
  let popup;
  try{popup=window.open(url.href,'_blank');}catch(_){}
  if(!popup)return null;
- const current={popup,nonce,target,purpose:flow==='wait'?'count':cameraPurpose,ready:false,activated:flow!=='wait',saved:false,watch:null};
+ const current={popup,nonce,origin:url.origin,target,purpose:flow==='wait'?'count':cameraPurpose,ready:false,activated:flow!=='wait',saved:false,watch:null};
  current.watch=setInterval(()=>{
   if(liveScan!==current||!popup.closed)return;
   endLiveScan(false);
@@ -778,7 +783,7 @@ function endLiveScan(close){
  if(close){try{current.popup.close();}catch(_){}}
 }
 function sendLiveScan(current,type,extra={}){
- try{current.popup.postMessage({protocol:inventoryScanProtocol,nonce:current.nonce,type,...extra},inventoryScannerOrigin);}catch(_){}
+ try{current.popup.postMessage({protocol:inventoryScanProtocol,nonce:current.nonce,type,...extra},current.origin);}catch(_){}
 }
 function activateNextScanner(current){
  if(!current||current!==liveScan||current.popup.closed)return false;
@@ -787,7 +792,7 @@ function activateNextScanner(current){
  return true;
 }
 function inventoryScanMessageMatches(event,current){
- return !!current&&event.origin===inventoryScannerOrigin&&event.source===current.popup&&
+ return !!current&&event.origin===current.origin&&event.source===current.popup&&
   event.data?.protocol===inventoryScanProtocol&&event.data.nonce===current.nonce;
 }
 function onInventoryScanMessage(event){

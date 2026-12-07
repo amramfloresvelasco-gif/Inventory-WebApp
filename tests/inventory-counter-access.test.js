@@ -8,7 +8,7 @@ const counts=[],audits=[];
 const cols=['EntryID','SessionID','Team','LocationID','WSItemID','UOM','Quantity','ParentEntryID','PalletMultiplier','EnteredBy','EnteredAt','EntryMethod','Notes','Status'];
 const ctx=vm.createContext({Date,Map,Set,JSON,Number,String,Error,Math,
  Session:{getActiveUser:()=>({getEmail:()=>actor})},
- PropertiesService:{getScriptProperties:()=>({getProperty:key=>{assert.equal(key,'INVENTORY_COUNTER_COUNTS_RELEASED');return flag;}})},
+ PropertiesService:{getScriptProperties:()=>({getProperty:key=>{if(key==='INVENTORY_LIVE_SCANNER_HOST')return null;assert.equal(key,'INVENTORY_COUNTER_COUNTS_RELEASED');return flag;}})},
  ScriptApp:{getService:()=>({getUrl:()=> 'https://example.invalid/app'})},
  HtmlService:{createTemplateFromFile:name=>({evaluate:()=>page(name)}),createHtmlOutputFromFile:page},
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})}

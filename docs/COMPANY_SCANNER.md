@@ -1,0 +1,11 @@
+# Company-hosted Inventory scanner
+
+Inventory defaults to local Photo scan with no external tab. The old personal site is never a fallback. Counts and My Entries retain manual input and Photo scan when live scanning is off; this does not change the employee access gate.
+
+## Deploy the optional live camera
+
+1. Have IT approve a dedicated HTTPS subdomain directly under `bsbco.com` (for example, `scan.bsbco.com`). Use company-controlled hosting and DNS. The subdomain root must serve the scanner without cross-origin redirects.
+2. From the repository root, run `node scripts/build-company-scanner.js company-scanner-dist` with a new output directory. Host only the generated files at the subdomain root. The bundle contains static scanner assets and the vendored decoder, not the Inventory database or credentials.
+3. Verify HTTPS and asset availability. Hosting must preserve the scanner's connection to the tab that opened it; do not use a Cross-Origin-Opener-Policy that severs this connection. Keep the existing content security policy and no-referrer settings.
+4. In the Inventory Apps Script Project Settings, set `INVENTORY_LIVE_SCANNER_HOST` to the approved bare hostname (for example, `scan.bsbco.com`, not a URL). Reload Counts. A missing or invalid setting leaves Photo scan in place; remove the property to turn live scanning off again.
+5. Before resuming the pilot, check iPhone Safari and Android: scan location, then product without closing the camera in between; confirm save-and-stay and save-and-change; verify My Entries scanning and that no personal address appears. Start with a dedicated test session. Counts still validates barcodes and saves under the signed-in user's authorization.

@@ -103,7 +103,8 @@ const report={items:[
  {id:'bl',name:'Flavor',materialClass:'Blending Ingredient',physical:0,teamsMatch:true,unit:'Gallons'}
 ],bothTeamsStarted:true,invalid:[],locationReadiness:{issues:0}};
 const extra=[['1','Flavor','Blending Ingredient','Gallons',2],['1','Flavor','Blending Ingredient','Gallons',3],
- ['e','Boots','Fermentation Support','Each',2],['x','SCG - excluded','Barrels','Each',99]];
+ ['e','Boots','Fermentation Support','Each',2],['x','SCG - excluded','Barrels','Each',99],
+ ['71494','Water','Blending Ingredient','Gallons',200],['water-bottle','Water Bottles','Fermentation Support','Each',2]];
 const tanks=[['T-1',pine,50,70,35,''],['T-2',pine,50,70,35,''],['OTS - T-3',pine,90,70,63,''],['T-4','SCG Rum (70 PF)',100,70,70,'']];
 const barrels=[['BarrelId','Name','OriginalPG','OwnerName','Extra'],
  ['a',62,'Bourbon','',['a','Own barrel',62,'','Preserved']],
@@ -115,6 +116,10 @@ assert.deepEqual(viewed.slice(0,2).map(sheet=>sheet.headers[3]),['Units','Units'
 assert.deepEqual(viewed[2].rows,[[pine,'PG',70,1.5]]);
 assert(viewed[1].rows.some(r=>r[0]==='Flavor'&&r[3]===5&&r[4]===35));
 assert(viewed[1].rows.some(r=>r[0]==='Boots'&&r[4]===null));
+assert(!viewed[1].rows.some(r=>r[0]==='Water'));
+assert(viewed[1].rows.some(r=>r[0]==='Water Bottles'));
+assert.equal(ctx.invCorpItemExcluded_(71494,'Renamed bulk water'),true);
+assert.equal(ctx.invCorpItemExcluded_('different-id','Water'),false);
 assert.deepEqual(viewed[3].rows,[['a','Own barrel',62,'','Preserved']]);
 const parts=ctx.invInventoryXlsxParts_(sheets);
 assert.match(parts['xl/workbook.xml'],/name="Barrels"/);

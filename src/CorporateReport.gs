@@ -1,9 +1,13 @@
 /** Validate and export the Corporate XLSX from two reviewed WS sources. */
+// Exclude bulk Water by WS item ID only; water bottles and other materials stay.
+function invCorpItemExcluded_(id,name){
+ return String(id??'').trim()==='71494'||invCorpExcluded_(name);
+}
 function invCorporateSheetRows_(report,extra,tank,barrel,costs){
  const names=new Map(),dry=new Map(),finished=[];
  for(const item of report.items){
   const cls=invCorpClass_(item.materialClass);
-  if(!['Packaging','Finished Goods'].includes(cls)||invCorpExcluded_(item.name))continue;
+  if(!['Packaging','Finished Goods'].includes(cls)||invCorpItemExcluded_(item.id,item.name))continue;
   // Do not silently turn a team mismatch into zero or copy ERP stock into a physical-count row.
   if(!item.teamsMatch||!Number.isFinite(item.physical)||item.physical<0)
    throw Error('Resolve unverified physical counts for proprietary Finished Goods and Packaging before generating Corporate.');
@@ -12,7 +16,7 @@ function invCorporateSheetRows_(report,extra,tank,barrel,costs){
   else dry.set(JSON.stringify([item.id,cls,item.unit]),[item.name,cls,item.unit,item.physical,costs.material(item.id,item.unit,true)]);
  }
  for(const [id,name,cls,uom,qty] of extra){
-  if(!qty||invCorpExcluded_(name))continue;
+  if(!qty||invCorpItemExcluded_(id,name))continue;
   const key=JSON.stringify([id,cls,uom]),prior=dry.get(key);
   if(prior&&prior[0]!==name)throw Error('Conflicting names on a Corporate raw material ID.');
   if(prior)prior[3]+=qty;
@@ -68,7 +72,7 @@ function invCorporateInputs_(input,{includeExecutive=false,captureArchive=null}=
   if(!report.bothTeamsStarted||report.invalid.length||report.locationReadiness?.issues)
    return {ready:false,problems:['Resolve invalid inventory records and verify both count teams in Reconciliation.']};
   if(report.items.some(item=>['Packaging','Finished Goods'].includes(invCorpClass_(item.materialClass))&&
-    !invCorpExcluded_(item.name)&&(!item.teamsMatch||!Number.isFinite(item.physical)||item.physical<0)))
+    !invCorpItemExcluded_(item.id,item.name)&&(!item.teamsMatch||!Number.isFinite(item.physical)||item.physical<0)))
    return {ready:false,problems:['Resolve unverified physical counts for proprietary Finished Goods and Packaging before generating Corporate.']};
   const latest=invSplitRegistered_(invRows_('WSSnapshots'),session.LatestWSSnapshotID,id,'WS');
   const extras=invCorpReadRaw_(String(latest.SnapshotID),id,invWsVersionMeta_(latest));

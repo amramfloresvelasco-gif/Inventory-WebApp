@@ -32,7 +32,7 @@ function invCorporateSheetRows_(report,extra,tank,barrel,costs){
  if(barrelRows.some(r=>!Array.isArray(r)||r.length!==barrelHeaders.length||!String(r[nameCol]??'').trim()))
   throw Error('A saved barrel is missing its raw record or Name. Check the Barrels Snapshot.');
  const ordered=(a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true,sensitivity:'base'});
- const headings=['Item Name','Class of Material','Unit of Measurement','Units (Counts)','Cost'],widths=[54,25,23,20,20];
+ const headings=['Item Name','Class of Material','Unit of Measurement','Units','Cost'],widths=[54,25,23,20,20];
  return [
   {name:'Finished Goods',headers:headings,widths,costColumn:4,rows:finished.sort(ordered)},
   {name:'Dry and Raw Goods',headers:headings,widths,costColumn:4,rows:[...dry.values()].sort(ordered)},

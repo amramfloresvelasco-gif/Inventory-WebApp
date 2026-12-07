@@ -74,6 +74,7 @@ const barrels=[['BarrelId','Name','OriginalPG','OwnerName','Extra'],
 const sheets=ctx.invCorporateSheetRows_(report,extra,tanks,barrels,c);
 const viewed=JSON.parse(JSON.stringify(sheets));
 assert.deepEqual(viewed.map(x=>x.name),['Finished Goods','Dry and Raw Goods','Bulk Spirits','Barrels']);
+assert.deepEqual(viewed.slice(0,2).map(sheet=>sheet.headers[3]),['Units','Units']);
 assert.deepEqual(viewed[2].rows,[[pine,'PG',70,1.5]]);
 assert(viewed[1].rows.some(r=>r[0]==='Flavor'&&r[3]===5&&r[4]===35));
 assert(viewed[1].rows.some(r=>r[0]==='Boots'&&r[4]===null));

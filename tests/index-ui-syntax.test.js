@@ -94,7 +94,7 @@ const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:({pallets:'1'})[id]||'',
-  id,hidden:['myEntriesView','navMyEntriesTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},
+  id,hidden:['myEntriesView','navMyEntriesTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},dispatchEvent(event){this.events[event.type]?.({target:this});if(event.bubbles)countEntryEvents[event.type]?.({target:this});},
   prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
@@ -136,10 +136,17 @@ assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"
 assert.strictEqual(entryEl('invBuild').textContent,'Version abcd1234');
 assert.match(entryEl('invBuild').title,/2026-12-03T14:56:00/);
 assert.strictEqual(entryEl('countWorkspace').dataset.team,undefined,'No color before choosing a team');
+for(const [id,label] of [['teamPickA','Team A'],['teamPickB','Team B'],['locationEmptyPick','Empty'],['locationNoCountPick','No Count'],['filterPackagingPick','Packaging'],['filterFinishedGoodsPick','Finished Goods']]){
+ assert(entryHtml.includes('id="'+id+'" type="button"'),id+' must be a real button');
+ assert.match(entryHtml,new RegExp('id="'+id+'"[^>]*>'+label+'</button>'));
+ assert.equal(entryEl(id).attributes['aria-pressed'],'false');
+}
 for(const team of ['B','A']){
- entryEl('team').value=team;
- entryEl('team').events.change();
+ entryEl('teamPick'+team).events.click();
+ assert.strictEqual(entryEl('team').value,team);
  assert.strictEqual(entryEl('countWorkspace').dataset.team,team);
+ assert.equal(entryEl('teamPick'+team).attributes['aria-pressed'],'true');
+ assert.equal(entryEl('teamPick'+(team==='A'?'B':'A')).attributes['aria-pressed'],'false');
 }
 const lookupLocation=scan=>{entryEl('location').value=scan;entryEl('location').events.input();return entryEl('locationStatus').textContent;};
 for(const scan of ['LRA-C1-L1','lra-c1-l1','LrA-c1-L1','  lra-c1-l1  ','sCaN-101']){
@@ -193,11 +200,16 @@ entryEl('product').events.keydown({key:'Enter',preventDefault(){}});
 assert.strictEqual(entryEl('quantitiesTab').disabled,true,'Enter does not silently pick a name match');
 assert.strictEqual(facetLoads,0,'Ordinary scan and search do not read SPIRITS filters');
 const changeValue=(id,value)=>{entryEl(id).value=value;entryEl(id).events.change();};
-const tickFilter=(id,checked)=>{entryEl(id).checked=checked;entryEl(id).events.change();};
+const tickFilter=(id,checked)=>{
+ if(entryEl(id).checked!==checked)entryEl(id+'Pick').events.click();
+ assert.equal(entryEl(id).checked,checked);
+ assert.equal(entryEl(id+'Pick').attributes['aria-pressed'],String(checked));
+};
 tickFilter('filterPackaging',true);
 assert.strictEqual(suggestions.children.length,2,'Packaging filters name matches');
 tickFilter('filterFinishedGoods',true);
 assert.strictEqual(entryEl('filterPackaging').checked,false);
+assert.equal(entryEl('filterPackagingPick').attributes['aria-pressed'],'false');
 assert.strictEqual(facetLoads,1);
 assert.strictEqual(entryEl('fgFilters').hidden,false);
 assert.strictEqual(entryEl('filterBrand').value,'','Multiple options stay unselected');
@@ -284,7 +296,11 @@ assert.strictEqual(persistedDrafts,1);
 onSuccess({ok:true,elapsedMs:20});
 assert.strictEqual(entryEl('casesPerPallet').value,'','Saving resets Quantity to blank');
 assert.strictEqual(entryEl('partialQty').value,'','Saving clears partial for the next item');
-const toggleCondition=(id,checked)=>{entryEl(id).checked=checked;entryEl(id).events.change();};
+const toggleCondition=(id,checked)=>{
+ if(entryEl(id).checked!==checked)entryEl(id+'Pick').events.click();
+ assert.equal(entryEl(id).checked,checked);
+ assert.equal(entryEl(id+'Pick').attributes['aria-pressed'],String(checked));
+};
 toggleCondition('locationEmpty',true);
 toggleCondition('locationNoCount',true);
 assert.strictEqual(entryEl('locationEmpty').checked,false,'Checking No Count unchecks Empty');

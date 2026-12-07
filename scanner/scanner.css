@@ -5,7 +5,7 @@ h1{font-size:clamp(1.35rem,4vw,2rem);margin:0 0 .75rem}p{line-height:1.45}
 video{display:block;width:100%;max-height:62vh;object-fit:contain}.guide{position:absolute;inset:28% 10%;border:2px solid #89b8ff;border-radius:10px;pointer-events:none}
 .actions{display:flex;flex-wrap:wrap;gap:.65rem;margin-top:1rem}button{min-height:44px;padding:.7rem 1rem;background:#2360ac;color:white;border:1px solid #7cb3ff;border-radius:8px;font:inherit}
 button:focus-visible{outline:3px solid white;outline-offset:3px}.privacy{color:#bcc8da}.preview[hidden],button[hidden]{display:none}
-.location-banner{margin:.65rem 0;padding:.7rem .85rem;border:1px solid #5599f4;background:#153b69;border-radius:8px;font-weight:700}.location-banner[hidden]{display:none}
+.location-banner{position:absolute;z-index:1;inset:.65rem .65rem auto;margin:0;padding:.65rem .75rem;border:2px solid #16a45b;background:#60e595;color:#082a15;border-radius:4px;font-size:clamp(1rem,4.2vw,1.2rem);font-weight:800;line-height:1.2;text-align:center;overflow-wrap:anywhere;pointer-events:none}.location-banner::before{content:"✓";margin-inline-end:.45em}.location-banner[hidden]{display:none}
 
 main{box-sizing:border-box;padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
 .actions{margin:.5rem 0}.actions:has(button[hidden]+button[hidden]){display:none}
@@ -13,7 +13,7 @@ video{max-height:min(62vh,62dvh)}
 @media(max-width:390px){.actions button{flex:1 1 9rem}.privacy{font-size:.875rem}}
 @media(max-height:500px) and (orientation:landscape){
  main{max-width:680px;display:grid;grid-template-columns:minmax(130px,.65fr) minmax(0,1.35fr);gap:6px 12px;align-items:start}
- h1,#status,#locationBanner,.actions,.privacy{margin:0;grid-column:1}
+ h1,#status,.actions,.privacy{margin:0;grid-column:1}
  h1{font-size:1.2rem}.privacy{font-size:.8rem}.location-banner{padding:.4rem .55rem}
  .preview{grid-column:2;grid-row:1/span 5;align-self:start}
  video{max-height:calc(100dvh - 28px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}

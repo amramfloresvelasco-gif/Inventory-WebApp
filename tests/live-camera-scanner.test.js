@@ -1,6 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const scannerSource=fs.readFileSync('scanner/scanner.js','utf8');
+const scannerPage=fs.readFileSync('scanner/index.html','utf8'),scannerCss=fs.readFileSync('scanner/scanner.css','utf8');
+assert.match(scannerPage,/<div class="preview" id="preview" hidden>[\s\S]*?<p id="locationBanner" class="location-banner" role="status" aria-atomic="true" hidden><\/p>\s*<\/div>/);
+assert.match(scannerCss,/\.location-banner\{[^}]*position:absolute[^}]*background:#60e595/);
 const getScanner=new Function('document','window','location','history','navigator','globalThis','setTimeout','clearTimeout',
  scannerSource.replace("if(typeof document!=='undefined')startInventoryScanner();","")+
  '\nreturn {parseScannerRequest,scannerReplyMatches,startInventoryScanner};');
@@ -73,6 +76,7 @@ async function test(){
  assert.deepEqual(vibrations,[70]);
  assert.equal(stopped,false,'Location acceptance leaves the camera running');
  assert.equal(el('locationBanner').textContent,'Location set: TEST-001');
+ assert.equal(el('locationBanner').hidden,false,'Accepted location stays visible for first product');
  label='TEST-PRODUCT';
  for(let step=0;step<2;step++){const task=queue.filter(q=>q.delay===110&&!q.cancelled).at(-1);task.fn();}
  assert.equal(sent.at(-1).data.value,'TEST-PRODUCT');

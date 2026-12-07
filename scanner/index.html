@@ -6,13 +6,12 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>Inventory label scanner</title>
-<link rel="stylesheet" href="scanner.css?v=4">
+<link rel="stylesheet" href="scanner.css?v=5">
 <script defer src="decoder.js"></script><script defer src="scanner.js?v=4"></script>
 </head>
 <body>
 <main>
 <h1 id="heading">Inventory label scanner</h1>
-<p id="locationBanner" class="location-banner" hidden></p>
 <p id="status" role="status">Open this scanner from Counts.</p>
 <div class="actions">
 <button id="start" type="button" hidden>Start camera</button>
@@ -21,6 +20,7 @@
 <div class="preview" id="preview" hidden>
 <video id="camera" muted playsinline aria-label="Live rear-camera view"></video>
 <span class="guide" aria-hidden="true"></span>
+<p id="locationBanner" class="location-banner" role="status" aria-atomic="true" hidden></p>
 </div>
 <p class="privacy">Barcode reading happens on your phone. No photos are uploaded.</p>
 </main>

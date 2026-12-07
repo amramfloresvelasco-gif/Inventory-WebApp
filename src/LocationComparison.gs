@@ -140,15 +140,15 @@ function apiInventoryAdminLocationComparison(input) {
 
 
 /** Read counts and their correction/pallet journals from one consistent state. */
-function invLocationEntryView_(sessionId,products){
- const lock=LockService.getScriptLock();
- if(!lock.tryLock(4000))throw Error('Inventory is saving. Refresh the location entries in a moment.');
+function invLocationEntryView_(sessionId,products,lockHeld=false){
+ const lock=lockHeld?null:LockService.getScriptLock();
+ if(lock&&!lock.tryLock(4000))throw Error('Inventory is saving. Refresh the location entries in a moment.');
  let raw,audits,journal=[];
  try{
   raw=invRows_('CountEntries');
   audits=invRows_('CountEntryAudit');
   if(raw.some(r=>String(r.SessionID)===sessionId&&r.ParentEntryID))journal=invPalletJournalRows_();
- }finally{lock.releaseLock();}
+ }finally{if(lock)lock.releaseLock();}
  return invEntryLines_(raw,audits,journal,products,sessionId,null,true);
 }
 function invLocationEffectiveRows_(view){

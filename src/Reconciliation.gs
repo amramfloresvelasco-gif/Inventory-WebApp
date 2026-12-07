@@ -9,7 +9,7 @@ function invErpLocationReadiness_(map){
   for(const loc of map.locations)counts[loc.color]++;
   return {...counts,allGreen:map.allGreen,total:map.locations.length,issues:map.invalid.length};
 }
-function invReconciliationPreview_(sessionId) {
+function invReconciliationPreview_(sessionId,lockHeld=false) {
   const {row:session}=invWsSnapshotSession_(sessionId);
   if(String(session.Status).trim().toUpperCase()!=='OPEN')throw Error('There is no active session for this comparison.');
   const split=!!session.GroundedWSSnapshotID;
@@ -49,7 +49,7 @@ function invReconciliationPreview_(sessionId) {
   const officialMeta=invWsVersionMeta_(latest),originalMeta=invWsVersionMeta_(grounded);
   if(!officialRows||!originalRows||(officialMeta&&officialMeta.rows!==officialRows)||(originalMeta&&originalMeta.rows!==originalRows))
     throw Error('A linked WS snapshot has missing or unexpected saved balances.');
-  const view=invLocationEntryView_(sessionId,productRows);
+  const view=invLocationEntryView_(sessionId,productRows,lockHeld);
   const entries=invLocationEffectiveRows_(view);
   const locationMap=invBuildLocationComparison_(sessionId,invLocationRowsWithHistory_(invRows_('Locations'),view.rows),productRows,entries);
   const locations=new Map(locationMap.locations.map(x=>[x.locationId,x]));

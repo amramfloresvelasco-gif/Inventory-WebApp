@@ -25,7 +25,7 @@ const cx=vm.createContext({
  INV_ERP_REVIEW_STATUSES:['Match','Explained','Unexplained'],
  invRequireAdmin_:()=>{if(!allowed)throw Error('Administrator permission required');},
  invActiveCatalogSession_:x=>{if(x.sessionId!==active)throw Error('No active session');return active;},
- invSession_:()=>session,invReconciliationPreview_:()=>{assert(locked);return report;},
+ invSession_:()=>session,invReconciliationPreview_:(_id,lockHeld)=>{assert(locked);assert.equal(lockHeld,true);return report;},
  invErpReviewByItem_:(id,base)=>{assert.equal(id,'S1');assert.equal(base,'BASE');return reviews;},
  invProductIndexSha256_:s=>crypto.createHash('sha256').update(s).digest('hex'),
  LockService:{getScriptLock:()=>({tryLock(){assert(!locked);locked=true;return true;},releaseLock(){assert(locked);locked=false;}})},

@@ -233,6 +233,16 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <button id="setupImportLATEST" type="button" hidden disabled>Upload Latest WS Snapshot</button>
 <p id="setupResultLATEST" role="status"></p><ul id="setupIssuesLATEST"></ul></section>
 </div><p id="setupGlobalStatus" role="status"></p>
+<section id="physicalImportPanel" hidden aria-labelledby="physicalImportHeading">
+<h4 id="physicalImportHeading">Import Physical Counts</h4>
+<p class="muted">Import both teams together into an empty active session. Use the template or the original Inventory Log CSV. This does not change WS snapshots.</p>
+<label for="physicalImportFile">Physical counts CSV</label><input id="physicalImportFile" type="file" accept=".csv,text/csv">
+<div class="ws-action-row">
+<button id="physicalImportTemplate" type="button">Download CSV Template</button>
+<button id="physicalImportPreview" type="button" disabled>Preview Physical Counts</button>
+<button id="physicalImportSave" type="button" hidden disabled>Import Physical Counts</button>
+</div><p id="physicalImportStatus" role="status"></p><ul id="physicalImportIssues" hidden></ul>
+</section>
 <h4>Old Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden>
 <div class="users-header"><h3>Manage Users</h3><button id="addInventoryUser" type="button" disabled>Add User</button></div>
 <p class="muted">Administrator: Counts and administrative menus. Counter: Counts only once employee access is released. Inactive: no app access.</p>
@@ -884,6 +894,89 @@ el('saveUser').addEventListener('click',()=>{
   userMessage(error);loadAdmin();
  }).apiInventoryAdminUpsertUser({mode,email,role,status,revision:userEditing?.revision||''});
 });
+const physicalImport={id:null,generation:0,busy:false,review:'',csv:''};
+function physicalImportButtons(){
+ const file=el('physicalImportFile');
+ const allowed=!!physicalImport.id&&!physicalImport.busy;
+ file.disabled=!allowed;
+ el('physicalImportPreview').disabled=!allowed||!file.files?.length;
+ el('physicalImportSave').hidden=!physicalImport.review;
+ el('physicalImportSave').disabled=!allowed||!physicalImport.review;
+}
+function physicalImportMessage(message,issues=[]){
+ el('physicalImportStatus').textContent=message;
+ const ul=el('physicalImportIssues');
+ ul.replaceChildren();ul.hidden=!issues.length;
+ for(const issue of issues){
+  const li=document.createElement('li');
+  li.textContent=(issue.row?'CSV row '+issue.row+': ':'')+issue.message;
+  ul.append(li);
+ }
+}
+function syncPhysicalCountImport(session,known){
+ const id=known?session?.id||'':'';
+ el('physicalImportPanel').hidden=!id;
+ if(id===physicalImport.id)return;
+ Object.assign(physicalImport,{id,generation:physicalImport.generation+1,busy:false,review:'',csv:''});
+ el('physicalImportFile').value='';
+ physicalImportMessage('');
+ physicalImportButtons();
+}
+function physicalImportSummary(summary){
+ return summary.rows.toLocaleString()+' rows across '+summary.locations.toLocaleString()+' locations (Count 1: '+
+  summary.team1.toLocaleString()+', Count 2: '+summary.team2.toLocaleString()+').';
+}
+async function physicalImportRun(save){
+ const {id,generation,busy,review}=physicalImport;
+ if(!id||id!==activeSession()?.id||busy||data?.user?.role!=='administrator'||save&&!review)return;
+ if(save&&!window.confirm('Import these physical counts into '+(activeSession()?.name||id)+'? WS snapshots won’t change.'))return;
+ const current=()=>generation===physicalImport.generation&&id===activeSession()?.id;
+ physicalImport.busy=true;physicalImportButtons();
+ physicalImportMessage(save?'Saving the reviewed physical counts…':'Validating the CSV. No counts will be saved yet…');
+ const failure=error=>{
+  if(!current())return;
+  physicalImport.busy=false;physicalImport.review='';
+  physicalImportMessage(error?.message||String(error));
+  physicalImportButtons();
+ };
+ try{
+  if(!save){
+   physicalImport.review='';physicalImport.csv='';
+   const file=el('physicalImportFile').files?.[0];
+   if(!file||file.size>1000000)throw Error('Select a CSV file no larger than 1 MB.');
+   const csv=await file.text();if(!current())return;
+   physicalImport.csv=csv;
+  }
+  const run=invRun().withSuccessHandler(r=>{
+   if(!current())return;
+   physicalImport.busy=false;
+   if(save||r.alreadyImported){
+    physicalImport.review='';
+    physicalImportMessage((r.duplicate||r.alreadyImported?'These counts were already imported. ':'Imported ')+
+     physicalImportSummary(r.summary||r)+' Open Reconciliation to compare the counts.');
+   }else{
+    physicalImport.review=r.ready?r.review:'';
+    physicalImportMessage(r.ready?'Ready to import. '+physicalImportSummary(r.summary):
+     r.issueCount+' issue(s). No counts were imported.',r.issues||[]);
+   }
+   physicalImportButtons();
+  }).withFailureHandler(failure);
+  const body={sessionId:id,csv:physicalImport.csv};
+  if(save)run.apiInventoryAdminImportPhysicalCounts({...body,review,confirm:'IMPORT_PHYSICAL_COUNTS'});
+  else run.apiInventoryAdminPreviewPhysicalCounts(body);
+ }catch(error){failure(error);}
+}
+el('physicalImportFile').addEventListener('change',()=>{
+ physicalImport.review='';physicalImport.csv='';
+ physicalImportMessage('');physicalImportButtons();
+});
+el('physicalImportPreview').addEventListener('click',()=>physicalImportRun(false));
+el('physicalImportSave').addEventListener('click',()=>physicalImportRun(true));
+el('physicalImportTemplate').addEventListener('click',()=>{
+ const url=URL.createObjectURL(new Blob(['Team,Location,Item ID,Quantity,UOM,Notes\r\n'],{type:'text/csv'}));
+ const link=document.createElement('a');link.href=url;link.download='Physical Count Import Template.csv';
+ document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+});
 let sessionSaving=false,adminSessionHistory=[];
 function activeSession(){
  const list=data?.sessions;
@@ -891,6 +984,7 @@ function activeSession(){
 }
 function renderAdminSession(){
  const active=activeSession(),known=data?.user?.role==='administrator',openCount=data?.sessions?.length;
+ syncPhysicalCountImport(active,known);
  const canStart=known&&openCount===0;
  syncErpActiveSession(active);
  el('activeSessionName').textContent=active?'Active session: '+(active.name||active.id):

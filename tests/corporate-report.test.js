@@ -4,7 +4,7 @@ const ctx=vm.createContext({
  invRequireAdmin_:()=>{if(!allow)throw Error('Administrator permission required');},
  invActiveCatalogSession_:x=>{if(x.sessionId!==active)throw Error('No active session');return active;},
  invSession_:()=>({GroundedWSSnapshotID:'B1',LatestWSSnapshotID:'S2'}),
- invReconciliationPreview_:()=>{assert(locked);calls++;return report;},
+ invReconciliationPreview_:(_id,lockHeld)=>{assert(locked);assert.equal(lockHeld,true);calls++;return report;},
  invExecutiveSummaryStateFrom_:()=>ready?{ready:true,rows:[['Sample','Packaging',4,5,'Explained']]}:{ready:false,problems:['ERP still differs']},
  invSplitRegistered_:()=>({SnapshotID:'S2'}),invRows_:()=>[],invWsVersionMeta_:()=>({rawAt:'stamp'}),
  invCorpReadRaw_:()=>extra,

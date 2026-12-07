@@ -36,7 +36,7 @@ function invExecutiveSummaryState_(input){
  if(!lock.tryLock(10000))throw Error('Inventory is busy. Try checking again shortly.');
  try{
   const id=invActiveCatalogSession_(input),session=invSession_(id);
-  return invExecutiveSummaryStateFrom_(id,session);
+  return invExecutiveSummaryStateFrom_(id,session,session.GroundedWSSnapshotID&&session.LatestWSSnapshotID?invReconciliationPreview_(id,true):null);
  }finally{lock.releaseLock();}
 }
 

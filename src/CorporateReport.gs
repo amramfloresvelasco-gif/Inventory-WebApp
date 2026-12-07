@@ -49,7 +49,7 @@ function invCorporateInputs_(input,both){
   const id=invActiveCatalogSession_(input),session=invSession_(id);
   if(!session.GroundedWSSnapshotID||!session.LatestWSSnapshotID)
    return {ready:false,problems:['Load WS Baseline Inventory and a Latest WS Snapshot in Session.']};
-  const report=invReconciliationPreview_(id);
+  const report=invReconciliationPreview_(id,true);
   const executive=both?invExecutiveSummaryStateFrom_(id,session,report):null;
   if(executive&&!executive.ready)return executive;
   if(!report.bothTeamsStarted||report.invalid.length||report.locationReadiness?.issues)

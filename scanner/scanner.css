@@ -18,3 +18,5 @@ video{max-height:min(62vh,62dvh)}
  .preview{grid-column:2;grid-row:1/span 5;align-self:start}
  video{max-height:calc(100dvh - 28px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 }
+
+.preview.scan-accepted .guide{border-color:#61e597;box-shadow:0 0 0 3px #61e597}

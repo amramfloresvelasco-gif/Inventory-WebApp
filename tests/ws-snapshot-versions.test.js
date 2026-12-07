@@ -162,8 +162,8 @@ vm.runInContext(`
  invFreshConnectedWsPlan_=()=>invConnectedWsPlan_(...latest);
  invSessionProductRows_=(session,versions)=>invCatalogForSession_(session,versions);
 `,ctx);
-// ERP scope: ordinary FG at active count warehouses, all explicitly Tax-Paid WH FG,
-// and raw materials only at active warehouses flagged both Counts and Internal.
+// ERP scope: both ordinary and Tax-Paid FG require an active count warehouse;
+// raw materials also require Internal.
 {
  const [raw,fg,products,releases,subtypes,[berlin]]=latest;
  const [rawRef]=raw,[fgRef]=fg;
@@ -178,11 +178,12 @@ vm.runInContext(`
     ...fgRef,Commands:'fg-'+i,'Warehouse/Location':warehouse,CS:i+7,BTL:0}))];
  const plan=ctx.invConnectedWsPlan_(rawRows,fgRows,products,releases,subtypes,warehouseFlags);
  assert.equal(plan.issues.length,0,JSON.stringify(plan.issues));
- assert.equal(plan.warnings.length,0);
+ assert.equal(plan.warnings.length,1);
+ assert.match(plan.warnings[0],/Tax-Paid WH: Unmapped/);
  assert.equal(plan.excluded.rawWarehouse,3);
- assert.equal(plan.excluded.finishedWarehouse,3);
+ assert.equal(plan.excluded.finishedWarehouse,6);
  assert.deepEqual(Array.from(plan.balances.filter(r=>r[2]==='Case'&&r[1]!=='1610'),r=>[r[1],r[3]]),
-  [['2',7],['WS_TAX_PAID:no count',10],['WS_TAX_PAID:external',11],['WS_TAX_PAID:unmapped',12],['WS_TAX_PAID:inactive',13]]);
+  [['2',7],['WS_TAX_PAID:external',11]]);
  const invalidTax=ctx.invConnectedWsPlan_(raw,[...fg,{...fgRef,'Warehouse/Location':'Tax-Paid WH:'}],products,releases,subtypes,warehouseFlags);
  assert.match(invalidTax.issues.at(-1).reason,/Missing WS finished-good warehouse/);
 }

@@ -43,7 +43,7 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedC
  const cutoff=rawAt>fgAt?rawAt:fgAt;
  const byId=new Map(catalog.products.map(p=>[String(p.WSItemID),p]));
  const locations=new Map(),locationIds=new Set(),clean=v=>String(v??'').trim(),nameKey=v=>clean(v).replace(/^(?:Tax-Paid WH|WH):\s*/i,'').toLowerCase().replace(/\s+/g,' ');
- // Tax-Paid finished goods are scoped by the WS export, not SPIRITS flags.
+ // The SPIRITS Counts flag applies to every warehouse, including Tax-Paid.
  const taxPaidPrefix=/^Tax-Paid WH:\s*/i;
  const finishedWarehouses=new Set(),rawWarehouses=new Set();
  for(const row of warehouses){
@@ -91,9 +91,9 @@ function invConnectedWsPlan_(raw,fg,products,releases,subtypes,warehouses,fixedC
   if(!label||(taxPaid&&!name)){issues.push({id,reason:'Missing WS finished-good warehouse/location.'});continue;}
   // Keep tax-paid stock separate even when a bonded warehouse shares the same name.
   const warehouse=taxPaid?'WS_TAX_PAID:'+name:mapped;
-  if(!taxPaid&&(!warehouse||!finishedWarehouses.has(warehouse))){
+  if(!mapped||!finishedWarehouses.has(mapped)){
    excluded.finishedWarehouse++;
-   if(!warehouse&&/^WH:/i.test(label)&&(Number(r.CS)!==0||Number(r.BTL)!==0))unconfigured.add(label);
+   if(!mapped&&(taxPaid||/^WH:/i.test(label))&&(Number(r.CS)!==0||Number(r.BTL)!==0))unconfigured.add(label);
    continue;
   }
   const key=JSON.stringify([clean(r.Commands),id,warehouse,clean(r['Lot No. (YYMMDD)'])]);

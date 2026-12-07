@@ -113,7 +113,11 @@ const entryRpc={
   {id:'P-2',barcode:'',name:'Clear Bottle 1 L',category:'Packaging',uom:'EACH'},
   {id:'P-3',barcode:'FG-1',name:'Bottled Vodka',category:'Finished Good',uom:'CASE'},
   {id:'P-4',barcode:'CAP',name:'Cap',category:'Packaging',uom:'EACH'},
-  {id:'P-9',barcode:'FG-9',name:'Rye',category:'Finished Good',uom:'CASE'}
+  {id:'P-9',barcode:'FG-9',name:'Rye',category:'Finished Good',uom:'CASE'},
+  {id:'164965',barcode:'PACK1',name:'Kraft Carton Lid',category:'Packaging',uom:'EACH'},
+  {id:'165421',barcode:'PACK2',name:'Pallet Wrap',category:'Packaging',uom:'EACH'},
+  {id:'132970',barcode:'BLU12',name:'Pickers Blueberry Vodka 750mL/12pk',category:'Finished Good',uom:'CASE'},
+  {id:'132971',barcode:'BLU6',name:'Pickers Blueberry Vodka 750mL/6pk',category:'Finished Good',uom:'CASE'}
  ],locations:[
   {locationId:'LRA-C1-L1',barcode:'Scan-101',warehouse:'Lynnville',bay:'Bay 1'},
   {locationId:'Conflict-1',barcode:'Conflict-1',warehouse:'Lynnville',bay:'Bay 1'},
@@ -542,6 +546,66 @@ entryEl('teamPickA').events.click();
 assert.equal(entryEl('quantitiesTab').disabled,false);
 assert.equal(focusedEntry,'casesPerPallet');
 assert.equal(writes,beforeUnteamedScan);
+// Dictation only builds a reviewed draft, and never touches the write function on its own.
+function voiceCommand(value){
+ entryEl('openVoiceEntry').events.click();
+ assert.equal(entryEl('voiceDialog').open,true);
+ assert.equal(focusedEntry,'voiceCommand');
+ entryEl('voiceCommand').value=value;
+ entryEl('voiceReview').events.click();
+}
+const beforeVoice=writes;
+voiceCommand('Location LRA C one L one, item 164965, 1,500 units, keep location.');
+assert.equal(entryEl('reviewDialog').open,true);
+assert.equal(entryEl('reviewDialog').dataset.voiceAction,'stay');
+assert.equal(entryEl('preview').textContent,'Location: LRA-C1-L1\nProduct: Kraft Carton Lid\nTotal quantity: 1500 EACH');
+assert.equal(writes,beforeVoice);
+entryEl('reviewStay').events.click();
+assert.equal(writes,beforeVoice+1);
+assert.equal(sentRequest.productId,'164965');assert.equal(sentRequest.quantity,1500);assert.equal(sentRequest.locationId,'LRA-C1-L1');
+assert.equal(sentRequest.entryMethod,'Manual');
+onSuccess({ok:true,elapsedMs:20});
+assert.equal(entryEl('location').value,'LRA-C1-L1');
+voiceCommand('Item 165421, 1,000 units, change location');
+assert.equal(entryEl('reviewDialog').dataset.voiceAction,'change');
+assert.equal(entryEl('preview').textContent,'Location: LRA-C1-L1\nProduct: Pallet Wrap\nTotal quantity: 1000 EACH');
+entryEl('reviewChange').events.click();
+assert.equal(sentRequest.locationId,'LRA-C1-L1','Change location still saves to the current location');
+assert.equal(entryEl('location').value,'LRA-C1-L1','The location is not cleared until the save succeeds');
+onSuccess({ok:true,elapsedMs:21});
+assert.equal(entryEl('location').value,'');
+voiceCommand('Item 165421, 10 units, keep location');
+assert.match(entryEl('voiceStatus').textContent,/location first/);entryEl('voiceCancel').events.click();
+voiceCommand('Location LRA-C1-L1, Pickers Blueberry Vodka, ten cases and five loose bottles, keep location');
+assert.equal(entryEl('reviewDialog').open,false);
+assert.equal(entryEl('voiceProductChoices').children.length,2);
+assert.equal(entryEl('location').value,'','Ambiguous product never changes the current location');
+const choice=entryEl('voiceProductChoices').children.find(b=>b.textContent.includes('12pk'));
+choice.events.click();
+assert.equal(entryEl('preview').textContent,'Location: LRA-C1-L1\nProduct: Pickers Blueberry Vodka 750mL/12pk\nTotal cases: 10\nLoose bottles: 5');
+assert.equal(writes,beforeVoice+2);
+entryEl('reviewEdit').events.click();
+voiceCommand('Pickers Blueberry Vodka 750 mL 12-pack, ten cases, keep location');
+assert.equal(entryEl('reviewDialog').open,true);
+assert.match(entryEl('preview').textContent,/750mL\/12pk/);entryEl('reviewEdit').events.click();
+voiceCommand('Item one six four nine six five, fifteen hundred units, keep location');
+assert.equal(entryEl('preview').textContent,'Location: LRA-C1-L1\nProduct: Kraft Carton Lid\nTotal quantity: 1500 EACH');
+entryEl('reviewEdit').events.click();
+for(const [input,error] of [
+ ['Item 132970, 10 units, keep location',/cases or loose bottles/],
+ ['Item 164965, 10 cases, keep location',/say units/],
+ ['Item 164965, 1,2 units, keep location',/whole quantity/],
+ ['Item 164965, 10.5 units, keep location',/whole quantity/],
+ ['Item 164965, minus ten units, keep location',/whole quantity/],
+ ['Location CONFLICT-1, item 164965, 10 units',/ambiguous/],
+ ['Location WRONG-99, item 164965, 10 units',/Location not found/],
+ ['Item 000000, 10 units',/Product not found/],
+]){
+ voiceCommand(input);assert.match(entryEl('voiceStatus').textContent,error);
+ assert.equal(entryEl('reviewDialog').open,false);assert.equal(entryEl('location').value,'LRA-C1-L1');
+ assert.equal(writes,beforeVoice+2);entryEl('voiceCancel').events.click();
+}
+console.log('Voice Entry: dictated IDs/names, stay/change, units, ambiguity, and required confirmation passed');
 require('./camera-barcode.test.js');
 require('./live-camera-scanner.test.js');
 console.log('Count entry filters, no-write review, and location conditions passed');

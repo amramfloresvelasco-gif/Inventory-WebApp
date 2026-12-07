@@ -2,7 +2,13 @@
 
 Inventory defaults to local Photo scan with no external tab. The old personal site is never a fallback. Counts and My Entries retain manual input and Photo scan when live scanning is off; this does not change the employee access gate.
 
-## Deploy the optional live camera
+## Quick setup: Cloudflare Pages
+
+Use a work-owned Cloudflare account and Direct Upload with the five scanner assets at the root of a ZIP or folder. No GitHub connection or custom DNS is required. Use the exact production project hostname shown after deployment, such as `bmd-inventory-scan.pages.dev`, not a preview address. Inspect the deployed files before enabling.
+
+Set `INVENTORY_LIVE_SCANNER_HOST` to that bare production hostname. The app accepts scanner messages only from the configured HTTPS origin, the scanner window it opened, and the matching request. Other Pages projects aren't trusted. The static scanner is public; the Google app's existing sign-in and Counts checks still control all Inventory access and saves.
+
+## Alternate setup: company HTTPS hostname
 
 1. Have IT approve a dedicated HTTPS subdomain directly under `bsbco.com` (for example, `scan.bsbco.com`). Use company-controlled hosting and DNS. The subdomain root must serve the scanner without cross-origin redirects.
 2. From the repository root, run `node scripts/build-company-scanner.js company-scanner-dist` with a new output directory. Host only the generated files at the subdomain root. The bundle contains static scanner assets and the vendored decoder, not the Inventory database or credentials.

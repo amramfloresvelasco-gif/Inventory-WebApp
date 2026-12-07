@@ -27,7 +27,7 @@ function invExecutiveSummaryPlan_(report,reviews){
  if(unverified)problems.push(unverified+' item(s) do not have a verified physical count or usable quantity.');
  if(mismatched)problems.push(mismatched+' item(s) still differ between Inventory Count and Latest WS Snapshot.');
  if(missing)problems.push(missing+' Summary row(s) need a Status in ERP Comparison.');
- rows.sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true,sensitivity:'base'})||a[1].localeCompare(b[1])||a[2]-b[2]||a[3]-b[3]||a[4].localeCompare(b[4]));
+ rows.sort((a,b)=>a[1].localeCompare(b[1])||a[0].localeCompare(b[0],undefined,{numeric:true,sensitivity:'base'})||a[2]-b[2]||a[3]-b[3]||a[4].localeCompare(b[4]));
  return {rows,problems};
 }
 

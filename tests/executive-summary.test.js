@@ -42,6 +42,9 @@ const p=ready();
 assert.equal(p.ready,true);
 assert.equal(p.rows.length,4);
 const cells=JSON.parse(JSON.stringify(p.rows));
+assert.deepEqual(cells.map(row=>row.slice(0,2)),[
+ ['=Damaged & <removed>','Finished Goods'],['Loose bottles','Finished Goods'],['Same stock','Finished Goods'],['New stock','Packaging']
+],'Executive rows group by material class before sorting by name');
 assert(cells.some(x=>x[2]===5&&x[3]===0&&x[4]==='Explained'));
 assert(cells.some(x=>x[2]===0&&x[3]===5&&x[4]==='Unexplained'));
 assert(cells.some(x=>x[2]===8&&x[3]===8&&x[4]==='Match'));
@@ -61,6 +64,9 @@ assert.match(parts['xl/workbook.xml'],/<sheet name="Summary"/);
 assert.match(parts['xl/worksheets/sheet1.xml'],/=Damaged &amp; &lt;removed&gt;/);
 assert(!parts['xl/worksheets/sheet1.xml'].includes('<f>'));
 assert(!parts['xl/worksheets/sheet1.xml'].includes('DO NOT EXPORT'));
+const exportedSheet=parts['xl/worksheets/sheet1.xml'];
+assert(exportedSheet.indexOf('Loose bottles')<exportedSheet.indexOf('Same stock'));
+assert(exportedSheet.indexOf('Same stock')<exportedSheet.indexOf('New stock'));
 if(process.argv[2])fs.writeFileSync(process.argv[2],JSON.stringify(parts));
 rows[3].officialWS=2;
 assert.match(ready().problems[0],/still differ/,'Hidden zero-to-zero row can still block export');

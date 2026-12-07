@@ -300,6 +300,22 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <button id="loadErpComparison" type="button" disabled>Compare counts vs ERP</button></div>
 <div id="erpLocationWarning" class="erp-location-warning" hidden><p id="erpLocationWarningText" role="alert"></p>
 <button id="erpOpenLocationComparison" class="inventory-link" type="button">Open Location Comparison</button></div>
+<details id="erpMonthlyHistoryPanel"><summary>Monthly inventory history</summary>
+<p class="muted">Pick the month of this inventory to see the six months before it. Expand an item and click Load History. Historical files never change this session.</p>
+<label for="erpHistoryAnchor">Month of this inventory</label><input id="erpHistoryAnchor" type="month" min="2000-01" max="2099-12">
+<h4>Upload a historical dataset</h4>
+<p class="muted">Upload one month and one dataset at a time. Counts can use the original Inventory Log. For WS use a prepared CSV, or select the original WS raw materials and finished goods CSVs together. Baseline and Latest are separate.</p>
+<label for="erpHistoryUploadMonth">Month to upload</label><input id="erpHistoryUploadMonth" type="month" min="2000-01" max="2099-12">
+<label for="erpHistoryKind">Dataset</label><select id="erpHistoryKind">
+<option value="counts">Physical counts</option><option value="baseline">WS Baseline Inventory</option><option value="latest">Latest WS Snapshot</option></select>
+<label for="erpHistoryFiles">Historical CSV file(s)</label><input id="erpHistoryFiles" type="file" accept=".csv,text/csv" multiple>
+<p><label><input id="erpHistoryScope" type="checkbox" style="width:auto"> Use the current SPIRITS warehouse filters if I select original WS exports</label>
+<label><input id="erpHistoryLegacy" type="checkbox" style="width:auto"> I checked this older count log and accept its shared row IDs or blank Script Finished flags</label></p>
+<div class="ws-action-row"><button id="erpHistoryTemplate" type="button">Download History Template</button>
+<button id="erpHistoryPreview" type="button">Preview History Upload</button>
+<button id="erpHistorySave" type="button" disabled>Save Historical Dataset</button></div>
+<p id="erpHistoryUploadStatus" role="status"></p><ul id="erpHistoryIssues"></ul>
+</details>
 <p id="erpComparisonStatus" role="status"></p><p id="erpReviewStatus" role="status"></p><div id="erpComparisonResults"></div>
 <dialog id="erpNoteDialog" aria-labelledby="erpNoteTitle"><form id="erpNoteForm">
 <h3 id="erpNoteTitle">Edit Note</h3><p id="erpNoteItem"></p>
@@ -1348,6 +1364,132 @@ function erpVisibleItems(){
  });
 }
 function erpItemLabel(x){return String(x.name||'').trim()||'Unnamed item';}
+const erpHistoryUpload={busy:false,review:null,revision:0};
+const erpHistoryCache=new Map();
+function erpHistoryMonthValid(month){return /^20\d{2}-(0[1-9]|1[0-2])$/.test(month);}
+function erpHistoryFormatUnits(units){
+ if(!units||!Object.keys(units).length)return 'Not recorded';
+ return Object.entries(units).filter(([,qty],i,a)=>qty!==0||a.every(([,n])=>n===0))
+  .map(([unit,qty])=>Number(qty).toLocaleString(undefined,{maximumFractionDigits:6})+' '+unit).join(' + ');
+}
+function erpHistoryValue(v,isCount){
+ if(!v)return 'Not uploaded';
+ if(v.recorded===false)return 'Item not recorded';
+ if(v.units)return erpHistoryFormatUnits(v.units);
+ return isCount?'Review: A '+erpHistoryFormatUnits(v.teamA)+' / B '+erpHistoryFormatUnits(v.teamB):'Not recorded';
+}
+function erpHistoryRender_(result,target){
+ target.replaceChildren();
+ const overview=erpDetailTable('Previous six months',['Inventory month','Physical counts','WS Baseline','Latest WS Snapshot']);
+ for(const entry of result.months){
+  const label=new Date(entry.month+'-01T00:00:00Z').toLocaleDateString(undefined,{year:'numeric',month:'short',timeZone:'UTC'});
+  erpDetailLine(overview.body,[label,erpHistoryValue(entry.counts,true),erpHistoryValue(entry.baseline,false),erpHistoryValue(entry.latest,false)],true);
+ }
+ const scroller=document.createElement('div');scroller.className='product-change-scroll';scroller.append(overview.table);target.append(scroller);
+ for(const entry of result.months){
+  if(!['counts','baseline','latest'].some(k=>entry[k]?.recorded))continue;
+  const details=document.createElement('details'),title=document.createElement('summary');title.textContent=entry.month+' location and warehouse details';details.append(title);
+  for(const [key,label] of [['counts','Physical counts by location'],['baseline','WS Baseline by warehouse/location'],['latest','Latest WS Snapshot by warehouse/location']]){
+   const data=entry[key];if(!data?.locations.length)continue;
+   const t=erpDetailTable(label,[(key==='counts'?'Location':'Warehouse / location'),'Quantity']);
+   for(const line of data.locations)erpDetailLine(t.body,[line.label,erpHistoryValue(line,key==='counts')],true);
+   const group=document.createElement('div');group.className='product-change-scroll';group.append(t.table);details.append(group);
+   const notes=document.createElement('p');notes.className='muted';
+   notes.textContent='Source: '+(data.sources||[]).join(', ')+(data.scope==='current-spirits'?' · current SPIRITS warehouse filters applied':data.scope==='reviewed-legacy'?' · legacy row IDs or blank flags reviewed':'')
+    +(data.packConflict?' · multiple historical case packs; no conversion applied':'')+
+    (data.locationsTruncated?' · additional locations not shown':'');
+   details.append(notes);
+  }
+  target.append(details);
+ }
+}
+function erpHistoryItemControl_(item){
+ const area=document.createElement('section'),h=document.createElement('h4'),button=document.createElement('button'),
+  status=document.createElement('p'),results=document.createElement('div');
+ h.textContent='Monthly history';button.type='button';button.textContent='Load History (Previous 6 Months)';
+ status.setAttribute('role','status');area.append(h);area.append(button);area.append(status);area.append(results);
+ const currentMonth=()=>el('erpHistoryAnchor').value;
+ const itemSession=erpReport?.sessionId;
+ function draw(data){erpHistoryRender_(data,results);status.textContent='';}
+ const existing=()=>erpHistoryCache.get(JSON.stringify([itemSession,currentMonth(),item.id]));
+ if(existing())draw(existing());
+ button.addEventListener('click',()=>{
+  const month=currentMonth(),sessionId=erpReport?.sessionId;
+  if(!erpHistoryMonthValid(month)){
+   el('erpMonthlyHistoryPanel').open=true;el('erpHistoryAnchor').focus();
+   status.textContent='Choose the month of this inventory first.';return;
+  }
+  if(!sessionId||itemSession!==sessionId||button.disabled)return;
+  const key=JSON.stringify([sessionId,month,item.id]),cached=erpHistoryCache.get(key);
+  if(cached){draw(cached);return;}
+  button.disabled=true;status.textContent='Loading past months…';
+  const rev=erpHistoryUpload.revision,current=()=>erpReport?.sessionId===sessionId&&currentMonth()===month&&rev===erpHistoryUpload.revision;
+  const fail=e=>{button.disabled=false;if(current())status.textContent=e?.message||String(e);};
+  try{invRun().withSuccessHandler(r=>{
+   button.disabled=false;if(!current())return;
+   if(r?.sessionId!==sessionId||r.month!==month||r.itemId!==item.id||r.months?.length!==6){fail(Error('History could not be verified.'));return;}
+   if(erpHistoryCache.size>=35)erpHistoryCache.delete(erpHistoryCache.keys().next().value);
+   erpHistoryCache.set(key,r);draw(r);
+  }).withFailureHandler(fail).apiInventoryAdminMonthlyItemHistory({sessionId,month,itemId:item.id});}catch(e){fail(e);}
+ });
+ return area;
+}
+function erpHistoryUploadControls_(){
+ const busy=erpHistoryUpload.busy;
+ for(const id of ['erpHistoryUploadMonth','erpHistoryKind','erpHistoryFiles','erpHistoryScope','erpHistoryLegacy','erpHistoryPreview'])el(id).disabled=busy;
+ el('erpHistorySave').disabled=busy||!erpHistoryUpload.review;
+}
+function erpHistoryUploadChange_(){
+ erpHistoryUpload.review=null;el('erpHistoryUploadStatus').textContent='';el('erpHistoryIssues').replaceChildren();
+ erpHistoryUploadControls_();
+}
+async function erpHistoryPreview_(){
+ if(erpHistoryUpload.busy)return;
+ const month=el('erpHistoryUploadMonth').value,kind=el('erpHistoryKind').value,
+  files=Array.from(el('erpHistoryFiles').files||[]),status=el('erpHistoryUploadStatus'),issues=el('erpHistoryIssues');
+ erpHistoryUploadChange_();
+ if(!erpHistoryMonthValid(month)||!files.length||files.length>2||files.reduce((s,f)=>s+f.size,0)>2000000){
+  status.textContent='Choose a month and one or two CSV files, up to 2 MB combined.';return;
+ }
+ erpHistoryUpload.busy=true;erpHistoryUploadControls_();status.textContent='Validating without saving…';
+ const finish=()=>{erpHistoryUpload.busy=false;erpHistoryUploadControls_();};
+ const failed=e=>{status.textContent=e?.message||String(e);finish();};
+ try{
+  const payload={month,kind,acknowledgeScope:el('erpHistoryScope').checked,acknowledgeLegacy:el('erpHistoryLegacy').checked,files:await Promise.all(files.map(async f=>({name:f.name,csv:await f.text()})))};
+  invRun().withSuccessHandler(r=>{
+   if(r?.ready&&r.review&&r.month===month&&r.kind===kind){
+    erpHistoryUpload.review={payload,review:r.review,replace:r.replace===true};
+    status.textContent=r.rows.toLocaleString()+' rows ready'+(r.skipped?' · '+r.skipped+' rows excluded':'')+
+     (r.legacyReviewed?' · '+r.legacyReviewed+' legacy rows accepted after your review':'')+
+     (r.replace?' · This will replace the visible version of this month’s dataset.':'')+'.';
+   }else{
+    status.textContent=(r?.errorCount||'Historical')+' issue(s). No data saved.';
+    for(const problem of r?.issues||[]){const li=document.createElement('li');li.textContent=[problem.file,problem.row?'row '+problem.row:'',problem.message].filter(Boolean).join(' · ');issues.append(li);}
+   }
+   finish();
+  }).withFailureHandler(failed).apiInventoryAdminPreviewMonthlyHistory(payload);
+ }catch(e){failed(e);}
+}
+function erpHistorySave_(){
+ const s=erpHistoryUpload.review, status=el('erpHistoryUploadStatus');
+ if(!s||erpHistoryUpload.busy)return;
+ if(s.replace&&!confirm('Replace the visible '+s.payload.kind+' dataset for '+s.payload.month+'? The earlier version will be retained.'))return;
+ erpHistoryUpload.busy=true;erpHistoryUploadControls_();status.textContent='Saving historical data…';
+ const finish=()=>{erpHistoryUpload.busy=false;erpHistoryUploadControls_();};
+ const failed=e=>{erpHistoryUpload.review=null;status.textContent=e?.message||String(e);finish();};
+ try{invRun().withSuccessHandler(r=>{
+  if(r?.month!==s.payload.month||r.kind!==s.payload.kind||!r.snapshotId){failed(Error('The historical save could not be verified.'));return;}
+  erpHistoryUpload.review=null;erpHistoryUpload.revision++;erpHistoryCache.clear();
+  status.textContent='Saved '+r.rows.toLocaleString()+' rows for '+r.month+'. The active session is unchanged.';finish();
+  if(erpReport)renderErpComparison();
+ }).withFailureHandler(failed).apiInventoryAdminSaveMonthlyHistory({...s.payload,review:s.review,replace:s.replace});}catch(e){failed(e);}
+}
+function erpHistoryDownloadTemplate_(){
+ const kind=el('erpHistoryKind').value,counts=kind==='counts',
+  text=counts?'Team,Location,Warehouse,Bay,Item ID,Quantity,UOM,Units per Case\r\n':
+   'WSItemID,Warehouse,Location,Bay,UOM,Quantity,UnitsPerCase\r\n';
+ reportFileDownload({filename:'Inventory History '+(counts?'Counts':'WS')+' Template.csv',mimeType:'text/csv',base64:btoa(text)});
+}
 function erpDetailTable(title,headers){
  const table=document.createElement('table'),caption=document.createElement('caption');
  caption.textContent=title;table.append(caption);
@@ -1402,6 +1544,7 @@ function renderErpLocationBreakdown(item,show,detailId){
   erpDetailLine(baseline.body,[showCount(item.originalWS),show(item.baselineUnits.cases),show(item.baselineUnits.bottles)]);
   region.append(baseline.table);
  }
+ region.append(erpHistoryItemControl_(item));
  return row;
 }
 function renderErpComparison(){
@@ -2046,6 +2189,12 @@ for(const c of Object.values(reportInputs)){
 el('downloadCorporate').addEventListener('click',corporateReportRequest);
 el('inventoryArchivePeriod').addEventListener('input',inventoryArchiveControls);
 el('inventoryArchiveSave').addEventListener('click',inventoryArchiveRequest);
+el('erpHistoryAnchor').addEventListener('change',()=>{if(erpReport)renderErpComparison();});
+for(const id of ['erpHistoryUploadMonth','erpHistoryKind','erpHistoryFiles','erpHistoryScope','erpHistoryLegacy'])
+ el(id).addEventListener('change',erpHistoryUploadChange_);
+el('erpHistoryPreview').addEventListener('click',erpHistoryPreview_);
+el('erpHistorySave').addEventListener('click',erpHistorySave_);
+el('erpHistoryTemplate').addEventListener('click',erpHistoryDownloadTemplate_);
 el('executiveSummaryCheck').addEventListener('click',()=>executiveSummaryRequest(false));
 el('executiveSummaryDownload').addEventListener('click',()=>executiveSummaryRequest(true));
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{

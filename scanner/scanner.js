@@ -28,29 +28,27 @@ function scannerReplyMatches(event,opener,request){
 }
 function startInventoryScanner(){
  const el=id=>document.getElementById(id),status=el('status'),start=el('start'),back=el('back'),video=el('camera');
- const feedbackButton=el('feedback');
  const opener=window.opener,req=parseScannerRequest(location.hash);
  if(!req||!opener)return;
  history.replaceState(null,'',location.pathname);
  el('heading').textContent=req.target==='location'?'Scan location':'Scan product';
  back.hidden=false;
  let stream=null,timer=null,ackTimer=null,generation=0,running=false,waiting=false,last='',stable=0,rejected='',frameNo=0,lastAt=0;
- let authorized=req.flow!=='wait',audio=null,returnTimer=null,feedbackTapped=false;
+ let authorized=req.flow!=='wait',audio=null,returnTimer=null,flashTimer=null;
  const Audio=globalThis.AudioContext||globalThis.webkitAudioContext;
  const canVibrate=typeof navigator.vibrate==='function';
- function showFeedbackButton(){
-  feedbackButton.hidden=!(Audio&&audio?.state!=='running'||canVibrate&&!feedbackTapped&&!navigator.userActivation?.hasBeenActive);
- }
  function armFeedback(){
   try{
    if(Audio){
     audio??=new Audio();
-    if(audio.state!=='running')audio.resume().then(showFeedbackButton).catch(()=>{});
+    if(audio.state!=='running')audio.resume().catch(()=>{});
    }
   }catch(_){}
-  showFeedbackButton();
  }
  function cueAccepted(skipSound){
+  const indicator=el('preview').classList;
+  clearTimeout(flashTimer);indicator?.add('scan-accepted');
+  flashTimer=setTimeout(()=>indicator?.remove('scan-accepted'),320);
   let playing=false,pulsing=false;
   try{if(canVibrate)pulsing=navigator.vibrate(70)===true;}catch(_){}
   try{
@@ -63,7 +61,6 @@ function startInventoryScanner(){
   }catch(_){}
   return playing||pulsing;
  }
- feedbackButton.addEventListener('click',()=>{feedbackTapped=true;armFeedback();});
  armFeedback();
  function displayLocation(value){
   if(typeof value!=='string'||!value||value.length>200)return;
@@ -76,10 +73,10 @@ function startInventoryScanner(){
   for(const track of stream?.getTracks()||[])track.stop();
   stream=null;video.srcObject=null;el('preview').hidden=true;
  };
- const leave=()=>{clearTimeout(returnTimer);stop();try{opener.focus();}catch(_){}window.close();};
+ const leave=()=>{clearTimeout(returnTimer);clearTimeout(flashTimer);stop();try{opener.focus();}catch(_){}window.close();};
  function failed(message){stop();status.textContent=message;start.hidden=false;}
  back.addEventListener('click',()=>{ping('cancel');leave();});
- window.addEventListener('pagehide',()=>{clearTimeout(returnTimer);stop();});
+ window.addEventListener('pagehide',()=>{clearTimeout(returnTimer);clearTimeout(flashTimer);stop();});
  window.addEventListener('message',event=>{
   if(!scannerReplyMatches(event,opener,req))return;
   if(event.data.type==='start'&&!authorized&&req.flow==='wait'){
@@ -142,7 +139,7 @@ function startInventoryScanner(){
    if(current===generation)failed(e?.name==='NotAllowedError'?'Camera access was not allowed. Allow it and try again, or return to Counts and use Photo scan.':'Could not start the camera. Try again or use Photo scan in Counts.');
   }
  }
- start.addEventListener('click',()=>{feedbackTapped=true;armFeedback();begin();});
+ start.addEventListener('click',()=>{armFeedback();begin();});
  if(authorized)begin();
  else{status.textContent='Waiting for Counts to confirm the save…';ping('ready');}
 }

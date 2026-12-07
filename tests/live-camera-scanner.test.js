@@ -44,10 +44,10 @@ async function test(){
  assert.equal(closed,true);assert.equal(stopped,true,'Accepted result releases camera');
  const savedHash=hash().replace('target=product','target=location')+'&flow=wait';
  queue.length=0;sent.length=0;permissions.length=0;closed=false;stopped=false;
- let allowSound=false,heard=0;const vibrations=[];
+ let heard=0;const vibrations=[];
  class FakeAudioContext{
   constructor(){this.state='suspended';this.currentTime=0;this.destination={};}
-  resume(){if(allowSound)this.state='running';return Promise.resolve();}
+  resume(){this.state='running';return Promise.resolve();}
   createOscillator(){return {frequency:{},connect(){},start(){heard++;},stop(){}};}
   createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}
  }
@@ -58,10 +58,8 @@ async function test(){
  waitScanner.startInventoryScanner();
  assert.deepEqual(sent.map(x=>x.data.type),['ready']);
  assert.equal(permissions.length,0,'A reserved scanner cannot turn on camera until Counts verifies the save');
- assert.equal(el('feedback').hidden,false,'Blocked sound offers a tap to enable feedback');
- allowSound=true;el('feedback').events.click();
- assert.equal(el('feedback').hidden,true);
- assert.equal(heard,0,'Enabling feedback is not a successful-scan cue');
+ assert.equal(el('feedback').events.click,undefined,'No separate feedback tap is registered');
+ assert.equal(heard,0,'Arming audio automatically is not a successful-scan cue');
  windowEvents.message({...ack,data:{...ack.data,type:'start'}});
  for(let i=0;i<5;i++)await Promise.resolve();
  assert.equal(permissions.length,1);

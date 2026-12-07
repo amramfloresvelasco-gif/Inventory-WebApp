@@ -521,6 +521,27 @@ assert.equal(entryEl('preview').textContent,'Location: ONLY-01\nProduct: Bottled
 assert.equal(writes,beforeGreenPreview,'Review does not write any rows');
 entryEl('reviewEdit').events.click();
 assert.equal(entryEl('notes').value,'Kept in the saved record only');
+// Start-of-session scan: no team yet, but don't close or refocus Counts on location.
+entryEl('team').value='';entryEl('team').events.change();
+const beforeUnteamedScan=writes;focusedEntry=null;blockPopup=false;
+entryEl('scanLocation').events.click();
+const unteamed=activePopup();
+scannerEvent(unteamed,'result','lra-c1-l1');
+assert.equal(unteamed.posts.at(-1).type,'next-product');
+assert.equal(unteamed.posts.at(-1).location,'LRA-C1-L1');
+assert.equal(focusedEntry,null,'Location-to-item handoff does not refocus the Counts tab');
+assert.equal(unteamed.closed,false);
+scannerEvent(unteamed,'result','FG-1');
+assert.equal(unteamed.posts.at(-1).type,'accepted');
+assert.equal(entryEl('quantityProductName').textContent,'Bottled Vodka');
+assert.match(entryEl('productStatus').textContent,/Choose a counting team/);
+assert.equal(entryEl('quantitiesTab').disabled,true);
+assert.equal(entryEl('submitCount').disabled,true);
+assert.equal(writes,beforeUnteamedScan,'Scanning cannot save before or after team selection');
+entryEl('teamPickA').events.click();
+assert.equal(entryEl('quantitiesTab').disabled,false);
+assert.equal(focusedEntry,'casesPerPallet');
+assert.equal(writes,beforeUnteamedScan);
 require('./camera-barcode.test.js');
 require('./live-camera-scanner.test.js');
 console.log('Count entry filters, no-write review, and location conditions passed');

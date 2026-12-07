@@ -18,4 +18,4 @@ Set `INVENTORY_LIVE_SCANNER_HOST` to that bare production hostname. The app acce
 
 ### Scan feedback
 
-Re-upload a fresh ZIP to the existing project after scanner changes. An accepted barcode gives a short tone and, where the browser allows it, a vibration. If the browser blocks feedback, the scanner offers an **Enable scan feedback** button. Test both location and product on the actual devices; vibration is not available in iPhone Safari. No feedback is triggered by a rejected or unauthenticated result.
+Re-upload a fresh ZIP to the existing project after scanner changes. An accepted barcode gives a short tone and, where the browser allows it, a vibration. There is no separate feedback button. A successful location scan keeps the camera open and flashes a visual cue even if the browser blocks sound or vibration. Test both location and product on the actual devices; vibration is not available in iPhone Safari. No feedback is triggered by a rejected or unauthenticated result.

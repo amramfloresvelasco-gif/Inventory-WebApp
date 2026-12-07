@@ -592,7 +592,12 @@ function locationCondition(){
 }
 function clearLocationCondition(){for(const id of conditionIds)el(id).checked=false;}
 function renderTeam(){el('countWorkspace').dataset.team=el('team').value;}
-el('team').addEventListener('change',()=>{renderTeam();setSaveButtons();});
+el('team').addEventListener('change',()=>{
+ renderTeam();setSaveButtons();
+ if(scannedProduct?.awaitingTeam&&canEnterQuantities()){
+  scannedProduct.awaitingTeam=false;openProductQuantities();
+ }
+});
 for(const team of ['A','B'])el('teamPick'+team).addEventListener('click',()=>{
  if(busy||pending||!readiness||el('team').disabled||el('team').value===team)return;
  el('team').value=team;el('team').dispatchEvent(new Event('change',{bubbles:true}));
@@ -901,7 +906,7 @@ function reserveLiveScan(target,flow){
  if(!nonce||typeof window.open!=='function'||!window.location?.origin)return null;
  endLiveScan(true);
  const url=new URL(scannerUrl);
- url.searchParams.set('v','3');
+ url.searchParams.set('v','4');
  url.hash=new URLSearchParams({target,nonce,origin:window.location.origin,flow}).toString();
  armCountsScanAudio();
  let popup;
@@ -948,13 +953,16 @@ function onInventoryScanMessage(event){
    applyHistoryScan(current.target,value);
    endLiveScan(false);closeCameraScan();sendLiveScan(current,'accepted',countsScanFeedbackFallback(event.data.audioReady));return;
   }
-  if(!value||el(current.target).disabled||busy||pending||!el('myEntriesView').hidden)throw Error('Counts is not ready for this scan.');
+  const nextItem=current.target==='product'&&!!current.chainedLocation;
+  const canStageItem=!!(readiness&&el('session').value&&productsReady&&current.chainedLocation===resolvedLocation?.locationId&&locationCondition()==='COUNT');
+  if(!value||busy||pending||storageBlocked||!el('myEntriesView').hidden||(nextItem?!canStageItem:el(current.target).disabled))
+   throw Error('Counts is not ready for this scan.');
   const match=cameraScanMatch(current.target,value);
   cameraFlowEnabled=true;
   if(current.target==='location'){
-   applyCameraLocation(match);
-   if(contextReady()&&locationCondition()==='COUNT'){
-    current.target='product';cameraTarget='product';
+   applyCameraLocation(match,false);
+   if(readiness&&el('session').value&&productsReady&&locationCondition()==='COUNT'){
+    current.chainedLocation=match.locationId;current.target='product';cameraTarget='product';
     sendLiveScan(current,'next-product',{location:match.locationId,...countsScanFeedbackFallback(event.data.audioReady)});
     return;
    }
@@ -996,17 +1004,22 @@ function cameraScanMatch(target,value){
  if(!barcode&&!item)throw Error('That code does not match an active product barcode or item ID.');
  return barcode||item;
 }
-function applyCameraLocation(match){
+function applyCameraLocation(match,focus=true){
  if(resolvedLocation&&resolvedLocation.locationId!==match.locationId){
   selectedByName=null;scannedProduct=null;el('product').value='';el('notes').value='';resetQuantities();
  }
  el('manualLocation').checked=false;el('manualFields').hidden=true;
  el('location').value=match.locationId;resolveLocation();
- (contextReady()?el('product'):el('team').hidden?el('location'):el('team')).focus();
+ if(focus)(contextReady()?el('product'):el('teamPickA')).focus();
 }
 function applyCameraProduct(value,match){
- selectedByName=null;scannedProduct={value,product:match};
- el('product').value=value;update();setSaveButtons();openProductQuantities();
+ const awaitingTeam=!['A','B'].includes(el('team').value);
+ selectedByName=null;scannedProduct={value,product:match,awaitingTeam};
+ el('product').value=value;update();setSaveButtons();
+ if(awaitingTeam){
+  el('productStatus').textContent=match.name+' scanned. Choose a counting team to enter quantities.';
+  el('teamPickA').focus();
+ }else openProductQuantities();
 }
 function applyHistoryScan(target,value){
  if(!value||value.length>512||el('myEntriesView').hidden||!el('session').value||busy||pending)

@@ -420,10 +420,10 @@ function invAssertSessionCanClose_(id) {
     }catch(_){throw new Error('Cannot close: a pallet submission is unresolved. Review or retry it before closing.');}
   }
 }
-// Leave live camera off until the company scanner is hosted and approved.
+// Leave live camera off until a scanner is hosted and its exact hostname configured.
 function invLiveScannerUrl_() {
   const host=String(PropertiesService.getScriptProperties().getProperty('INVENTORY_LIVE_SCANNER_HOST')||'').trim().toLowerCase();
-  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.bsbco\.com$/.test(host)?'https://'+host+'/':'';
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:bsbco\.com|pages\.dev)$/.test(host)?'https://'+host+'/':'';
 }
 function doGet(e) {
   const entry=!!(e&&e.parameter&&e.parameter.view==='entry');

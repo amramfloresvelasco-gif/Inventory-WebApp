@@ -348,7 +348,7 @@ entryEl('historyScanLocation').events.click();
 assert.equal(openedScanners.length,0,'Unconfigured history scan never opens an external tab');
 assert.match(entryEl('cameraScanStatus').textContent,/Use Photo scan/);
 entryEl('cameraScanCancel').events.click();
-entryEl('cameraScanDialog').dataset.liveScannerUrl='https://scan.bsbco.com/';
+entryEl('cameraScanDialog').dataset.liveScannerUrl='https://bmd-inventory-scan.pages.dev/';
 entryEl('historyScanLocation').events.click();
 const historyLocationPopup=openedScanners.at(-1);
 sendHistoryScan(historyLocationPopup,'scan-101');
@@ -384,7 +384,7 @@ assert.strictEqual(writes,writesBeforeCamera,'Camera scanning must not submit a 
 assert.throws(()=>cameraUi.acceptCameraCode('product','unrecognized-product'),/active product/);
 assert.strictEqual(entryEl('product').value,'P-3','Failed photo preserves draft selection.');
 // Pilot defaults to the local photo path, including an invalid personal host.
-for(const setting of ['', 'https://personal.github.io/','https://scan.bsbco.com.example.com/']){
+for(const setting of ['', 'https://personal.github.io/','https://scan.bsbco.com.example.com/','https://bmd-inventory-scan.pages.dev.example.com/']){
  entryEl('cameraScanDialog').dataset.liveScannerUrl=setting;
  entryEl('scanLocation').events.click();
  assert.strictEqual(openedScanners.length,0);
@@ -392,23 +392,24 @@ for(const setting of ['', 'https://personal.github.io/','https://scan.bsbco.com.
  assert.strictEqual(entryEl('cameraScanChoose').disabled,false);
  entryEl('cameraScanCancel').events.click();
 }
-entryEl('cameraScanDialog').dataset.liveScannerUrl='https://scan.bsbco.com/';
-const popupSource={},scanRequest={popup:popupSource,nonce:'nonce',origin:'https://scan.bsbco.com'};
-const validScanEvent={source:popupSource,origin:'https://scan.bsbco.com',data:{protocol:'bmd-inventory-live-scan-v1',nonce:'nonce'}};
+entryEl('cameraScanDialog').dataset.liveScannerUrl='https://bmd-inventory-scan.pages.dev/';
+const popupSource={},scanRequest={popup:popupSource,nonce:'nonce',origin:'https://bmd-inventory-scan.pages.dev'};
+const validScanEvent={source:popupSource,origin:'https://bmd-inventory-scan.pages.dev',data:{protocol:'bmd-inventory-live-scan-v1',nonce:'nonce'}};
 assert.strictEqual(cameraUi.inventoryScanMessageMatches(validScanEvent,scanRequest),true);
 assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,source:{}},scanRequest),false);
 assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,origin:'https://example.com'},scanRequest),false);
+assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,origin:'https://other-scanner.pages.dev'},scanRequest),false,'Reject other Pages projects, even on the allowed suffix');
 assert.strictEqual(cameraUi.inventoryScanMessageMatches({...validScanEvent,data:{...validScanEvent.data,nonce:'other'}},scanRequest),false);
 assert.strictEqual(openedScanners.length,0,'Manual and photo submit choices never auto-open a scanner');
 const scannerEvent=(popup,type,value)=>cameraUi.onInventoryScanMessage({
- source:popup,origin:'https://scan.bsbco.com',
+ source:popup,origin:'https://bmd-inventory-scan.pages.dev',
  data:{protocol:'bmd-inventory-live-scan-v1',nonce:new URLSearchParams(popup.url.hash.slice(1)).get('nonce'),type,value}
 });
 const hashValue=(popup,key)=>new URLSearchParams(popup.url.hash.slice(1)).get(key);
 const activePopup=()=>openedScanners.at(-1);
 entryEl('scanLocation').events.click();
 const locPopup=activePopup();
-assert.equal(locPopup.url.origin,'https://scan.bsbco.com');
+assert.equal(locPopup.url.origin,'https://bmd-inventory-scan.pages.dev');
 scannerEvent(locPopup,'result','lra-c1-l1');
 assert.deepStrictEqual(locPopup.posts.map(msg=>msg.type),['next-product']);
 assert.strictEqual(locPopup.posts[0].location,'LRA-C1-L1');
@@ -537,7 +538,10 @@ console.log('SPIRITS catalog filter metadata and distinct No Count map states pa
  assert.strictEqual(checks,1);
  for(const [host,want] of [[null,''],['personal.github.io',''],['scan.bsbco.com.example.com',''],
   ['scan.bsbco.com/path',''],['scan.bsbco.com@evil.example',''],['https://scan.bsbco.com',''],
-  ['scan.bsbco.com:443',''],[' SCAN.bsbcO.com ','https://scan.bsbco.com/']]){
+  ['scan.bsbco.com:443',''],[' SCAN.bsbcO.com ','https://scan.bsbco.com/'],
+  ['bmd-inventory-scan.pages.dev','https://bmd-inventory-scan.pages.dev/'],
+  ['bmd-inventory-scan.pages.dev.example.com',''],['preview.bmd-inventory-scan.pages.dev',''],
+  ['bmd-inventory-scan.pages.dev?x=1',''],['https://bmd-inventory-scan.pages.dev/','']]){
   scannerHost=host;
   assert.strictEqual(server.doGet({parameter:{view:'entry'}}).liveScannerUrl,want);
  }

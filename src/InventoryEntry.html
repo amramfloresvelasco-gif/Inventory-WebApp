@@ -735,7 +735,7 @@ function showScanNext(target){
 el('scanNext').addEventListener('click',()=>{if(scanNextTarget)openCameraScan(scanNextTarget);});
 function configuredLiveScannerUrl(){
  const url=el('cameraScanDialog').dataset.liveScannerUrl||'';
- return /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.bsbco\.com\/$/.test(url)?url:'';
+ return /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:bsbco\.com|pages\.dev)\/$/.test(url)?url:'';
 }
 const inventoryScanProtocol='bmd-inventory-live-scan-v1';
 const cameraHint='Fill the photo with one sharp, well-lit barcode or QR code.';

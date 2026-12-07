@@ -791,11 +791,11 @@ require('./location-admin.test.js');
  let confirmDeactivation=false,readFailure=null,deadline=null;
  const node=id=>{
   if(!nodes.has(id))nodes.set(id,{id,value:id==='managedLocationFilter'?'active':'',children:[],
-   append(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;},
+   append(x){this.children.push(x);},replaceChildren(...children){this.children=children;},add(option){this.children.push(option);},addEventListener(event,fn){this[event]=fn;},
    showModal(){this.open=true;},close(){this.open=false;},focus(){},setAttribute(k,v){this[k]=v;}});
   return nodes.get(id);
  };
- let rows=[initial];
+ let rows=[initial],groups=[{name:'Main',bays:['01','02']},{name:'Other',bays:['05']}];
  const runner={
   withSuccessHandler(fn){this.success=fn;return this;},withFailureHandler(fn){this.failure=fn;return this;},
   apiInventoryAdminOverview(input){
@@ -803,7 +803,16 @@ require('./location-admin.test.js');
    if(readFailure==='throw')throw Error('Transport unavailable');
    if(readFailure==='malformed'){this.success(null);return;}
    if(readFailure==='stalled')return;
-   this.success({rows});
+   this.success({rows,groups});
+  },
+  apiInventoryAdminAddMapGroup(input){
+   requests.push(input);
+   if(input.kind==='warehouse'){
+    groups=[...groups,{name:input.warehouse,bays:[]}];this.success({groups,warehouse:input.warehouse,bay:''});return;
+   }
+   if(input.bay==='bay1'){this.failure(Error('Bay already exists'));return;}
+   groups=groups.map(g=>g.name===input.warehouse?{...g,bays:[...g.bays,input.bay]}:g);
+   this.success({groups,warehouse:input.warehouse,bay:input.bay});
   },
   apiInventoryAdminSaveLocation(input){
    requests.push(input);
@@ -813,9 +822,9 @@ require('./location-admin.test.js');
    rows=[...rows.filter(x=>x.id!==row.id),row];this.success({row});
   }
  };
- const start=script[1].indexOf('let managedLocations='),end=script[1].indexOf('const inventoryModules=',start);
- const ui=new Function('el','document','invRun','data','confirm','setTimeout','clearTimeout',script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
-  node,{createElement:()=>node('element-'+nodes.size)},()=>runner,{user:{role:'administrator'},locations:[{LocationID:'L-BOOT',Warehouse:'Main',Bay:'01'}]},()=>confirmDeactivation,fn=>{deadline=fn;return 1;},()=>{deadline=null;});
+ const start=script[1].indexOf('let managedGroups='),end=script[1].indexOf('const inventoryModules=',start);
+ const ui=new Function('el','document','invRun','data','confirm','setTimeout','clearTimeout','Option',script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
+  node,{createElement:()=>node('element-'+nodes.size)},()=>runner,{user:{role:'administrator'},locations:[{LocationID:'L-BOOT',Warehouse:'Main',Bay:'01'}]},()=>confirmDeactivation,fn=>{deadline=fn;return 1;},()=>{deadline=null;},function Option(label,value){this.label=label;this.value=value;});
  readFailure='throw';ui.loadManagedLocations();
  const displayed=()=>node('managedLocationRows').children;
  assert.equal(displayed()[0].children[0].textContent,'L-BOOT','Show bootstrap rows immediately if the RPC fails');
@@ -830,7 +839,20 @@ require('./location-admin.test.js');
  const submit=()=>node('managedLocationForm').submit({preventDefault(){}});
  const actions=(n=0)=>displayed()[n].children[6].children;
  assert.equal(displayed()[0].children[0].textContent,'L-1');
+ const saveGroup=()=>node('mapGroupForm').submit({preventDefault(){}});
+ node('addMapWarehouse').click();assert(node('mapGroupDialog').open);assert(node('mapGroupWarehouseField').hidden);
+ node('mapGroupName').value='New';saveGroup();assert.equal(requests.at(-1).kind,'warehouse');assert(!node('mapGroupDialog').open);
+ node('addMapBay').click();assert(!node('mapGroupWarehouseField').hidden);
+ node('mapGroupWarehouse').value='Main';node('mapGroupName').value='bay1';saveGroup();
+ assert(node('mapGroupDialog').open);assert.match(node('mapGroupStatus').textContent,/already exists/);
+ node('mapGroupName').value='Bay 11';saveGroup();assert(!node('mapGroupDialog').open);
  node('addManagedLocation').click();assert(node('managedLocationDialog').open);
+ const bayValues=()=>node('managedLocationBay').children.map(o=>o.value);
+ node('managedLocationWarehouse').value='Main';node('managedLocationWarehouse').change();
+ assert.deepEqual(bayValues(),['','01','02','Bay 11']);
+ node('managedLocationBay').value='Bay 11';
+ node('managedLocationWarehouse').value='Other';node('managedLocationWarehouse').change();
+ assert.deepEqual(bayValues(),['','05']);assert.equal(node('managedLocationBay').value,'');
  node('managedLocationId').value='L-2';node('managedLocationWarehouse').value='Main';node('managedLocationBay').value='02';
  submit();assert.equal(requests.at(-1).mode,'create');assert.equal(displayed().length,2);
  actions()[0].click();assert(node('managedLocationId').readOnly);
@@ -843,7 +865,7 @@ require('./location-admin.test.js');
  assert.equal(displayed()[0].children[0].textContent,'L-1');
  actions()[1].click();assert.equal(requests.at(-1).mode,'reactivate');
  assert.match(displayed()[0].children[0].textContent,/No locations/);
- console.log('PASS: Map add/edit, fixed ID, confirmation and inactive status filter');
+ console.log('PASS: Map add/edit, warehouse/bay setup, scoped dropdowns, fixed ID, and status changes');
 }
 
 {

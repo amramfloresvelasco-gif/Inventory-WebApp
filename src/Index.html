@@ -153,9 +153,10 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .location-admin-toolbar,.location-admin-actions{display:flex;align-items:end;gap:.65rem;flex-wrap:wrap}
 .location-admin-toolbar label{flex:1 1 10rem;min-width:0}
 .location-admin-toolbar button,.location-admin-actions button{margin:0;width:auto;min-height:44px}
-#managedLocationDialog{width:min(30rem,calc(100% - 2rem));max-height:90vh;overflow:auto;border:1px solid #bac8db;border-radius:12px;padding:1rem;box-sizing:border-box}
-#managedLocationDialog::backdrop{background:#0f172a80}
-#managedLocationDialog input{width:100%;box-sizing:border-box}
+#managedLocationDialog,#mapGroupDialog{width:min(30rem,calc(100% - 2rem));max-height:90vh;overflow:auto;border:1px solid #bac8db;border-radius:12px;padding:1rem;box-sizing:border-box}
+#managedLocationDialog::backdrop,#mapGroupDialog::backdrop{background:#0f172a80}
+#mapGroupWarehouseField[hidden]{display:none}
+#managedLocationDialog input,#managedLocationDialog select,#mapGroupDialog input,#mapGroupDialog select{width:100%;box-sizing:border-box}
 .erp-toolbar{display:flex;align-items:end;gap:.6rem;flex-wrap:wrap}
 .erp-toolbar label{min-width:0}.erp-toolbar select{min-width:10rem}
 .erp-sort{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:left;padding:4px;margin:0;width:auto;min-height:32px}
@@ -197,7 +198,7 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <div class="location-admin-toolbar">
 <label for="managedLocationSearch">Search locations<input id="managedLocationSearch" type="search" placeholder="Location ID, warehouse, or bay"></label>
 <label for="managedLocationFilter">Status<select id="managedLocationFilter"><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All locations</option></select></label>
-<button id="addManagedLocation" type="button" disabled>Add Location</button></div>
+<button id="addManagedLocation" type="button" disabled>Add Location</button><button id="addMapWarehouse" type="button" disabled>Add Warehouse</button><button id="addMapBay" type="button" disabled>Add Bay</button></div>
 <p id="managedLocationStatus" role="status"></p><button id="retryManagedLocations" class="inventory-link" type="button" hidden>Retry loading locations</button>
 <div class="product-change-scroll" tabindex="0" role="region" aria-label="Inventory locations">
 <table class="product-change-table"><thead><tr><th scope="col">Location ID</th><th scope="col">Warehouse</th><th scope="col">Bay</th><th scope="col">Location type</th><th scope="col">Sort order</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
@@ -206,14 +207,20 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <form id="managedLocationForm"><h3 id="managedLocationTitle">Add Location</h3>
 <p class="muted">The location ID is also its barcode and cannot be changed after saving.</p>
 <label for="managedLocationId">Location ID<input id="managedLocationId" required maxlength="100"></label>
-<label for="managedLocationWarehouse">Warehouse<input id="managedLocationWarehouse" required maxlength="100" list="managedWarehouseOptions"></label>
-<datalist id="managedWarehouseOptions"></datalist>
-<label for="managedLocationBay">Bay<input id="managedLocationBay" required maxlength="100"></label>
+<label for="managedLocationWarehouse">Warehouse<select id="managedLocationWarehouse" required></select></label>
+<label for="managedLocationBay">Bay<select id="managedLocationBay" required></select></label>
+<p class="muted">Missing a warehouse or bay? Use Add Warehouse or Add Bay in Map first.</p>
 <label for="managedLocationType">Location type (optional)<input id="managedLocationType" maxlength="100"></label>
 <label for="managedLocationOrder">Sort order (optional)<input id="managedLocationOrder" type="number" min="0" max="999999999" step="1"></label>
 <p id="managedLocationEditorStatus" role="status"></p>
 <div class="location-admin-actions"><button id="cancelManagedLocation" type="button" class="inventory-link">Cancel</button>
-<button id="saveManagedLocation" type="submit">Save Location</button></div></form></dialog></section></div>
+<button id="saveManagedLocation" type="submit">Save Location</button></div></form></dialog>
+<dialog id="mapGroupDialog" aria-labelledby="mapGroupTitle"><form id="mapGroupForm"><h3 id="mapGroupTitle">Add Warehouse</h3>
+<label id="mapGroupWarehouseField" for="mapGroupWarehouse" hidden>Warehouse<select id="mapGroupWarehouse" required disabled></select></label>
+<label for="mapGroupName"><span id="mapGroupNameLabel">Warehouse name</span><input id="mapGroupName" required maxlength="100"></label>
+<p id="mapGroupStatus" role="status"></p><div class="location-admin-actions">
+<button id="cancelMapGroup" type="button" class="inventory-link">Cancel</button><button id="saveMapGroup" type="submit">Save</button>
+</div></form></dialog></section></div>
 <div id="module-admin" data-module-panel="admin" hidden><h2>Admin</h2><nav class="inventory-tabs" aria-label="Admin tabs"><button type="button" id="tab-session" data-inventory-tab="session" aria-controls="view-session" aria-pressed="false">Session</button><button type="button" id="tab-users" data-inventory-tab="users" aria-controls="view-users" aria-pressed="false">Manage Users</button></nav><section class="panel inventory-view" id="view-session" aria-labelledby="tab-session" hidden><div class="setup-grid">
 <section><h3>Session</h3><p id="activeSessionName" role="status">Checking the active session…</p>
 <button id="closeSession" class="session-close" type="button" hidden>Close Session</button>
@@ -1538,7 +1545,7 @@ el('exportExtended').addEventListener('click',()=>{
  const blob=new Blob([lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='extended-source-'+extendedMeta.snapshotId.replace(/[^a-zA-Z0-9_-]/g,'_')+'.csv';document.body.append(link);link.click();link.remove();URL.revokeObjectURL(url);
 });
-let managedLocations=[],managedLocationEdit=null,managedLocationBusy=false,managedLocationRead=0,managedLocationsReady=false;
+let managedGroups=[],mapGroupKind=null,managedLocations=[],managedLocationEdit=null,managedLocationBusy=false,managedLocationRead=0,managedLocationsReady=false;
 const managedFields={id:'managedLocationId',warehouse:'managedLocationWarehouse',bay:'managedLocationBay',
  type:'managedLocationType',sortOrder:'managedLocationOrder'};
 function renderManagedLocations(){
@@ -1573,7 +1580,7 @@ function loadManagedLocations(keepMessage=false){
  if(data?.user?.role!=='administrator'||managedLocationBusy)return;
  const token=++managedLocationRead,status=el('managedLocationStatus');
  const retry=el('retryManagedLocations');retry.hidden=true;
- managedLocationsReady=false;el('addManagedLocation').disabled=true;
+ managedLocationsReady=false;updateManagedMapButtons();
  // Bootstrap already has active locations. Show those while fetching full admin rows and revisions.
  if(!managedLocations.length)managedLocations=(data.locations||[]).map(r=>({id:String(r.LocationID??''),
   warehouse:String(r.Warehouse??''),bay:String(r.Bay??''),type:String(r.LocationType??''),
@@ -1590,15 +1597,73 @@ function loadManagedLocations(keepMessage=false){
  try{
   invRun().withSuccessHandler(r=>{
    if(token!==managedLocationRead)return;
-   if(!Array.isArray(r?.rows)){fail(new Error('The server did not return the location list.'));return;}
+   if(!Array.isArray(r?.rows)||!Array.isArray(r?.groups)){fail(new Error('The server did not return the location list.'));return;}
    try{
-    managedLocations=r.rows;managedLocationsReady=true;renderManagedLocations();
-    clearTimeout(deadline);el('addManagedLocation').disabled=false;
+    managedLocations=r.rows;managedGroups=r.groups;managedLocationsReady=true;renderManagedLocations();
+    clearTimeout(deadline);updateManagedMapButtons();
     if(!keepMessage)status.textContent='';
    }catch(e){managedLocationsReady=false;fail(e);}
   }).withFailureHandler(fail).apiInventoryAdminOverview({section:'locations'});
  }catch(e){fail(e);}
 }
+function updateManagedMapButtons(){
+ const blocked=managedLocationBusy||!managedLocationsReady;
+ el('addManagedLocation').disabled=blocked;
+ el('addMapWarehouse').disabled=blocked;
+ el('addMapBay').disabled=blocked||!managedGroups.length;
+}
+function fillMapSelect(id,labels,placeholder,current){
+ const key=x=>String(x??'').normalize('NFKC').replace(/\s+/g,'').toUpperCase();
+ const select=el(id);select.replaceChildren(new Option(placeholder,''));
+ for(const label of labels)select.add(new Option(label,label));
+ select.value=labels.find(label=>key(label)===key(current))??'';
+}
+function fillLocationBays(current){
+ const group=managedGroups.find(g=>g.name===el('managedLocationWarehouse').value);
+ fillMapSelect('managedLocationBay',group?.bays??[],'Select bay',current);
+}
+function openMapGroup(kind){
+ if(managedLocationBusy||!managedLocationsReady||data?.user?.role!=='administrator')return;
+ mapGroupKind=kind;
+ const isBay=kind==='bay';
+ el('mapGroupTitle').textContent=isBay?'Add Bay':'Add Warehouse';
+ el('mapGroupNameLabel').textContent=isBay?'Bay name':'Warehouse name';
+ el('mapGroupStatus').textContent='';
+ el('mapGroupName').value='';
+ el('mapGroupWarehouseField').hidden=!isBay;
+ el('mapGroupWarehouse').disabled=!isBay;
+ fillMapSelect('mapGroupWarehouse',managedGroups.map(g=>g.name),'Select warehouse',managedGroups.length===1?managedGroups[0].name:'');
+ el('mapGroupDialog').showModal();
+ el(isBay&&!el('mapGroupWarehouse').value?'mapGroupWarehouse':'mapGroupName').focus();
+}
+function closeMapGroup(){
+ if(!managedLocationBusy)el('mapGroupDialog').close();
+}
+el('addMapWarehouse').addEventListener('click',()=>openMapGroup('warehouse'));
+el('addMapBay').addEventListener('click',()=>openMapGroup('bay'));
+el('cancelMapGroup').addEventListener('click',closeMapGroup);
+el('mapGroupDialog').addEventListener('cancel',e=>{e.preventDefault();closeMapGroup();});
+el('managedLocationWarehouse').addEventListener('change',()=>fillLocationBays());
+el('mapGroupForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ if(managedLocationBusy||!managedLocationsReady||!mapGroupKind)return;
+ const kind=mapGroupKind,name=el('mapGroupName').value;
+ const payload=kind==='bay'?{kind,warehouse:el('mapGroupWarehouse').value,bay:name}:{kind,warehouse:name};
+ const status=el('mapGroupStatus');
+ const lockGroup=busy=>{
+  lockManagedLocation(busy);
+  for(const id of ['mapGroupName','cancelMapGroup','saveMapGroup'])el(id).disabled=busy;
+  el('mapGroupWarehouse').disabled=busy||kind!=='bay';
+ };
+ lockGroup(true);status.textContent='Saving…';
+ invRun().withSuccessHandler(result=>{
+  managedGroups=result.groups;
+  lockGroup(false);closeMapGroup();
+  el('managedLocationStatus').textContent=(result.bay?result.warehouse+' / '+result.bay:result.warehouse)+' added.';
+ }).withFailureHandler(err=>{
+  lockGroup(false);status.textContent=err.message||String(err);
+ }).apiInventoryAdminAddMapGroup(payload);
+});
 function openManagedLocation(row=null){
  if(managedLocationBusy||!managedLocationsReady||data?.user?.role!=='administrator')return;
  managedLocationEdit=row;
@@ -1606,16 +1671,14 @@ function openManagedLocation(row=null){
  el('managedLocationEditorStatus').textContent='';
  for(const [key,id] of Object.entries(managedFields))el(id).value=row?.[key]??'';
  el('managedLocationId').readOnly=!!row;
- const choices=el('managedWarehouseOptions');choices.replaceChildren();
- for(const value of [...new Set(managedLocations.map(x=>x.warehouse).filter(Boolean))].sort()){
-  const option=document.createElement('option');option.value=value;choices.append(option);
- }
+ fillMapSelect('managedLocationWarehouse',managedGroups.map(g=>g.name),'Select warehouse',row?.warehouse);
+ fillLocationBays(row?.bay);
  el('managedLocationDialog').showModal();el(row?'managedLocationWarehouse':'managedLocationId').focus();
 }
 function lockManagedLocation(busy){
  managedLocationBusy=busy;
- for(const id of [...Object.values(managedFields),'cancelManagedLocation','saveManagedLocation','addManagedLocation'])el(id).disabled=busy;
- renderManagedLocations();
+ for(const id of [...Object.values(managedFields),'cancelManagedLocation','saveManagedLocation'])el(id).disabled=busy;
+ updateManagedMapButtons();renderManagedLocations();
 }
 function closeManagedLocation(){
  if(managedLocationBusy)return;

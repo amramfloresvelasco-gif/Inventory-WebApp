@@ -3,8 +3,8 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const crypto=require('node:crypto');
 const date='2026-12-06T10:02:57.000Z';
-const fields=['BarrelId','OriginalPG','InternalSpiritType','OwnerName','Timestamp'];
-const good=[fields,[2,13.25,'Whiskey','',new Date(date)],[1,4.5,'Brandy','Private owner',new Date(date)]];
+const fields=['BarrelId','OriginalPG','InternalSpiritType','OwnerName','Timestamp','Name'];
+const good=[fields,[2,13.25,'Whiskey','',new Date(date),'BMD 2'],[1,4.5,'Brandy','Private owner',new Date(date),'BMD 1']];
 let grid=good,session='Test1',admin=true,held=false,created=0;
 const cells=[];
 const stores=new Map();
@@ -16,10 +16,10 @@ function makeRange(cells,r,c,rr,cc){
  }};
 }
 function sheetFor(cells){
- return {getMaxRows:()=>1000,getMaxColumns:()=>100,getLastRow:()=>cells.length,
+ return {getMaxRows:()=>1000,getMaxColumns:()=>200,getLastRow:()=>cells.length,
   getRange:(...args)=>makeRange(cells,...args)};
 }
-const barrelTab='ExecutiveBarrelSnapshots',tankTab='ExecutiveTankSnapshots';
+const barrelTab='CorporateBarrelSnapshots',tankTab='ExecutiveTankSnapshots';
 const cx=vm.createContext({
  Date, INV_DB_ID:'target', Utilities:{getUuid:()=>String(cells.length)+'-uuid'},
  SpreadsheetApp:{openById(id){return id==='target'?{
@@ -53,7 +53,7 @@ assert.equal(p.blankOwnerPG,13.25);
 assert.equal(p.originalPG,17.75);
 assert.deepEqual(Object.keys(p).sort(),['barrels','blankOwnerPG','blankOwners','originalPG','review','sourceAt']);
 assert.throws(()=>load(''),/Preview/);
-grid=[fields,[2,13.26,'Whiskey','',new Date(date)],good[2]];
+grid=[fields,[2,13.26,'Whiskey','',new Date(date),'BMD 2'],good[2]];
 assert.throws(()=>load(p.review),/changed/);
 assert.equal(created,0);
 grid=good;
@@ -65,7 +65,7 @@ assert.equal(cx.apiInventoryAdminExecutiveBarrels(input).snapshotId,save.snapsho
 assert.throws(()=>load(p.review),/changed/);
 assert.equal(load(preview().review).snapshotId,save.snapshotId);
 assert.equal(cells.length,2);
-grid=[fields,[2,13.26,'Whiskey','',new Date(date)],good[2]];
+grid=[fields,[2,13.26,'Whiskey','',new Date(date),'BMD 2'],good[2]];
 const newer=load(preview().review);
 assert.notEqual(newer.snapshotId,save.snapshotId);
 assert.equal(cells.length,3);
@@ -82,7 +82,7 @@ for(const [invalid,msg] of [
  [[fields,[3,13,'Whiskey','',null]],/timestamp/],
  [[fields,[3,-1,'Whiskey','',new Date(date)]],/OriginalPG/],
  [[fields,[3,13,'Whiskey','',new Date(date)], [4,11,'Brandy','',new Date('2026-12-05')]],/one complete/],
- [[[...fields.slice(0,-1),'Other'],good[1]],/column: Timestamp/]
+ [[[...fields.slice(0,-2),'Other','Name'],good[1]],/column: Timestamp/]
 ]){grid=invalid;assert.throws(preview,msg);}
 cells.at(-1)[7]='[["tampered",999,"Altered",""]]';
 assert.throws(()=>cx.apiInventoryAdminExecutiveBarrels(input),/did not verify/);

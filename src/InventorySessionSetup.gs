@@ -149,7 +149,7 @@ function invSplitPrepare_(admin,input){
   if(mode==='LATEST'&&(!active||!links.grounded))throw Error('An active session with WS Baseline Inventory is required.');
   const fixed=invSessionProductRows_(row);
   if(!fixed.length)throw Error('No Product Index is available for this session.');
-  plan=invFreshConnectedWsPlan_(fixed);
+  plan=invFreshConnectedWsPlan_(fixed,true);
  }
  const before=[String(row.SessionID||''),String(catalog?.SnapshotID||''),String(links.grounded?.SnapshotID||''),String(links.latest?.SnapshotID||'')];
  const review=plan.fingerprint?invProductIndexSha256_(JSON.stringify([admin.email,mode,before,plan.fingerprint])):'';
@@ -192,6 +192,7 @@ function apiInventoryAdminImportSessionUpload(input){
    invWriteConnectedValues_(ws,ws.getLastRow()+1,plan.balances.map(r=>[id,...r]),[[1,4],[6,2]]);
    Object.assign(meta,{previousGrounded:String(links.grounded?.SnapshotID||''),previousLatest:String(links.latest?.SnapshotID||''),
     rows:plan.balances.length,rawAt:plan.rawAt,fgAt:plan.fgAt});
+   if(plan.corporateRaw)Object.assign(meta,invCorpStoreRaw_(id,sid,plan.rawAt,plan.corporateRaw));
    row.GroundedWSSnapshotID=mode==='GROUNDED'?id:String(links.grounded.SnapshotID);
    row.LatestWSSnapshotID=id;
   }

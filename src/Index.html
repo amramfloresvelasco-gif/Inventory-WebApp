@@ -294,7 +294,12 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <p id="executiveSummaryStatus" role="status"></p>
 <ul id="executiveSummaryIssues" hidden></ul>
 <div id="executiveSummaryRows" class="product-change-scroll" role="region" aria-label="Executive Summary" tabindex="0"></div>
-</section></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3><section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">Barrels Snapshot</h4>
+</section></section><section class="panel inventory-view" id="view-corporate-report" aria-labelledby="tab-corporate-report" hidden><h3>Corporate Report</h3>
+<p class="muted">Four Excel sheets. Finished Goods and Packaging use physical counts; other dry and raw classes use the saved Latest WS balances. Blank costs mean no verified SPIRITS COGS cost.</p>
+<div class="ws-action-row"><button id="downloadCorporate" type="button" disabled>Download Corporate .xlsx</button>
+<button id="downloadBothInventoryReports" type="button" disabled>Generate Both</button></div>
+<p id="corporateReportStatus" role="status"></p>
+<section aria-labelledby="execBarrelHeading"><h4 id="execBarrelHeading">Barrels Snapshot</h4>
 <p class="muted">Load a dated copy from Whiskey Systems for this session. It does not change Reconciliation. Barrels without an owner stay unclassified, not included in BMD totals.</p>
 <p id="execBarrelSaved" role="status"></p>
 <div class="ws-action-row"><button id="execBarrelPreview" type="button" disabled>Preview Barrels Snapshot</button>
@@ -1574,6 +1579,35 @@ const reportInputs=[
  {prefix:'execTank',label:'tanks',amount:'tanks',rpc:'Tanks'},
  {prefix:'execBarrel',label:'barrels',amount:'barrels',rpc:'Barrels'}
 ];
+let corporateExportBusy=false;
+function reportFileDownload(result){
+ const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0));
+ const url=URL.createObjectURL(new Blob([bytes],{type:result.mimeType}));
+ const link=document.createElement('a');link.href=url;link.download=result.filename;
+ document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+function corporateReportButtons(){
+ const disabled=corporateExportBusy||data?.user?.role!=='administrator'||!activeSession()?.id;
+ el('downloadCorporate').disabled=disabled;el('downloadBothInventoryReports').disabled=disabled;
+}
+function corporateReportRequest(both){
+ const sessionId=activeSession()?.id;
+ if(corporateExportBusy||!sessionId||data?.user?.role!=='administrator')return;
+ corporateExportBusy=true;corporateReportButtons();
+ const status=el('corporateReportStatus');
+ status.textContent=both?'Checking both reports and preparing Excel files…':'Preparing the Corporate workbook…';
+ invRun().withSuccessHandler(r=>{
+  corporateExportBusy=false;corporateReportButtons();
+  if(sessionId!==activeSession()?.id){status.textContent='The active inventory session changed. Generate again.';return;}
+  try{
+   if(r.ready){reportFileDownload(r);status.textContent=both?'Download started. The ZIP contains two separate Excel files.':'Corporate Excel download started.';}
+   else status.textContent=r.problems.join(' ');
+  }catch(error){status.textContent=error?.message||String(error);}
+ }).withFailureHandler(error=>{
+  corporateExportBusy=false;corporateReportButtons();
+  status.textContent=error?.message||String(error);
+ }).apiInventoryAdminDownloadCorporateReport({sessionId,both});
+}
 const executiveSummary={generation:0,sessionId:null,busy:false,review:''};
 function executiveSummaryButtons(){
  const can=data?.user?.role==='administrator'&&!!executiveSummary.sessionId&&!executiveSummary.busy;
@@ -1625,10 +1659,7 @@ function executiveSummaryRequest(download){
   executiveSummary.busy=false;
   try{
    if(download&&result.ready){
-    const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0));
-    const url=URL.createObjectURL(new Blob([bytes],{type:result.mimeType}));
-    const link=document.createElement('a');link.href=url;link.download=result.filename;
-    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+    reportFileDownload(result);
     el('executiveSummaryStatus').textContent='Excel download started.';
    }else{
     executiveSummary.review=result.ready?result.review:'';
@@ -1719,7 +1750,7 @@ function showInventoryMenu(menu,tab){
  }
  if(data?.sessions&&activeInventoryMenu==='reports'){
   if(activeInventoryTab==='executive-report')executiveSummaryOpen();
-  else for(const c of reportInputs)reportSnapshotOpen(c);
+  else{for(const c of reportInputs)reportSnapshotOpen(c);corporateReportButtons();}
  }
  el('invPerfToggle').hidden=activeInventoryMenu!=='admin';
  if(activeInventoryMenu!=='admin'){
@@ -1730,6 +1761,8 @@ for(const c of Object.values(reportInputs)){
  el(c.prefix+'Preview').addEventListener('click',()=>reportSnapshotRequest(c,'preview'));
  el(c.prefix+'Load').addEventListener('click',()=>reportSnapshotRequest(c,'load'));
 }
+el('downloadCorporate').addEventListener('click',()=>corporateReportRequest(false));
+el('downloadBothInventoryReports').addEventListener('click',()=>corporateReportRequest(true));
 el('executiveSummaryCheck').addEventListener('click',()=>executiveSummaryRequest(false));
 el('executiveSummaryDownload').addEventListener('click',()=>executiveSummaryRequest(true));
 for(const button of inventoryMenuButtons())button.addEventListener('click',()=>{

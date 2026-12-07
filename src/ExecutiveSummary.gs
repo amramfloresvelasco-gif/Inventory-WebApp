@@ -36,15 +36,18 @@ function invExecutiveSummaryState_(input){
  if(!lock.tryLock(10000))throw Error('Inventory is busy. Try checking again shortly.');
  try{
   const id=invActiveCatalogSession_(input),session=invSession_(id);
-  // Legacy single-pointer sessions can hide adjustments; a separately identifiable baseline is required.
-  if(!session.GroundedWSSnapshotID||!session.LatestWSSnapshotID)
-   return {ready:false,problems:['Load WS Baseline Inventory and a Latest WS Snapshot for this session in Session.']};
-  const report=invReconciliationPreview_(id);
-  const {rows,problems}=invExecutiveSummaryPlan_(report,invErpReviewByItem_(id,report.originalSnapshotId));
-  if(problems.length)return {ready:false,problems};
-  const review=invProductIndexSha256_(JSON.stringify([id,report.originalSnapshotId,report.snapshotId,rows]));
-  return {ready:true,problems:[],rows,review};
+  return invExecutiveSummaryStateFrom_(id,session);
  }finally{lock.releaseLock();}
+}
+
+function invExecutiveSummaryStateFrom_(id,session,providedReport){
+ // Legacy single-pointer sessions can hide adjustments.
+ if(!session.GroundedWSSnapshotID||!session.LatestWSSnapshotID)
+  return {ready:false,problems:['Load WS Baseline Inventory and a Latest WS Snapshot for this session in Session.']};
+ const report=providedReport||invReconciliationPreview_(id);
+ const {rows,problems}=invExecutiveSummaryPlan_(report,invErpReviewByItem_(id,report.originalSnapshotId));
+ if(problems.length)return {ready:false,problems};
+ return {ready:true,problems:[],rows,review:invProductIndexSha256_(JSON.stringify([id,report.originalSnapshotId,report.snapshotId,rows]))};
 }
 
 function apiInventoryAdminExecutiveSummary(input){return invExecutiveSummaryState_(input);}
@@ -54,9 +57,8 @@ function apiInventoryAdminDownloadExecutiveSummary(input){
  if(!state.ready)return state;
  if(typeof input.review!=='string'||state.review!==input.review)
   return {ready:false,problems:['The Summary changed since you checked it. Check readiness again before downloading.']};
- const parts=invExecutiveSummaryXlsxParts_(state.rows);
- const zip=Utilities.zip(Object.entries(parts).map(([name,xml])=>Utilities.newBlob(xml,'application/xml',name)),'Executive Inventory Summary.xlsx');
- return {ready:true,filename:'Executive Inventory Summary.xlsx',mimeType:INV_EXEC_XLSX_MIME,base64:Utilities.base64Encode(zip.getBytes())};
+ const filename='Executive Inventory Summary.xlsx';
+ return invReportDownload_(invInventoryExcelBlob_(invExecutiveSummaryXlsxParts_(state.rows),filename),filename,INV_EXEC_XLSX_MIME);
 }
 
 function invExecutiveExcelText_(v){
@@ -65,28 +67,52 @@ function invExecutiveExcelText_(v){
   .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
+function invExcelColumn_(n){
+ let result='';
+ for(n++;n>0;n=Math.floor((n-1)/26))result=String.fromCharCode(65+(n-1)%26)+result;
+ return result;
+}
+
 function invExecutiveSummaryXlsxParts_(rows){
+ return invInventoryXlsxParts_([{name:'Summary',headers:INV_EXEC_SUMMARY_COLUMNS,rows,widths:[54,22,22,22,22]}]);
+}
+function invInventoryExcelBlob_(parts,name){
+ return Utilities.zip(Object.entries(parts).map(([path,xml])=>Utilities.newBlob(xml,'application/xml',path)),name);
+}
+function invReportDownload_(blob,filename,mimeType){
+ return {ready:true,filename,mimeType,base64:Utilities.base64Encode(blob.getBytes())};
+}
+
+function invInventoryXlsxParts_(sheets){
  const p='http://schemas.openxmlformats.org/package/2006/',o='http://schemas.openxmlformats.org/officeDocument/2006/relationships',
   m='http://schemas.openxmlformats.org/spreadsheetml/2006/main',xml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
- const data=[INV_EXEC_SUMMARY_COLUMNS,...rows].map((line,i)=>{
-  const cells=line.map((v,j)=>{
-   const ref='ABCDE'[j]+(i+1);
-   if(i>0&&(j===2||j===3)){
-    if(!Number.isFinite(v))throw Error('Invalid quantity in Executive Summary.');
-    return '<c r="'+ref+'" t="n"><v>'+v+'</v></c>';
-   }
-   return '<c r="'+ref+'" t="inlineStr"'+(!i?' s="1"':'')+'><is><t xml:space="preserve">'+invExecutiveExcelText_(v)+'</t></is></c>';
-  }).join('');
-  return '<row r="'+(i+1)+'">'+cells+'</row>';
- }).join('');
  const rel=(id,kind,target)=>'<Relationship Id="'+id+'" Type="'+o+'/'+kind+'" Target="'+target+'"/>';
  const override=(path,type)=>'<Override PartName="/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.'+type+'+xml"/>';
- return {
-  '[Content_Types].xml':xml+'<Types xmlns="'+p+'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+override('xl/styles.xml','styles')+override('xl/worksheets/sheet1.xml','worksheet')+'</Types>',
+ const links=sheets.map((s,i)=>rel('rId'+(i+1),'worksheet','worksheets/sheet'+(i+1)+'.xml')).join('');
+ const parts={
+  '[Content_Types].xml':xml+'<Types xmlns="'+p+'content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+override('xl/styles.xml','styles')+sheets.map((s,i)=>override('xl/worksheets/sheet'+(i+1)+'.xml','worksheet')).join('')+'</Types>',
   '_rels/.rels':xml+'<Relationships xmlns="'+p+'relationships">'+rel('rId1','officeDocument','xl/workbook.xml')+'</Relationships>',
-  'xl/workbook.xml':xml+'<workbook xmlns="'+m+'" xmlns:r="'+o+'"><sheets><sheet name="Summary" sheetId="1" r:id="rId1"/></sheets></workbook>',
-  'xl/_rels/workbook.xml.rels':xml+'<Relationships xmlns="'+p+'relationships">'+rel('rId1','worksheet','worksheets/sheet1.xml')+rel('rId2','styles','styles.xml')+'</Relationships>',
-  'xl/styles.xml':xml+'<styleSheet xmlns="'+m+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
-  'xl/worksheets/sheet1.xml':xml+'<worksheet xmlns="'+m+'"><dimension ref="A1:E'+(rows.length+1)+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="54" customWidth="1"/><col min="2" max="5" width="22" customWidth="1"/></cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:E'+(rows.length+1)+'"/></worksheet>'
+  'xl/workbook.xml':xml+'<workbook xmlns="'+m+'" xmlns:r="'+o+'"><sheets>'+sheets.map((s,i)=>'<sheet name="'+invExecutiveExcelText_(s.name).replace(/"/g,'&quot;')+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':xml+'<Relationships xmlns="'+p+'relationships">'+links+rel('rId'+(sheets.length+1),'styles','styles.xml')+'</Relationships>',
+  'xl/styles.xml':xml+'<styleSheet xmlns="'+m+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="$#,##0.00###"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
  };
+ sheets.forEach(({headers,rows,widths,costColumn},index)=>{
+  const data=[headers,...rows].map((line,i)=>{
+   const cells=line.map((v,j)=>{
+    if(v===null||v===undefined||v==='')return '';
+    const ref=invExcelColumn_(j)+(i+1);
+    if(typeof v==='number'){
+     if(!Number.isFinite(v))throw Error('Invalid numeric report cell.');
+     return '<c r="'+ref+'" t="n"'+(j===costColumn?' s="2"':'')+'><v>'+v+'</v></c>';
+    }
+    if(typeof v==='boolean')return '<c r="'+ref+'" t="b"><v>'+(v?1:0)+'</v></c>';
+    return '<c r="'+ref+'" t="inlineStr"'+(!i?' s="1"':'')+'><is><t xml:space="preserve">'+invExecutiveExcelText_(v)+'</t></is></c>';
+   }).join('');
+   return '<row r="'+(i+1)+'">'+cells+'</row>';
+  }).join('');
+  const ref='A1:'+invExcelColumn_(headers.length-1)+(rows.length+1);
+  const cols=headers.map((h,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(widths?.[i]||Math.max(16,Math.min(String(h).length+3,34)))+'" customWidth="1"/>').join('');
+  parts['xl/worksheets/sheet'+(index+1)+'.xml']=xml+'<worksheet xmlns="'+m+'"><dimension ref="'+ref+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+data+'</sheetData><autoFilter ref="'+ref+'"/></worksheet>';
+ });
+ return parts;
 }

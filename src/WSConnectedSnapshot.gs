@@ -120,9 +120,15 @@ function invReadConnectedSpirits_(){
 function invReadCountingWarehouses_(){
  return invProductPreviewRows_(INV_SPIRITS_ID,'RawMaterialWarehouses',['WarehouseID','WarehouseName','Counts','Active'],10000);
 }
-function invFreshConnectedWsPlan_(fixedCatalog){
- return invConnectedWsPlan_(...invReadConnectedWsBalances_(),...(fixedCatalog?[[],[],[]]:invReadConnectedSpirits_()),
+function invFreshConnectedWsPlan_(fixedCatalog,includeCorporate=false){
+ const balances=invReadConnectedWsBalances_();
+ const plan=invConnectedWsPlan_(...balances,...(fixedCatalog?[[],[],[]]:invReadConnectedSpirits_()),
   invReadCountingWarehouses_(),fixedCatalog);
+ if(includeCorporate&&plan.fingerprint){
+  plan.corporateRaw=invCorpRawSource_(balances[0]);
+  plan.fingerprint=invProductIndexSha256_(JSON.stringify([plan.fingerprint,plan.corporateRaw]));
+ }
+ return plan;
 }
 function invOfficialWsId_(session){return String(session?.UpdatedWSSnapshotID||session?.OriginalWSSnapshotID||'').trim();}
 function apiInventoryAdminValidateConnectedSnapshot(input){

@@ -1,17 +1,19 @@
 /** Corporate barrel input and shared report snapshot storage. No Reconciliation writes. */
 const INV_EXEC_BARREL_SOURCE='1MySC8PghgC1z94lqmz-yWF9m_wKFbxpMoEvttprk83A';
-const INV_EXEC_BARREL_TAB='ExecutiveBarrelSnapshots'; // Preserve existing barrel versions.
+const INV_EXEC_BARREL_TAB='CorporateBarrelSnapshots'; // Separate from prior summary-only barrel versions.
 const INV_EXEC_BARREL_FIELDS=['BarrelId','OriginalPG','InternalSpiritType','OwnerName','Timestamp'];
 const INV_EXEC_BARREL_CHUNKS=32;
-const INV_EXEC_BARREL_HEADERS=['SnapshotID','SessionID','SourceAt','LoadedAt','LoadedBy','SHA256','ChunkCount',
- ...Array.from({length:INV_EXEC_BARREL_CHUNKS},(_,i)=>'Data '+(i+1))];
+const invReportSnapshotHeaders_=n=>['SnapshotID','SessionID','SourceAt','LoadedAt','LoadedBy','SHA256','ChunkCount',
+ ...Array.from({length:n},(_,i)=>'Data '+(i+1))];
 
-function invExecutiveBarrelPlan_(grid,zone){
+function invExecutiveBarrelPlan_(grid,zone,full=false){
  const header=grid[0]?.map(v=>String(v).trim())||[];
  const indexes=INV_EXEC_BARREL_FIELDS.map(name=>{
   if(header.filter(v=>v===name).length!==1)throw Error('Missing or duplicate barrels source column: '+name);
   return header.indexOf(name);
  });
+ if(full&&(header.some(h=>!h)||new Set(header).size!==header.length||!header.includes('Name')))
+  throw Error('The raw barrels snapshot needs unique, nonblank source headers and a Name column.');
  const seen=new Set(),dates=new Set(),rows=[];
  const clean=v=>String(v??'').trim();
  for(let i=1;i<grid.length;i++){
@@ -24,21 +26,28 @@ function invExecutiveBarrelPlan_(grid,zone){
   if(!stamp)throw Error('Missing or invalid snapshot timestamp at source row '+(i+1)+'.');
   dates.add(stamp);
   seen.add(key.toUpperCase());
-  rows.push([key,pg,kind,ownership]);
+  const raw=full?grid[i].map(v=>v instanceof Date?v.toISOString():v??''):null;
+  rows.push(full?[key,pg,kind,ownership,raw]:[key,pg,kind,ownership]);
  }
  if(!rows.length||dates.size!==1)throw Error('The barrels feed must contain one complete, dated snapshot.');
- rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
- return invPackReportSnapshot_([...dates][0],rows,invExecutiveBarrelSummary_(rows));
+ if(!full)rows.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+ const summary=invExecutiveBarrelSummary_(rows);
+ if(full)rows.unshift(header);
+ return invPackReportSnapshot_([...dates][0],rows,summary,full?160:32);
 }
 
-function invPackReportSnapshot_(sourceAt,rows,summary){
- const chunks=[];
- for(let i=0;i<rows.length;i+=150){
-  const value=JSON.stringify(rows.slice(i,i+150));
-  if(value.length>40000)throw Error('A report data block exceeds the storage limit.');
-  chunks.push(value);
+function invPackReportSnapshot_(sourceAt,rows,summary,limit=INV_EXEC_BARREL_CHUNKS){
+ const chunks=[];let values=[],length=2;
+ for(const row of rows){
+  const value=JSON.stringify(row);
+  if(value.length>34990)throw Error('A report data row exceeds the storage limit.');
+  if(length+value.length+1>35000||values.length>=150){
+   chunks.push('['+values.join(',')+']');values=[];length=2;
+  }
+  values.push(value);length+=value.length+1;
  }
- if(chunks.length>INV_EXEC_BARREL_CHUNKS)throw Error('The snapshot exceeds the supported row limit.');
+ if(values.length)chunks.push('['+values.join(',')+']');
+ if(chunks.length>limit)throw Error('The snapshot exceeds the supported storage limit.');
  return {sourceAt,chunks,summary,fingerprint:invProductIndexSha256_(JSON.stringify([sourceAt,chunks]))};
 }
 
@@ -51,16 +60,16 @@ function invExecutiveBarrelSummary_(rows){
  return summary;
 }
 
-function invReadExecutiveBarrelSource_(){
+function invReadExecutiveBarrelSource_(full=false){
  const book=SpreadsheetApp.openById(INV_EXEC_BARREL_SOURCE),sheet=book.getSheetByName('PasteLiveData');
  if(!sheet)throw Error('Barrels Inventory LIVE / PasteLiveData is unavailable.');
  const n=sheet.getLastRow(),w=sheet.getLastColumn();
  if(n<2||n>4801||w<5||w>100)throw Error('Unexpected size of the barrels source.');
- return invExecutiveBarrelPlan_(sheet.getRange(1,1,n,w).getValues(),book.getSpreadsheetTimeZone());
+ return invExecutiveBarrelPlan_(sheet.getRange(1,1,n,w).getValues(),book.getSpreadsheetTimeZone(),full);
 }
 
 function invReportSnapshotSheet_(config,create){
- const db=SpreadsheetApp.openById(INV_DB_ID),h=INV_EXEC_BARREL_HEADERS;
+ const db=SpreadsheetApp.openById(INV_DB_ID),h=invReportSnapshotHeaders_(config.limit||INV_EXEC_BARREL_CHUNKS);
  let s=db.getSheetByName(config.tab);
  if(!s&&create){
   s=db.insertSheet(config.tab);
@@ -74,7 +83,7 @@ function invReportSnapshotSheet_(config,create){
 
 function invReportSnapshotDecode_(config,record){
  const [snapshotId,sessionId,sourceAt,loadedAt,loadedBy,fingerprint,n]=record;
- if(!snapshotId||!sessionId||!sourceAt||!loadedAt||!loadedBy||!Number.isInteger(n)||n<1||n>INV_EXEC_BARREL_CHUNKS)
+ if(!snapshotId||!sessionId||!sourceAt||!loadedAt||!loadedBy||!Number.isInteger(n)||n<1||n>(config.limit||INV_EXEC_BARREL_CHUNKS))
   throw Error('The saved '+config.label+' snapshot is incomplete.');
  const chunks=record.slice(7,7+n);
  if(invProductIndexSha256_(JSON.stringify([sourceAt,chunks]))!==fingerprint)throw Error('The saved '+config.label+' snapshot did not verify.');
@@ -88,7 +97,7 @@ function invLatestReportSnapshot_(config,sessionId,sheet){
  const links=s.getRange(2,1,n-1,2).getValues();
  for(let i=links.length-1;i>=0;i--){
   if(links[i][1]!==sessionId)continue;
-  return invReportSnapshotDecode_(config,s.getRange(i+2,1,1,INV_EXEC_BARREL_HEADERS.length).getValues()[0]);
+  return invReportSnapshotDecode_(config,s.getRange(i+2,1,1,invReportSnapshotHeaders_(config.limit||INV_EXEC_BARREL_CHUNKS).length).getValues()[0]);
  }
  return null;
 }
@@ -126,7 +135,7 @@ function invAdminLoadReportSnapshot_(config,input){
   if(latest?.fingerprint===p.fingerprint)return invReportSnapshotReceipt_(latest);
   const s=invReportSnapshotSheet_(config,true),target=s.getLastRow()+1;
   const head=[Utilities.getUuid(),sessionId,p.sourceAt,new Date().toISOString(),user.email,p.fingerprint];
-  const record=[...head,p.chunks.length,...p.chunks,...Array(INV_EXEC_BARREL_CHUNKS-p.chunks.length).fill('')];
+  const record=[...head,p.chunks.length,...p.chunks,...Array((config.limit||INV_EXEC_BARREL_CHUNKS)-p.chunks.length).fill('')];
   invWsNeedRows_(s,target);
   // Data and manifest share a single write. ISO text must not be interpreted as a date.
   s.getRange(target,1,1,6).setNumberFormat('@');
@@ -138,7 +147,8 @@ function invAdminLoadReportSnapshot_(config,input){
 }
 
 
-const INV_BARREL_REPORT={tab:INV_EXEC_BARREL_TAB,label:'barrels',read:invReadExecutiveBarrelSource_,summarize:invExecutiveBarrelSummary_};
+const INV_BARREL_REPORT={tab:INV_EXEC_BARREL_TAB,label:'barrels',limit:160,read:()=>invReadExecutiveBarrelSource_(true),
+ summarize:rows=>invExecutiveBarrelSummary_(rows.slice(1))};
 function apiInventoryAdminExecutiveBarrels(input){return invAdminReportSnapshot_(INV_BARREL_REPORT,input);}
 function apiInventoryAdminPreviewExecutiveBarrels(input){return invAdminPreviewReportSnapshot_(INV_BARREL_REPORT,input);}
 function apiInventoryAdminLoadExecutiveBarrels(input){return invAdminLoadReportSnapshot_(INV_BARREL_REPORT,input);}

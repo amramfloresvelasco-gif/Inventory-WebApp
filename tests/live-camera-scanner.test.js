@@ -44,25 +44,51 @@ async function test(){
  assert.equal(closed,true);assert.equal(stopped,true,'Accepted result releases camera');
  const savedHash=hash().replace('target=product','target=location')+'&flow=wait';
  queue.length=0;sent.length=0;permissions.length=0;closed=false;stopped=false;
+ let allowSound=false,heard=0;const vibrations=[];
+ class FakeAudioContext{
+  constructor(){this.state='suspended';this.currentTime=0;this.destination={};}
+  resume(){if(allowSound)this.state='running';return Promise.resolve();}
+  createOscillator(){return {frequency:{},connect(){},start(){heard++;},stop(){}};}
+  createGain(){return {gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}};}
+ }
  const waitScanner=getScanner(document,window,{hash:savedHash,pathname:'/scanner/'},{replaceState(){}},
-  {mediaDevices:{getUserMedia:async option=>{permissions.push(option);return {getTracks:()=>[track]};}}},{ZXing:z},
+  {vibrate(ms){vibrations.push(ms);return true;},mediaDevices:{getUserMedia:async option=>{permissions.push(option);return {getTracks:()=>[track]};}}},
+  {ZXing:z,AudioContext:FakeAudioContext},
   (fn,delay)=>{const id={fn,delay,cancelled:false};queue.push(id);return id;},id=>{if(id)id.cancelled=true;});
  waitScanner.startInventoryScanner();
  assert.deepEqual(sent.map(x=>x.data.type),['ready']);
  assert.equal(permissions.length,0,'A reserved scanner cannot turn on camera until Counts verifies the save');
+ assert.equal(el('feedback').hidden,false,'Blocked sound offers a tap to enable feedback');
+ allowSound=true;el('feedback').events.click();
+ assert.equal(el('feedback').hidden,true);
+ assert.equal(heard,0,'Enabling feedback is not a successful-scan cue');
  windowEvents.message({...ack,data:{...ack.data,type:'start'}});
  for(let i=0;i<5;i++)await Promise.resolve();
  assert.equal(permissions.length,1);
  queue.find(q=>q.delay===110&&!q.cancelled).fn();
  assert.equal(sent.at(-1).data.value,'TEST-001');
+ assert.equal(sent.at(-1).data.audioReady,true);
+ assert.equal(heard,0,'Decoded but unaccepted scans are silent');
+ assert.deepEqual(vibrations,[]);
  windowEvents.message({...ack,data:{...ack.data,type:'next-product',location:'TEST-001'}});
+ assert.equal(heard,1);
+ assert.deepEqual(vibrations,[70]);
  assert.equal(stopped,false,'Location acceptance leaves the camera running');
  assert.equal(el('locationBanner').textContent,'Location set: TEST-001');
  label='TEST-PRODUCT';
  for(let step=0;step<2;step++){const task=queue.filter(q=>q.delay===110&&!q.cancelled).at(-1);task.fn();}
  assert.equal(sent.at(-1).data.value,'TEST-PRODUCT');
- windowEvents.message(ack);
- assert.equal(closed,true);assert.equal(stopped,true);
+ label='RETRY-PRODUCT';windowEvents.message({...ack,data:{...ack.data,type:'rejected'}});
+ assert.equal(heard,1,'Rejected item never beeps');
+ assert.deepEqual(vibrations,[70]);
+ for(let step=0;step<2;step++){const task=queue.filter(q=>q.delay===110&&!q.cancelled).at(-1);task.fn();}
+ assert.equal(sent.at(-1).data.value,'RETRY-PRODUCT');
+ windowEvents.message({...ack,data:{...ack.data,soundFallback:true}});
+ assert.equal(heard,1,'If Counts already played the fallback, do not double-beep');
+ assert.deepEqual(vibrations,[70,70]);
+ assert.equal(closed,false);assert.equal(stopped,true,'The camera stops before the return cue finishes');
+ queue.find(q=>q.delay===150&&!q.cancelled).fn();
+ assert.equal(closed,true);
  console.log('Live scanner validated: rear camera, trusted acknowledgment, continuous location-to-item, post-save activation and track cleanup.');
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});

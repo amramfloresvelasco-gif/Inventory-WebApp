@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>Inventory label scanner</title>
 <link rel="stylesheet" href="scanner.css?v=3">
-<script defer src="decoder.js"></script><script defer src="scanner.js?v=2"></script>
+<script defer src="decoder.js"></script><script defer src="scanner.js?v=3"></script>
 </head>
 <body>
 <main>
@@ -15,6 +15,7 @@
 <p id="locationBanner" class="location-banner" hidden></p>
 <p id="status" role="status">Open this scanner from Counts.</p>
 <div class="actions">
+<button id="feedback" type="button" hidden>Enable scan feedback</button>
 <button id="start" type="button" hidden>Start camera</button>
 <button id="back" type="button" hidden>Back to Counts</button>
 </div>

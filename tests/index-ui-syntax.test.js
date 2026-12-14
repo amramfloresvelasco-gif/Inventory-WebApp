@@ -121,8 +121,15 @@ const entryRpc={
   {id:'132971',barcode:'BLU6',name:'Pickers Blueberry Vodka 750mL/6pk',category:'Finished Good',uom:'CASE'}
  ],locations:[
   {locationId:'LRA-C1-L1',barcode:'Scan-101',warehouse:'Lynnville',bay:'Bay 1'},
+  {locationId:'LRA-C1-L2',barcode:'LRA-C1-L2',warehouse:'Lynnville',bay:'Bay 1'},
+  {locationId:'LRA-C2-L1',barcode:'LRA-C2-L1',warehouse:'Lynnville',bay:'Bay 1'},
+  {locationId:'PRB-C6-L1',barcode:'PRB-C6-L1',warehouse:'Pulaski',bay:'Bay 1'},
+  {locationId:'PRA-C5-L4',barcode:'PRA-C5-L4',warehouse:'Pulaski',bay:'Bay 1'},
+  {locationId:'PRA-C10-L10',barcode:'PRA-C10-L10',warehouse:'Pulaski',bay:'Bay 1'},
+  {locationId:'STAGING-01',barcode:'STAGING-01',warehouse:'Pulaski',bay:'Bay 1'},
   {locationId:'Conflict-1',barcode:'Conflict-1',warehouse:'Lynnville',bay:'Bay 1'},
   {locationId:'conflict-1',barcode:'conflict-1',warehouse:'Lynnville',bay:'Bay 2'},
+  {locationId:'NRA-C1-L1',barcode:'NRA-C1-L1',warehouse:'Nashville',bay:'Bay 1'},
   {locationId:'ONLY-01',barcode:'ONLY-01',warehouse:'Other Warehouse',bay:'Only Bay'}
  ]});},
  apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
@@ -173,7 +180,10 @@ entryEl('manualLocation').checked=true;entryEl('manualLocation').events.change()
 const manualButton=(field,name)=>entryEl(field+'Choices').children.find(b=>b.textContent===name);
 assert.match(entryHtml,/<select id="warehouse" hidden/);
 assert.match(entryHtml,/<select id="bay" hidden/);
-assert.match(entryHtml,/<select id="locationSelect" disabled/);
+for(const id of ['rack','column','locationSelect']){
+ assert(entryHtml.includes('id="'+id+'Choices" class="manual-choices" role="group"'));
+ assert.match(entryHtml,new RegExp('<select id="'+id+'" hidden disabled'));
+}
 manualButton('warehouse','Other Warehouse').events.click();
 assert.equal(manualButton('warehouse','Other Warehouse').attributes['aria-pressed'],'true');
 assert.strictEqual(entryEl('bay').value,'Only Bay');
@@ -187,7 +197,38 @@ assert.deepEqual(entryEl('bayChoices').children.map(b=>b.textContent),['Bay 1','
 manualButton('bay','Bay 2').events.click();
 assert.equal(entryEl('locationSelect').value,'conflict-1');
 assert.equal(manualButton('bay','Bay 2').attributes['aria-pressed'],'true');
+assert.equal(manualButton('locationSelect','conflict-1').attributes['aria-pressed'],'true','Non-rack locations stay selectable');
+manualButton('bay','Bay 1').events.click();
+manualButton('rack','Rack A (LRA)').events.click();
+assert.deepEqual(entryEl('columnChoices').children.map(b=>b.textContent),['Column 1','Column 2']);
+assert.equal(entryEl('location').value,'','Require a column when multiple exist');
+manualButton('column','Column 1').events.click();
+assert.equal(entryEl('location').value,'','Require a level when multiple exist');
+assert.deepEqual(entryEl('locationSelectChoices').children.map(b=>b.textContent),['Level 1 (LRA-C1-L1)','Level 2 (LRA-C1-L2)']);
+manualButton('locationSelect','Level 2 (LRA-C1-L2)').events.click();
+assert.match(entryEl('locationStatus').textContent,/Location: LRA-C1-L2$/);
+manualButton('column','Column 2').events.click();
+assert.equal(manualButton('locationSelect','Level 1 (LRA-C2-L1)').attributes['aria-pressed'],'true','A sole level auto-selects');
+assert.match(entryEl('locationStatus').textContent,/Location: LRA-C2-L1$/);
+manualButton('warehouse','Pulaski').events.click();
+assert.equal(manualButton('bay','Bay 1').attributes['aria-pressed'],'true','A sole bay auto-selects');
+assert.equal(entryEl('location').value,'','A new warehouse must not retain the old rack or level');
+manualButton('rack','Rack A (PRA)').events.click();
+assert.deepEqual(entryEl('columnChoices').children.map(b=>b.textContent),['Column 5','Column 10']);
+manualButton('column','Column 5').events.click();
+assert.match(entryEl('locationStatus').textContent,/Location: PRA-C5-L4$/);
+manualButton('rack','Rack B (PRB)').events.click();
+assert.equal(manualButton('column','Column 6').attributes['aria-pressed'],'true','A sole column auto-selects');
+assert.match(entryEl('locationStatus').textContent,/Location: PRB-C6-L1$/);
+manualButton('rack','Other locations').events.click();
+assert.equal(entryEl('columnStep').hidden,true);
+assert.match(entryEl('locationStatus').textContent,/Location: STAGING-01$/);
+manualButton('warehouse','Nashville').events.click();
+assert.equal(manualButton('rack','Rack A (NRA)').attributes['aria-pressed'],'true','A sole rack auto-selects');
+assert.equal(manualButton('column','Column 1').attributes['aria-pressed'],'true');
+assert.equal(manualButton('locationSelect','Level 1 (NRA-C1-L1)').attributes['aria-pressed'],'true');
 lookupLocation('lra-c1-l1');
+assert.equal(manualButton('locationSelect','Level 1 (LRA-C1-L1)').attributes['aria-pressed'],'true','Scanning restores the matching rack, column and level');
 assert.equal(manualButton('bay','Bay 1').attributes['aria-pressed'],'true','Barcode selection updates the manual buttons');
 assert.equal(manualButton('bay','Bay 2').attributes['aria-pressed'],'false');
 assert.strictEqual(entryEl('locationEmpty').checked,false);

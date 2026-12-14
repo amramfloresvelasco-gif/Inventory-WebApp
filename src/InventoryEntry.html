@@ -8,7 +8,8 @@
 .manual-choices button{flex:1 1 auto;min-height:44px;max-width:100%;padding:7px 12px;background:#eef2f7;color:#1a2940;border:1px solid #aebacc;overflow-wrap:anywhere;text-align:center}
 .manual-choices button[aria-pressed="true"]{background:#1755a5;color:white;border-color:#1755a5}
 .manual-choice-hint{margin:0;color:#52627a;font-size:.9em}
-#locationSelect{max-width:20rem}
+#manualFields [hidden]{display:none}
+#rackChoices button,#columnChoices button,#locationSelectChoices button{flex:0 1 auto}
 .count-button-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;max-width:25rem}
 .count-button-pair button{min-width:0;white-space:normal}
 .count-button-pair input[hidden]{display:none}
@@ -196,7 +197,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <section data-count-panel="2">
 <div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><div id="teamLabel" class="manual-choice-title">Counting team</div><div class="manual-choices count-button-pair" role="group" aria-labelledby="teamLabel"><button id="teamPickA" type="button" aria-pressed="false" disabled>Team A</button><button id="teamPickB" type="button" aria-pressed="false" disabled>Team B</button></div><select id="team" hidden><option value=""></option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
 <label for="location">Location barcode / location ID</label><div id="locationScanField" class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button><button id="openVoiceEntry" type="button" hidden disabled>Voice Entry</button></div>
-<label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><div id="warehouseTitle" class="manual-choice-title">Warehouse</div><div id="warehouseChoices" class="manual-choices" role="group" aria-labelledby="warehouseTitle"></div><p id="warehouseHint" class="manual-choice-hint">No warehouses available.</p><select id="warehouse" hidden disabled><option value="">Choose warehouse</option></select></div><div><div id="bayTitle" class="manual-choice-title">Bay</div><div id="bayChoices" class="manual-choices" role="group" aria-labelledby="bayTitle"></div><p id="bayHint" class="manual-choice-hint">Choose a warehouse first.</p><select id="bay" hidden disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
+<label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><div id="warehouseTitle" class="manual-choice-title">Warehouse</div><div id="warehouseChoices" class="manual-choices" role="group" aria-labelledby="warehouseTitle"></div><p id="warehouseHint" class="manual-choice-hint">No warehouses available.</p><select id="warehouse" hidden disabled><option value="">Choose warehouse</option></select></div><div><div id="bayTitle" class="manual-choice-title">Bay</div><div id="bayChoices" class="manual-choices" role="group" aria-labelledby="bayTitle"></div><p id="bayHint" class="manual-choice-hint">Choose a warehouse first.</p><select id="bay" hidden disabled><option value="">Choose bay</option></select></div><div id="rackStep" hidden><div id="rackTitle" class="manual-choice-title">Rack</div><div id="rackChoices" class="manual-choices" role="group" aria-labelledby="rackTitle"></div><p id="rackHint" class="manual-choice-hint">Choose a bay first.</p><select id="rack" hidden disabled><option value="">Choose rack</option></select></div><div id="columnStep" hidden><div id="columnTitle" class="manual-choice-title">Column</div><div id="columnChoices" class="manual-choices" role="group" aria-labelledby="columnTitle"></div><p id="columnHint" class="manual-choice-hint">Choose a rack first.</p><select id="column" hidden disabled><option value="">Choose column</option></select></div><div><div id="locationSelectTitle" class="manual-choice-title">Location</div><div id="locationSelectChoices" class="manual-choices" role="group" aria-labelledby="locationSelectTitle"></div><p id="locationSelectHint" class="manual-choice-hint">Choose a bay first.</p><select id="locationSelect" hidden disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 <strong id="locationConditionLabel">Location</strong>
 <div class="manual-choices count-button-pair" role="group" aria-labelledby="locationConditionLabel">
 <button id="locationEmptyPick" type="button" aria-pressed="false" disabled>Empty</button>
@@ -627,14 +628,14 @@ function showCountTab(n){if(!el('myEntriesView').hidden)return;if(String(n)==='3
 for(const b of document.querySelectorAll('[data-count-tab]'))b.addEventListener('click',()=>{if(!el('myEntriesView').hidden)showEntryHistory(false);else showCountTab(b.dataset.countTab);});
 const manualChoiceValues=new Map(),manualChoiceButtons=new Map();
 function renderManualChoices(){
- for(const [id,apply] of [['warehouse',warehouseChanged],['bay',bayChanged]]){
+ for(const [id,apply] of [['warehouse',warehouseChanged],['bay',bayChanged],['rack',rackChanged],['column',columnChanged],['locationSelect',selectManualLocation]]){
   const select=el(id),group=el(id+'Choices'),hint=el(id+'Hint');
   const values=manualChoiceValues.get(id)||[];
   let rendered=manualChoiceButtons.get(id);
   if(!rendered||rendered.values.length!==values.length||values.some((v,i)=>v!==rendered.values[i])){
    const buttons=values.map(value=>{
     const button=document.createElement('button');
-    button.type='button';button.textContent=value;
+    button.type='button';button.textContent=manualChoiceLabel(id,value);
     button.addEventListener('click',()=>{
      if(busy||pending||select.disabled||el('manualFields').hidden||select.value===value)return;
      select.value=value;apply();
@@ -651,6 +652,12 @@ function renderManualChoices(){
   }
   hint.hidden=values.length>0;
   if(id==='bay')hint.textContent=el('warehouse').value?'No bays available.':'Choose a warehouse first.';
+  if(id==='locationSelect'){
+   const hasRack=!el('rackStep').hidden,rack=el('rack').value,column=el('column').value;
+   el('locationSelectTitle').textContent=hasRack&&rack&&rack!==OTHER_RACK?'Level':'Location';
+   hint.textContent=!el('bay').value?'Choose a bay first.':hasRack&&!rack?'Choose a rack first.':
+     hasRack&&rack!==OTHER_RACK&&!column?'Choose a column first.':'No locations available.';
+  }
  }
 }
 function options(id,values,placeholder,selectOnly=false){
@@ -659,7 +666,7 @@ function options(id,values,placeholder,selectOnly=false){
  for(const v of unique)s.add(new Option(v,v));
  s.disabled=!!pending||!unique.length;
  if(selectOnly&&unique.length===1&&!s.disabled)s.value=unique[0];
- if(id==='warehouse'||id==='bay')manualChoiceValues.set(id,unique);
+ if(['warehouse','bay','rack','column','locationSelect'].includes(id))manualChoiceValues.set(id,unique);
 }
 function setResolvedLocation(next){if(next!==resolvedLocation)clearLocationCondition();resolvedLocation=next;}
 function clearLocation(){setResolvedLocation(null);el('location').value='';el('locationStatus').textContent='Scan or select location';update();setSaveButtons();}
@@ -667,10 +674,55 @@ function warehouseChanged(){
  options('bay',locations.filter(x=>x.warehouse===el('warehouse').value).map(x=>x.bay),'Choose bay',true);
  bayChanged();
 }
-function bayChanged(){
- options('locationSelect',locations.filter(x=>x.warehouse===el('warehouse').value&&x.bay===el('bay').value).map(x=>x.locationId),'Choose location',true);
- selectManualLocation();
+const OTHER_RACK='~other';
+function rackLocationParts(id){
+ const m=/^([A-Z][A-Z0-9]*)-C([0-9]+)-L([0-9]+)$/i.exec(id);
+ return m?{rack:m[1].toUpperCase(),column:m[2],level:m[3]}:null;
 }
+function manualChoiceLabel(id,value){
+ if(id==='rack'){
+  if(value===OTHER_RACK)return 'Other locations';
+  const match=/^[A-Z]R([A-Z0-9]+)$/.exec(value);
+  return match?'Rack '+match[1]+' ('+value+')':'Rack '+value;
+ }
+ if(id==='column')return 'Column '+value;
+ const parts=id==='locationSelect'&&rackLocationParts(value);
+ return parts?'Level '+parts.level+' ('+value+')':value;
+}
+function manualBayRows(){
+ return locations.filter(x=>x.warehouse===el('warehouse').value&&x.bay===el('bay').value)
+   .map(row=>({row,parts:rackLocationParts(row.locationId)}));
+}
+function manualRackRows(){
+ const rack=el('rack').value;
+ return manualBayRows().filter(x=>rack===OTHER_RACK?!x.parts:!!x.parts&&x.parts.rack===rack);
+}
+function buildManualRackChoices(selected=null){
+ const rows=manualBayRows(),racks=rows.filter(x=>x.parts).map(x=>x.parts.rack);
+ el('rackStep').hidden=!racks.length;
+ if(racks.length&&rows.some(x=>!x.parts))racks.push(OTHER_RACK);
+ options('rack',racks,'Choose rack',true);
+ if(selected&&racks.length)el('rack').value=rackLocationParts(selected.locationId)?.rack||OTHER_RACK;
+ buildManualColumnChoices(selected);
+}
+function buildManualColumnChoices(selected=null){
+ const rack=el('rack').value;
+ const columns=manualRackRows().filter(x=>x.parts).map(x=>x.parts.column);
+ el('columnStep').hidden=!rack||rack===OTHER_RACK;
+ options('column',columns,'Choose column',true);
+ const parts=selected&&rackLocationParts(selected.locationId);
+ if(parts)el('column').value=parts.column;
+ buildManualLocationChoices(selected);
+}
+function buildManualLocationChoices(selected=null){
+ const rack=el('rack').value,column=el('column').value;
+ const rows=el('rackStep').hidden?manualBayRows():!rack?[]:manualRackRows().filter(x=>!x.parts||x.parts.column===column);
+ options('locationSelect',rows.map(x=>x.row.locationId),'Choose location',true);
+ if(selected)el('locationSelect').value=selected.locationId;
+}
+function bayChanged(){buildManualRackChoices();selectManualLocation();}
+function rackChanged(){buildManualColumnChoices();selectManualLocation();}
+function columnChanged(){buildManualLocationChoices();selectManualLocation();}
 function selectManualLocation(){
  setResolvedLocation(locations.find(x=>x.locationId===el('locationSelect').value)||null);
  el('location').value=resolvedLocation?resolvedLocation.barcode:'';
@@ -678,6 +730,8 @@ function selectManualLocation(){
 }
 el('warehouse').addEventListener('change',warehouseChanged);
 el('bay').addEventListener('change',bayChanged);
+el('rack').addEventListener('change',rackChanged);
+el('column').addEventListener('change',columnChanged);
 el('locationSelect').addEventListener('change',selectManualLocation);
 function locationLookupKey(value){return String(value??'').trim().toUpperCase();}
 function buildLocationIndex(rows){
@@ -699,8 +753,7 @@ function resolveLocation(){
  el('warehouse').value=resolvedLocation?resolvedLocation.warehouse:'';
  options('bay',resolvedLocation?locations.filter(x=>x.warehouse===resolvedLocation.warehouse).map(x=>x.bay):[],'Choose bay');
  if(resolvedLocation)el('bay').value=resolvedLocation.bay;
- options('locationSelect',resolvedLocation?locations.filter(x=>x.warehouse===resolvedLocation.warehouse&&x.bay===resolvedLocation.bay).map(x=>x.locationId):[],'Choose location');
- if(resolvedLocation)el('locationSelect').value=resolvedLocation.locationId;
+ buildManualRackChoices(resolvedLocation);
  el('locationStatus').textContent=resolvedLocation?locationDescription(resolvedLocation):(match===null?'Ambiguous location barcode or ID; select it manually':input?'Unknown location barcode':'Scan or select location');update();setSaveButtons();
 }
 el('location').addEventListener('input',()=>{cameraFlowEnabled=false;hideScanNext();resolveLocation();});
@@ -1362,7 +1415,7 @@ el('reviewDialog').addEventListener('cancel',()=>{reviewDraft=null;});
 function onCountFormControlsChanged(e){if(e.target!==el('product'))setSaveButtons();}
 document.addEventListener('input',onCountFormControlsChanged);
 document.addEventListener('change',onCountFormControlsChanged);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;for(const id of ['navMap','backAdmin','navDiscrepancies','navReports','navTools'])el(id).hidden=r.role!=='administrator';locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;voiceEntryEnabled=r.voiceEntryEnabled===true;if(voiceEntryEnabled)el('locationScanField').classList.add('voice-location-field');el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;for(const id of ['navMap','backAdmin','navDiscrepancies','navReports','navTools'])el(id).hidden=r.role!=='administrator';locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;voiceEntryEnabled=r.voiceEntryEnabled===true;if(voiceEntryEnabled)el('locationScanField').classList.add('voice-location-field');el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse',el('manualLocation').checked);el('locationStatus').textContent=locations.length+' active locations';if(el('manualLocation').checked)warehouseChanged();else update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
 </script>
 <?!= HtmlService.createHtmlOutputFromFile('InventoryBarcodeDecoder').getContent(); ?>

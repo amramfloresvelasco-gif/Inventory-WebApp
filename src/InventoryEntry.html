@@ -680,14 +680,10 @@ function rackLocationParts(id){
  return m?{rack:m[1].toUpperCase(),column:m[2],level:m[3]}:null;
 }
 function manualChoiceLabel(id,value){
- if(id==='rack'){
-  if(value===OTHER_RACK)return 'Other locations';
-  const match=/^[A-Z]R([A-Z0-9]+)$/.exec(value);
-  return match?'Rack '+match[1]+' ('+value+')':'Rack '+value;
- }
+ if(id==='rack')return value===OTHER_RACK?'Other locations':value;
  if(id==='column')return 'Column '+value;
  const parts=id==='locationSelect'&&rackLocationParts(value);
- return parts?'Level '+parts.level+' ('+value+')':value;
+ return parts?'Level '+parts.level:value;
 }
 function manualBayRows(){
  return locations.filter(x=>x.warehouse===el('warehouse').value&&x.bay===el('bay').value)

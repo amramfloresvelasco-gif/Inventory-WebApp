@@ -607,8 +607,9 @@ function renderLocationMap(){
  for(const x of locations){
   const cell=document.createElement('button');cell.type='button';
   cell.className='map-cell '+x.color;
-  cell.textContent=x.bay+' · '+x.locationId+' · '+x.color.toUpperCase()+(x.retired?' · INACTIVE':'');
-  cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId;
+  cell.textContent=x.locationId;
+  cell.title=x.warehouse+' / '+x.bay+' / '+x.locationId+' · '+x.color+(x.retired?' · inactive':'');
+  cell.setAttribute('aria-label',x.locationId+', '+x.warehouse+', '+x.bay+', '+x.color+(x.retired?', inactive':''));
   cell.addEventListener('click',()=>{
    if(focusedMapLocation!==x.locationId)expandedZoneItems.clear();
    focusedMapLocation=x.locationId;renderLocationMap();loadLocationEntries();

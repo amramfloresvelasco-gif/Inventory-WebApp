@@ -171,6 +171,10 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 .full-pallet-row{grid-template-columns:minmax(0,1fr) auto auto}
 #multipleFields{display:grid;grid-template-columns:auto minmax(2.4rem,3.7rem);gap:3px;align-items:center}
 #multipleFields input{padding-inline:3px}
+.quantity-actions{display:grid;gap:6px;min-width:0}
+.entry-form .quantity-actions #submitCount{width:100%;min-height:44px;padding:5px 3px;font-size:.9em;overflow-wrap:anywhere}
+.quantity-notes{margin-top:12px}
+.quantity-notes summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;color:#1755a5;font-weight:600}
 .quantity-total{min-width:0;background:#eef3fa;border:1px solid #d8e1ee;border-radius:8px;padding:7px;text-align:right;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .quantity-total strong,.quantity-total span{display:block}
 .quantity-total span{margin-top:5px}
@@ -215,23 +219,25 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <input id="filterPackaging" type="checkbox" hidden disabled><input id="filterFinishedGoods" type="checkbox" hidden disabled>
 </div><div id="fgFilters" class="row" hidden><div><label for="filterBrand">Brand</label><select id="filterBrand" disabled><option value="">All brands</option></select></div><div><label for="filterSubtype">Subtype</label><select id="filterSubtype" disabled><option value="">All subtypes</option></select></div><div><label for="filterFlavor">Flavor</label><select id="filterFlavor" disabled><option value="">All flavors</option></select></div><div><label for="filterSize">Size</label><select id="filterSize" disabled><option value="">All sizes</option></select></div></div><p><small id="filterStatus" role="status"></small></p>
 </section>
-<section data-count-panel="3" hidden><h2>Quantities</h2>
+<section id="quantityPanel" data-count-panel="3" hidden><h2>Quantities</h2>
 <p id="quantityProductName" class="quantity-product" hidden></p>
 <div class="quantity-layout">
 <div class="quantity-rows">
 <label for="casesPerPallet" id="quantityLabel">Quantity on pallet</label>
-<div class="quantity-row full-pallet-row"><input id="casesPerPallet" type="number" inputmode="numeric" min="0" step="1">
+<div class="quantity-row full-pallet-row"><input id="casesPerPallet" type="number" inputmode="numeric" enterkeyhint="done" min="0" step="1">
 <button id="multipleToggle" type="button" aria-pressed="false" aria-controls="multipleFields" disabled>Multiplier</button><input id="multiple" type="checkbox" hidden>
-<div id="multipleFields" hidden><span aria-hidden="true">×</span><input id="pallets" type="number" inputmode="numeric" min="1" max="100" step="1" aria-label="Number of identical pallets"></div></div>
-<div class="quantity-row"><input id="partialQty" type="number" inputmode="numeric" min="0" step="1" disabled><label for="partialQty" id="partialLabel" title="Enable Multiplier to enter a partial pallet">Partial</label></div>
-<div class="quantity-row" id="looseFields" hidden><input id="bottles" type="number" inputmode="numeric" min="0" step="1"><label for="bottles">Loose bottles</label></div>
+<div id="multipleFields" hidden><span aria-hidden="true">×</span><input id="pallets" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="100" step="1" aria-label="Number of identical pallets"></div></div>
+<div class="quantity-row"><input id="partialQty" type="number" inputmode="numeric" enterkeyhint="done" min="0" step="1" disabled><label for="partialQty" id="partialLabel" title="Enable Multiplier to enter a partial pallet">Partial</label></div>
+<div class="quantity-row" id="looseFields" hidden><input id="bottles" type="number" inputmode="numeric" enterkeyhint="done" min="0" step="1"><label for="bottles">Loose bottles</label></div>
 </div>
+<div class="quantity-actions">
+<button id="submitCount" type="button" disabled>Submit</button>
 <div class="quantity-total" role="status" aria-live="polite" aria-atomic="true"><strong>Total</strong><span id="quantityMainTotal">0</span><span id="quantityBottlesTotal" hidden></span></div>
 </div>
-<label for="notes">Notes</label><textarea id="notes" rows="2"></textarea>
-</section>
-<section data-count-panel="3" hidden>
-<p><button id="submitCount" type="button" disabled>Submit</button></p>
+</div>
+<details id="quantityNotes" class="quantity-notes"><summary>Notes (optional)</summary>
+<label for="notes">Notes</label><textarea id="notes" rows="2" enterkeyhint="done"></textarea>
+</details>
 </section>
 <p id="retryAction" hidden><button id="retryPending" type="button" disabled>Review &amp; Retry Submission</button></p>
 <p><small><span id="saveStatus" role="status">Loading inventory…</span></small></p>
@@ -340,7 +346,13 @@ const facets=[["brand","filterBrand","All brands"],["subtype","filterSubtype","A
 let facetState='idle',facetIndex=new Map();
 const ids=['team','category','pallets','casesPerPallet','multiple','partialQty','bottles'];
 function isFinishedGood(){return !!resolvedProduct&&resolvedProduct.category.trim().toLowerCase()==='finished good';}
+const quantityOrder=['casesPerPallet','pallets','partialQty','bottles'];
+function activeQuantityFields(){
+ return quantityOrder.filter(id=>!el(id).disabled&&(id==='casesPerPallet'||
+  (id==='bottles'?isFinishedGood():el('multiple').checked)));
+}
 function resetQuantities(){
+ el('quantityNotes').open=false;
  el('casesPerPallet').value='';el('pallets').value='';el('multiple').checked=false;
  el('partialQty').value='';el('bottles').value='';
 }
@@ -381,6 +393,11 @@ function renderQuantityControls(){
  el('multipleToggle').disabled=!resolvedProduct||locked;
  el('multipleToggle').setAttribute('aria-pressed',String(multi));
  el('partialQty').disabled=!multi||locked;
+ const fields=activeQuantityFields();
+ for(const id of quantityOrder){
+  const hint=fields.indexOf(id)>=0&&fields.indexOf(id)<fields.length-1?'next':'done';
+  if(el(id).enterKeyHint!==hint)el(id).enterKeyHint=hint;
+ }
  const haveTotal=[q.q,q.n,q.p,q.total].every(Number.isSafeInteger)&&q.n>=1&&q.n<=100;
  const nextMain=haveTotal?String(q.total)+(fg?(q.total===1?' case':' cases'):resolvedProduct?.uom?' '+resolvedProduct.uom:''):'Check quantity';
  const nextLoose=Number.isSafeInteger(q.b)?String(q.b)+(q.b===1?' loose bottle':' loose bottles'):'Check bottles';
@@ -1392,8 +1409,14 @@ function confirmReview(change){
   if(resume&&!activateNextScanner(nextCamera))showScanNext(nextTarget);
  }).withFailureHandler(e=>failed('Not confirmed: '+(e.message||String(e))+' — retry same submission')).apiInventoryEntrySubmit(pending.request);
 }
-el('casesPerPallet').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(el('multiple').checked)el('pallets').focus();else if(!el('submitCount').disabled)openReview();}});
-el('pallets').addEventListener('keydown',e=>{if(e.key==='Enter'&&el('multiple').checked){e.preventDefault();el('partialQty').focus();}});
+for(const id of quantityOrder)el(id).addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
+ const fields=activeQuantityFields(),i=fields.indexOf(id);
+ if(i<0)return;
+ e.preventDefault();
+ if(fields[i+1])el(fields[i+1]).focus();
+ else el(id).blur();
+});
 el('openVoiceEntry').addEventListener('click',()=>{
  if(!voiceDraftAllowed()||el('reviewDialog').open)return;
  el('voiceCommand').value='';el('voiceStatus').textContent='';clearVoiceChoices();

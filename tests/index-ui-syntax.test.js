@@ -96,7 +96,7 @@ const entryEl=id=>{
   value:'',
   id,hidden:['myEntriesView','navMyEntriesTop','openVoiceEntry'].includes(id),classList:{add(){}},checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},dispatchEvent(event){this.events[event.type]?.({target:this});if(event.bubbles)countEntryEvents[event.type]?.({target:this});},
   prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
-  append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
+  append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;},blur(){if(focusedEntry===id)focusedEntry=null;}
  });
  return entryField.get(id);
 };
@@ -302,6 +302,13 @@ const setQty=(id,value)=>{entryEl(id).value=value;entryEl(id).events.input();};
 assert.match(entryHtml,/<button id="multipleToggle"[^>]*>Multiplier<\/button>/);
 assert.equal(entryEl('partialQty').disabled,true);
 assert.equal(entryEl('looseFields').hidden,true,'Packaging does not offer loose bottles');
+assert.match(entryHtml,/<div class="quantity-actions">\s*<button id="submitCount"/);
+assert.match(entryHtml,/<details id="quantityNotes"[^>]*><summary>Notes \(optional\)<\/summary>/);
+assert.equal(entryEl('casesPerPallet').enterKeyHint,'done');
+entryEl('casesPerPallet').focus();
+entryEl('casesPerPallet').events.keydown({key:'Enter',preventDefault(){}});
+assert.equal(focusedEntry,null,'Done dismisses the keypad without opening review');
+assert.equal(entryEl('reviewDialog').open,false);
 setQty('casesPerPallet','10');
 assert.equal(entryEl('quantityMainTotal').textContent,'10 EACH');
 entryEl('multipleToggle').events.click();
@@ -312,6 +319,13 @@ assert.equal(entryEl('partialQty').disabled,false);
 assert.strictEqual(entryEl('multipleFields').hidden,false);
 entryEl('casesPerPallet').events.keydown({key:'Enter',preventDefault(){}});
 assert.strictEqual(focusedEntry,'pallets','Enter advances to multiplier without submitting');
+assert.equal(entryEl('pallets').enterKeyHint,'next');
+entryEl('pallets').events.keydown({key:'Enter',preventDefault(){}});
+assert.equal(focusedEntry,'partialQty');
+assert.equal(entryEl('partialQty').enterKeyHint,'done');
+entryEl('partialQty').events.keydown({key:'Enter',preventDefault(){}});
+assert.equal(focusedEntry,null,'The last field skips optional Notes');
+assert.equal(entryEl('reviewDialog').open,false);
 assert.strictEqual(sentRequest,undefined);
 setQty('pallets','5');setQty('partialQty','5');
 assert.equal(entryEl('quantityMainTotal').textContent,'55 EACH');

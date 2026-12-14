@@ -884,7 +884,6 @@ function contextReady(){return !!(readiness&&el('session').value&&['A','B'].incl
 function canEnterQuantities(){return contextReady()&&locationCondition()==='COUNT'&&!!resolvedProduct;}
 function syncCountSteps(){
  const ready=contextReady(),allowed=canEnterQuantities(),count=locationCondition()==='COUNT',wasDisabled=el('filterPackaging').disabled;
- el('productPanel').hidden=!count;
  el('product').disabled=el('filterPackaging').disabled=el('filterFinishedGoods').disabled=!!pending||busy||!ready||!productsReady||!count;
  if(el('filterPackaging').disabled){for(const [,id] of facets)el(id).disabled=true;}
  else if(wasDisabled)refreshFacetOptions();
@@ -893,7 +892,7 @@ function syncCountSteps(){
  el('retryAction').hidden=!pending;
  renderProductMatches();
  document.querySelector('[data-count-tab="3"]').disabled=!!pending||!allowed;
- if(pending||!allowed)showCountTab(2);
+ showCountTab(!pending&&allowed&&el('quantitiesTab').getAttribute('aria-selected')==='true'?3:2);
 }
 function locationDescription(x){return x?'Warehouse: '+x.warehouse+' | Bay: '+x.bay+' | Location: '+x.locationId:'Scan or select location';}
 const countToggleFields=['locationEmpty','locationNoCount','filterPackaging','filterFinishedGoods'];

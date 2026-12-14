@@ -95,7 +95,7 @@ const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:'',
   id,hidden:['myEntriesView','navMyEntriesTop','openVoiceEntry'].includes(id),classList:{add(){}},checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},dispatchEvent(event){this.events[event.type]?.({target:this});if(event.bubbles)countEntryEvents[event.type]?.({target:this});},
-  prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
+  prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},getAttribute(name){return this.attributes?.[name]??null;},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;},blur(){if(focusedEntry===id)focusedEntry=null;}
  });
  return entryField.get(id);
@@ -311,6 +311,7 @@ assert.equal(focusedEntry,null,'Done dismisses the keypad without opening review
 assert.equal(entryEl('reviewDialog').open,false);
 setQty('casesPerPallet','10');
 assert.equal(entryEl('quantityMainTotal').textContent,'10 EACH');
+assert.equal(entryEl('productPanel').hidden,true,'Typing quantities must not reopen the Product panel');
 entryEl('multipleToggle').events.click();
 assert.equal(entryEl('multipleToggle').attributes['aria-pressed'],'true');
 assert.equal(entryEl('pallets').value,'','Multiplier opens blank');

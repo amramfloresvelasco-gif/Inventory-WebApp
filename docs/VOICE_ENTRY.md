@@ -1,4 +1,6 @@
-# Voice Entry in Counts
+# Voice Entry in Counts (test only)
+
+Voice Entry is off by default. To test it, set the Script Property `INVENTORY_TEST_VOICE_ENTRY` to `true` in a separate, non-production Apps Script project. Do not set it in the production project or use another deployment of the same project for testing: deployments of one project share Script Properties.
 
 Choose a counting team, tap **Voice Entry**, then use the phone keyboard's microphone or type a command. Tap **Review draft**; dictation never saves a count on its own.
 

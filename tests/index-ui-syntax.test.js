@@ -94,7 +94,7 @@ const entryField=new Map();let focusedEntry=null;
 const entryEl=id=>{
  if(!entryField.has(id))entryField.set(id,{
   value:'',
-  id,hidden:['myEntriesView','navMyEntriesTop'].includes(id),checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},dispatchEvent(event){this.events[event.type]?.({target:this});if(event.bubbles)countEntryEvents[event.type]?.({target:this});},
+  id,hidden:['myEntriesView','navMyEntriesTop','openVoiceEntry'].includes(id),classList:{add(){}},checked:false,style:{},dataset:{},events:{},open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(name,fn){this.events[name]=fn;},dispatchEvent(event){this.events[event.type]?.({target:this});if(event.bubbles)countEntryEvents[event.type]?.({target:this});},
   prepend(node){this.children.unshift(node);},click(){this.events.click?.();},setAttribute(name,value){(this.attributes??={})[name]=String(value);},removeAttribute(){},children:[],replaceChildren(...nodes){this.children=nodes;this.value='';},add(){},
   append(node){this.children.push(node);},get firstElementChild(){return this.children[0];},focus(){focusedEntry=id;}
  });
@@ -104,11 +104,12 @@ let elementNumber=0;
 const countEntryEvents={};
 const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-tab]'?[Object.assign(entryEl('productTab'),{dataset:{countTab:'2'}}),Object.assign(entryEl('quantitiesTab'),{dataset:{countTab:'3'}})]:selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(name,fn){countEntryEvents[name]=fn;},createElement:tag=>entryEl(tag+(++elementNumber))};
 let lastHistoryQuery;
+let testVoiceEnabled=false;
 let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
  apiInventoryBuildInfo(){onSuccess({commit:'abcd1234',builtAt:'2026-12-03T14:56:00.000Z'});},
- apiInventoryEntryBootstrap(){onSuccess({sessions:[{id:'SESSION',name:'Test'}],products:[
+ apiInventoryEntryBootstrap(){onSuccess({voiceEntryEnabled:testVoiceEnabled,sessions:[{id:'SESSION',name:'Test'}],products:[
   {id:'P-1',barcode:'Exact-123',name:'Glass Bottle 750 mL',category:'Packaging',uom:'EACH'},
   {id:'P-2',barcode:'',name:'Clear Bottle 1 L',category:'Packaging',uom:'EACH'},
   {id:'P-3',barcode:'FG-1',name:'Bottled Vodka',category:'Finished Good',uom:'CASE'},
@@ -133,9 +134,13 @@ const openedScanners=[];
 let blockPopup=false;
 const scannerWindow={scrollTo(){},location:{origin:'https://n-test-script.googleusercontent.com'},
  open(url){if(blockPopup)return null;const item={url:new URL(url),closed:false,posts:[],postMessage(msg){this.posts.push(msg);},close(){this.closed=true;}};openedScanners.push(item);return item;}};
-const cameraUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage,countFitForViewport};')(
+const makeEntryUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage,countFitForViewport};');
+const loadEntryUi=()=>makeEntryUi(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
  {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'},scannerWindow,()=>1,()=>{});
+const cameraUi=loadEntryUi();
+assert.match(entryHtml,/id="openVoiceEntry"[^>]* hidden disabled/);
+assert.equal(entryEl('openVoiceEntry').hidden,true,'Production voice entry is hidden');
 assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"'));
 assert.strictEqual(entryEl('invBuild').textContent,'Version abcd1234');
 assert.match(entryEl('invBuild').title,/2026-12-03T14:56:00/);
@@ -546,6 +551,17 @@ entryEl('teamPickA').events.click();
 assert.equal(entryEl('quantitiesTab').disabled,false);
 assert.equal(focusedEntry,'casesPerPallet');
 assert.equal(writes,beforeUnteamedScan);
+assert.equal(entryEl('openVoiceEntry').disabled,true,'Production voice stays off even with a team selected');
+entryEl('openVoiceEntry').events.click();
+assert.equal(entryEl('voiceDialog').open,false);
+entryEl('voiceCommand').value='Location LRA-C1-L1, item 164965, 1 unit';
+entryEl('voiceReview').events.click();
+assert.equal(entryEl('reviewDialog').open,false,'A voice draft cannot bypass the off switch');
+assert.equal(writes,beforeUnteamedScan);
+testVoiceEnabled=true;
+loadEntryUi();
+entryEl('teamPickA').events.click();
+assert.equal(entryEl('openVoiceEntry').hidden,false,'Separate testing project can opt in');
 // Dictation only builds a reviewed draft, and never touches the write function on its own.
 function voiceCommand(value){
  entryEl('openVoiceEntry').events.click();
@@ -611,12 +627,16 @@ require('./live-camera-scanner.test.js');
 console.log('Count entry filters, no-write review, and location conditions passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
-let savedEntry;
-const adapter=new Function('invRequireCounts_','invCountBootstrap_','invReference_','invSaveCount_','invSavePalletFamilyPrivate_','invSession_',
+let savedEntry,voiceProperty=null;
+const adapter=new Function('invRequireCounts_','invCountBootstrap_','invReference_','invSaveCount_','invSavePalletFamilyPrivate_','invSession_','PropertiesService',
  entryApi+'\nreturn {bootstrap:apiInventoryEntryBootstrap,submit:apiInventoryEntrySubmit};')(
  ()=>({role:'administrator'}),()=>({locations:[],sessions:[],products:[{id:'P-2',barcode:'',name:'Clear Bottle'},{id:'P-5',barcode:'SCAN',name:'Label'}]}),
  ()=>({products:[{WSItemID:'P-2',ClassOfMaterial:'Packaging',DefaultUOM:'EACH'},{WSItemID:'F1',ClassOfMaterial:'Finished Good'}]}),
- row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};},()=>({}));
+ row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};},()=>({}),
+ {getScriptProperties:()=>({getProperty:key=>{assert.equal(key,'INVENTORY_TEST_VOICE_ENTRY');return voiceProperty;}})});
+for(const [value,enabled] of [[null,false],['false',false],['true',true]]){
+ voiceProperty=value;assert.equal(adapter.bootstrap().voiceEntryEnabled,enabled);
+}
 assert.strictEqual(adapter.bootstrap().products.length,2,'Active products without barcodes are included in name search');
 const request={entryId:'test-request-12345',team:'A',mode:'COUNT',productId:'P-2',quantity:3,pallets:1,looseBottles:0,entryMethod:'Manual'};
 adapter.submit(request);assert.strictEqual(savedEntry.entryMethod,'Manual');

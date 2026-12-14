@@ -180,6 +180,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 #reviewDialog[data-team] #reviewChange,#reviewDialog[data-team] #reviewStay{background:var(--review-accent,#1755a5);color:var(--review-text,#fff)}
 .scan-field.voice-location-field{grid-template-columns:minmax(0,1fr) auto auto}
 @container (max-width:420px){.scan-field.voice-location-field{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.voice-location-field input{grid-column:1/-1}.voice-location-field button{width:100%}}
+#openVoiceEntry[hidden]{display:none}
 #voiceDialog{width:min(480px,calc(100% - 26px));box-sizing:border-box;max-height:85vh;border:1px solid #ccd5e2;border-radius:12px;padding:16px}
 #voiceDialog::backdrop{background:#14203999}#voiceCommand{box-sizing:border-box;width:100%;font-size:16px}#voiceProductChoices{display:grid;gap:6px;max-height:30vh;overflow:auto}#voiceProductChoices[hidden]{display:none}#voiceProductChoices button{text-align:left;white-space:normal;overflow-wrap:anywhere}
 #reviewDialog[data-voice-action="stay"] #reviewStay,#reviewDialog[data-voice-action="change"] #reviewChange{outline:3px solid var(--review-accent,#1755a5);outline-offset:2px}
@@ -194,7 +195,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <div id="entryForm" class="entry-form">
 <section data-count-panel="2">
 <div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><div id="teamLabel" class="manual-choice-title">Counting team</div><div class="manual-choices count-button-pair" role="group" aria-labelledby="teamLabel"><button id="teamPickA" type="button" aria-pressed="false" disabled>Team A</button><button id="teamPickB" type="button" aria-pressed="false" disabled>Team B</button></div><select id="team" hidden><option value=""></option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
-<label for="location">Location barcode / location ID</label><div class="scan-field voice-location-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button><button id="openVoiceEntry" type="button" disabled>Voice Entry</button></div>
+<label for="location">Location barcode / location ID</label><div id="locationScanField" class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button><button id="openVoiceEntry" type="button" hidden disabled>Voice Entry</button></div>
 <label class="manual-toggle"><input id="manualLocation" type="checkbox"> I don’t have a barcode</label><div class="row" id="manualFields" hidden><div><div id="warehouseTitle" class="manual-choice-title">Warehouse</div><div id="warehouseChoices" class="manual-choices" role="group" aria-labelledby="warehouseTitle"></div><p id="warehouseHint" class="manual-choice-hint">No warehouses available.</p><select id="warehouse" hidden disabled><option value="">Choose warehouse</option></select></div><div><div id="bayTitle" class="manual-choice-title">Bay</div><div id="bayChoices" class="manual-choices" role="group" aria-labelledby="bayTitle"></div><p id="bayHint" class="manual-choice-hint">Choose a warehouse first.</p><select id="bay" hidden disabled><option value="">Choose bay</option></select></div><div><label for="locationSelect">Location</label><select id="locationSelect" disabled><option value="">Choose location</option></select></div></div><p id="locationStatus" role="status">Loading inventory locations…</p>
 <strong id="locationConditionLabel">Location</strong>
 <div class="manual-choices count-button-pair" role="group" aria-labelledby="locationConditionLabel">
@@ -394,7 +395,7 @@ document.getElementById('multipleToggle').addEventListener('click',()=>{
  field.dispatchEvent(new Event('change',{bubbles:true}));
  if(field.checked)el('pallets').focus();
 });
-let locations=[],locationIndex=new Map(),resolvedLocation=null;
+let locations=[],locationIndex=new Map(),resolvedLocation=null,voiceEntryEnabled=false;
 const el=id=>document.getElementById(id);
 let entriesVersion=0,entriesNextOffset=null;
 function showEntryHistory(expand){
@@ -852,6 +853,7 @@ function setSaveButtons(){
  const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;
  el('scanLocation').disabled=!!pending||busy||el('location').disabled||!locations.length;
+ el('openVoiceEntry').hidden=!voiceEntryEnabled;
  el('openVoiceEntry').disabled=!voiceDraftAllowed();
  el('scanProduct').disabled=el('product').disabled;
  el('submitCount').disabled=!countReady;
@@ -1224,7 +1226,7 @@ function voiceProductChoices(subject){
  }).map(row=>row.product);
 }
 function voiceDraftAllowed(){
- return !!(readiness&&productsReady&&el('session').value&&['A','B'].includes(el('team').value)&&
+ return !!(voiceEntryEnabled&&readiness&&productsReady&&el('session').value&&['A','B'].includes(el('team').value)&&
   el('myEntriesView').hidden&&!busy&&!pending&&!storageBlocked&&locationCondition()==='COUNT');
 }
 function clearVoiceChoices(){
@@ -1360,7 +1362,7 @@ el('reviewDialog').addEventListener('cancel',()=>{reviewDraft=null;});
 function onCountFormControlsChanged(e){if(e.target!==el('product'))setSaveButtons();}
 document.addEventListener('input',onCountFormControlsChanged);
 document.addEventListener('change',onCountFormControlsChanged);
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;for(const id of ['navMap','backAdmin','navDiscrepancies','navReports','navTools'])el(id).hidden=r.role!=='administrator';locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;for(const id of ['navMap','backAdmin','navDiscrepancies','navReports','navTools'])el(id).hidden=r.role!=='administrator';locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;voiceEntryEnabled=r.voiceEntryEnabled===true;if(voiceEntryEnabled)el('locationScanField').classList.add('voice-location-field');el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');el('locationStatus').textContent=locations.length+' active locations';update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
 </script>
 <?!= HtmlService.createHtmlOutputFromFile('InventoryBarcodeDecoder').getContent(); ?>

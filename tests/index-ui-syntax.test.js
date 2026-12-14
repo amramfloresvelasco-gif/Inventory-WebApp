@@ -105,7 +105,7 @@ const countEntryEvents={};
 const countEntryDocument={getElementById:entryEl,querySelectorAll:selector=>selector==='[data-count-tab]'?[Object.assign(entryEl('productTab'),{dataset:{countTab:'2'}}),Object.assign(entryEl('quantitiesTab'),{dataset:{countTab:'3'}})]:selector==='[data-count-panel]'?[Object.assign(entryEl('productPanel'),{dataset:{countPanel:'2'}})]:[],querySelector:()=>entryEl('quantitiesTab'),addEventListener(name,fn){countEntryEvents[name]=fn;},createElement:tag=>entryEl(tag+(++elementNumber))};
 let lastHistoryQuery;
 let testVoiceEnabled=false;
-let onSuccess,onFailure,sentRequest,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
+let onSuccess,onFailure,sentRequest,savedPending,restorePending=null,facetLoads=0,writes=0,persistedDrafts=0,myEntryReads=0;
 const entryRpc={
  withSuccessHandler(fn){onSuccess=fn;return this;},withFailureHandler(fn){onFailure=fn;return this;},
  apiInventoryBuildInfo(){onSuccess({commit:'abcd1234',builtAt:'2026-12-03T14:56:00.000Z'});},
@@ -142,9 +142,10 @@ let blockPopup=false;
 const scannerWindow={scrollTo(){},location:{origin:'https://n-test-script.googleusercontent.com'},
  open(url){if(blockPopup)return null;const item={url:new URL(url),closed:false,posts:[],postMessage(msg){this.posts.push(msg);},close(){this.closed=true;}};openedScanners.push(item);return item;}};
 const makeEntryUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage,countFitForViewport};');
+let nextFixtureId=0;
 const loadEntryUi=()=>makeEntryUi(
- countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>null,setItem(){persistedDrafts++;},removeItem(){}},
- {crypto:{randomUUID:()=> 'test-request-12345'}},{randomUUID:()=> 'test-request-12345'},scannerWindow,()=>1,()=>{});
+ countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>restorePending,setItem(key,value){persistedDrafts++;savedPending=value;},removeItem(){savedPending=null;}},
+ {crypto:{randomUUID:()=> 'test-request-'+(++nextFixtureId)}},{randomUUID:()=> 'test-request-'+(++nextFixtureId)},scannerWindow,()=>1,()=>{});
 const cameraUi=loadEntryUi();
 assert.match(entryHtml,/id="openVoiceEntry"[^>]* hidden disabled/);
 assert.equal(entryEl('openVoiceEntry').hidden,true,'Production voice entry is hidden');
@@ -356,7 +357,7 @@ assert.strictEqual(sentRequest,undefined,'An invalid partial never submits');
 setQty('partialQty','5');entryEl('submitCount').events.click();
 assert.strictEqual(writes,0);
 entryEl('reviewStay').events.click();
-assert.strictEqual(writes,1);assert.strictEqual(persistedDrafts,1);
+assert.strictEqual(writes,1);assert.equal(JSON.parse(savedPending).request.entryId,sentRequest.entryId);
 assert.strictEqual(sentRequest.quantity,10);
 assert.strictEqual(sentRequest.pallets,5);
 assert.strictEqual(sentRequest.partialQuantity,5);
@@ -367,11 +368,12 @@ const originalRequest=sentRequest;
 onFailure(new Error('Unknown outcome'));
 entryEl('retryPending').events.click();
 assert.strictEqual(entryEl('reviewChange').hidden,true);
+assert.strictEqual(entryEl('pendingEdit').hidden,true);
 assert.strictEqual(writes,1,'Retry also needs explicit confirmation');
-entryEl('reviewStay').events.click();
+entryEl('reviewRetry').events.click();
 assert.strictEqual(writes,2);
 assert.strictEqual(sentRequest,originalRequest,'Retries reuse the exact request');
-assert.strictEqual(persistedDrafts,1);
+assert.equal(JSON.parse(savedPending).request.entryId,originalRequest.entryId);
 onSuccess({ok:true,elapsedMs:20});
 assert.strictEqual(entryEl('casesPerPallet').value,'','Saving resets Quantity to blank');
 assert.equal(entryEl('pallets').value,'','Saving resets Multiplier to blank');
@@ -541,36 +543,70 @@ entryEl('reviewStay').events.click();
 const nextItem=activePopup();
 assert.strictEqual(hashValue(nextItem,'flow'),'wait');
 assert.strictEqual(hashValue(nextItem,'target'),'product');
+const acknowledgeFirst=onSuccess;
 scannerEvent(nextItem,'ready');
-scannerEvent(nextItem,'result','Exact-123');
-assert.deepEqual(nextItem.posts,[],'Scanner cannot accept results until save succeeds');
-assert.strictEqual(writes,writesBeforeCamera+1);
-onSuccess({ok:true,elapsedMs:21});
-assert.strictEqual(nextItem.posts[0].type,'start');
+assert.strictEqual(nextItem.posts[0].type,'start','Camera activates without waiting for save');
 assert.strictEqual(nextItem.posts[0].location,'LRA-C1-L1');
 scannerEvent(nextItem,'result','CAP');
-setQty('casesPerPallet','4');entryEl('submitCount').events.click();
-entryEl('reviewChange').events.click();
-let nextLocation=activePopup();
+assert.strictEqual(nextItem.posts.at(-1).type,'accepted');
+setQty('casesPerPallet','4');
+assert.equal(entryEl('product').value,'CAP');
+assert.strictEqual(entryEl('submitCount').disabled,true,'Only one save in flight');
+entryEl('submitCount').events.click();
+assert.strictEqual(writes,writesBeforeCamera+1);
+acknowledgeFirst({ok:true,elapsedMs:21});
+assert.strictEqual(entryEl('casesPerPallet').value,'4','Acknowledgment never resets the next draft');
+assert.strictEqual(entryEl('submitCount').disabled,false);
+entryEl('submitCount').events.click();entryEl('reviewChange').events.click();
+const nextLocation=activePopup();
 assert.strictEqual(hashValue(nextLocation,'target'),'location');
-const sameRequest=sentRequest;
-onFailure(new Error('network'));
-assert.strictEqual(nextLocation.closed,true);
-entryEl('retryPending').events.click();
-assert.strictEqual(entryEl('reviewStay').hidden,true);
-entryEl('reviewChange').events.click();
-nextLocation=activePopup();
-assert.strictEqual(sentRequest,sameRequest);
-onSuccess({ok:true,elapsedMs:22});
-assert.strictEqual(entryEl('location').value,'');
+const sameRequest=sentRequest,failSecond=onFailure;
 scannerEvent(nextLocation,'ready');
-assert.strictEqual(nextLocation.posts[0].type,'start','Late scanner readiness still starts after the verified save');
+assert.strictEqual(nextLocation.posts.at(-1).type,'start');
 scannerEvent(nextLocation,'result','ONLY-01');scannerEvent(nextLocation,'result','CAP');
+setQty('casesPerPallet','5');
+failSecond(new Error('network'));
+assert.strictEqual(entryEl('product').value,'CAP');
+assert.strictEqual(entryEl('location').value,'ONLY-01');
+assert.strictEqual(entryEl('submitCount').disabled,true);
+assert.match(entryEl('pendingStatus').textContent,/not confirmed/);
+assert.equal(JSON.parse(savedPending).next.quantities[0],'5');
+entryEl('retryPending').events.click();
+assert.match(entryEl('preview').textContent,/Location: LRA-C1-L1/);
+assert.strictEqual(entryEl('pendingEdit').hidden,true);
+entryEl('reviewEdit').events.click();
+assert.strictEqual(entryEl('casesPerPallet').value,'5');
+entryEl('retryPending').events.click();
+entryEl('reviewRetry').events.click();
+assert.strictEqual(activePopup(),nextLocation,'Retry does not reset or restart the next scanner');
+assert.strictEqual(sentRequest,sameRequest);
+onSuccess({ok:true,duplicate:true,elapsedMs:22});
+assert.strictEqual(entryEl('location').value,'ONLY-01');
+assert.strictEqual(entryEl('casesPerPallet').value,'5');
+assert.strictEqual(entryEl('submitCount').disabled,false);
 setQty('casesPerPallet','5');entryEl('submitCount').events.click();blockPopup=true;entryEl('reviewStay').events.click();
 onSuccess({ok:true,elapsedMs:23});
 assert.strictEqual(entryEl('scanNextRow').hidden,false);
 assert.strictEqual(entryEl('scanNext').textContent,'Scan next item');
 assert.strictEqual(entryEl('location').value,'ONLY-01');
+// A confirmed pre-write rejection can be corrected separately from the next entry.
+blockPopup=false;
+typeProduct('Exact-123');setQty('casesPerPallet','2');
+entryEl('submitCount').events.click();entryEl('reviewStay').events.click();
+const firstWrite=sentRequest,rejectPrevious=onSuccess;
+typeProduct('CAP');setQty('casesPerPallet','12');
+rejectPrevious({ok:false,rejectedBeforeWrite:true,message:'Invalid quantity'});
+entryEl('retryPending').events.click();
+assert.strictEqual(entryEl('pendingEdit').hidden,false);
+assert.strictEqual(entryEl('pendingQty').value,'2');
+entryEl('pendingQty').value='7';entryEl('reviewRetry').events.click();
+assert.notStrictEqual(sentRequest.entryId,firstWrite.entryId,'Only a definitive rejection permits a new submission ID');
+assert.strictEqual(sentRequest.quantity,7);
+assert.strictEqual(firstWrite.quantity,2);
+assert.strictEqual(entryEl('casesPerPallet').value,'12');
+onSuccess({ok:true,elapsedMs:14});
+assert.strictEqual(entryEl('casesPerPallet').value,'12');
+assert.strictEqual(entryEl('submitCount').disabled,false);
 entryEl('teamPickB').events.click();
 typeProduct('FG-1');setQty('casesPerPallet','50');
 entryEl('multipleToggle').events.click();
@@ -643,7 +679,7 @@ assert.equal(entryEl('reviewDialog').dataset.voiceAction,'change');
 assert.equal(entryEl('preview').textContent,'Location: LRA-C1-L1\nProduct: Pallet Wrap\nTotal quantity: 1000 EACH');
 entryEl('reviewChange').events.click();
 assert.equal(sentRequest.locationId,'LRA-C1-L1','Change location still saves to the current location');
-assert.equal(entryEl('location').value,'LRA-C1-L1','The location is not cleared until the save succeeds');
+assert.equal(entryEl('location').value,'','Change prepares the next location as the prior one saves');
 onSuccess({ok:true,elapsedMs:21});
 assert.equal(entryEl('location').value,'');
 voiceCommand('Item 165421, 10 units, keep location');
@@ -678,17 +714,45 @@ for(const [input,error] of [
  assert.equal(writes,beforeVoice+2);entryEl('voiceCancel').events.click();
 }
 console.log('Voice Entry: dictated IDs/names, stay/change, units, ambiguity, and required confirmation passed');
+// Same-tab reload never changes a prior request's outcome, and restores its separate next draft.
+restorePending=JSON.stringify({
+ request:{sessionId:'SESSION',entryId:'reload-original-1',team:'A',locationId:'LRA-C1-L1',mode:'COUNT',
+ productId:'P-1',quantity:4,pallets:1,looseBottles:0,notes:'Original notes'},change:true,editable:false,
+ next:{session:'SESSION',team:'B',location:'ONLY-01',product:'CAP',productId:'P-4',method:'Barcode',
+ quantities:['8','','',''],multiple:false,notes:'Next notes',mode:'COUNT'}
+});
+loadEntryUi();restorePending=null;
+assert.equal(entryEl('location').value,'ONLY-01');
+assert.equal(entryEl('quantityProductName').textContent,'Cap');
+assert.equal(entryEl('casesPerPallet').value,'8');
+assert.equal(entryEl('notes').value,'Next notes');
+assert.equal(entryEl('submitCount').disabled,true);
+entryEl('retryPending').events.click();
+assert.match(entryEl('preview').textContent,/Original notes/);
+entryEl('reviewRetry').events.click();
+assert.equal(sentRequest.entryId,'reload-original-1');
+onSuccess({ok:false,rejectedBeforeWrite:true,message:'Product was removed'});
+entryEl('retryPending').events.click();
+assert.equal(entryEl('pendingEdit').hidden,true,'A later rejection does not prove an earlier uncertain save never wrote');
+entryEl('reviewRetry').events.click();
+onSuccess({ok:true,duplicate:true,elapsedMs:16});
+assert.equal(entryEl('casesPerPallet').value,'8');
+assert.equal(entryEl('notes').value,'Next notes');
+assert.equal(entryEl('submitCount').disabled,false);
+console.log('Background save: scanner overlap, frozen retries, corrected rejection, and next-draft reload passed');
+
 require('./camera-barcode.test.js');
 require('./live-camera-scanner.test.js');
 console.log('Count entry filters, no-write review, and location conditions passed');
 
 const entryApi=fs.readFileSync('src/InventoryEntryApi.gs','utf8');
 let savedEntry,voiceProperty=null;
+let writesToAdapter=0;
 const adapter=new Function('invRequireCounts_','invCountBootstrap_','invReference_','invSaveCount_','invSavePalletFamilyPrivate_','invSession_','PropertiesService',
  entryApi+'\nreturn {bootstrap:apiInventoryEntryBootstrap,submit:apiInventoryEntrySubmit};')(
  ()=>({role:'administrator'}),()=>({locations:[],sessions:[],products:[{id:'P-2',barcode:'',name:'Clear Bottle'},{id:'P-5',barcode:'SCAN',name:'Label'}]}),
  ()=>({products:[{WSItemID:'P-2',ClassOfMaterial:'Packaging',DefaultUOM:'EACH'},{WSItemID:'F1',ClassOfMaterial:'Finished Good'}]}),
- row=>{savedEntry=row;return {ok:true};},row=>{savedEntry=row;return {ok:true};},()=>({}),
+ row=>{writesToAdapter++;savedEntry=row;return {ok:true};},row=>{writesToAdapter++;savedEntry=row;return {ok:true};},()=>({}),
  {getScriptProperties:()=>({getProperty:key=>{assert.equal(key,'INVENTORY_TEST_VOICE_ENTRY');return voiceProperty;}})});
 for(const [value,enabled] of [[null,false],['false',false],['true',true]]){
  voiceProperty=value;assert.equal(adapter.bootstrap().voiceEntryEnabled,enabled);
@@ -716,6 +780,9 @@ assert.strictEqual(planPallets(savedEntry).childCount,1,'Finished goods can stil
 adapter.submit(request);
 assert.strictEqual(savedEntry.quantity,3,'Older pending requests still default to zero partial');
 for(const partialQuantity of [-1,1.5,'5',Number.MAX_SAFE_INTEGER])assert.throws(()=>adapter.submit({...splitRequest,partialQuantity}),/Invalid quantity/);
+const writerCalls=writesToAdapter;
+assert.deepEqual(adapter.submit({...request,quantity:-1},true),{ok:false,rejectedBeforeWrite:true,message:'Invalid quantity'});
+assert.equal(writesToAdapter,writerCalls,'Editable rejection must occur before any writer');
 console.log('Blank quantity and partial-pallet submission scenarios passed');
 
 const metaResolve=new Function(fs.readFileSync('src/ProductIndexPreview.gs','utf8')+entryApi+

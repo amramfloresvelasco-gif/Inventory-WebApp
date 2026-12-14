@@ -173,6 +173,10 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 #multipleFields input{padding-inline:3px}
 .quantity-actions{display:grid;gap:6px;min-width:0}
 .entry-form .quantity-actions #submitCount{width:100%;min-height:44px;padding:5px 3px;font-size:.9em;overflow-wrap:anywhere}
+#retryAction:not([hidden]){position:sticky;top:0;z-index:3;background:#fff4d9;border:1px solid #e1ba65;border-radius:8px;padding:8px 10px;margin:0 0 8px}
+#pendingSummary{display:block;margin-bottom:3px;font-size:.9em;overflow-wrap:anywhere}
+#retryPending{min-height:40px;padding:6px 10px}
+#pendingEdit[hidden],#reviewRetry[hidden]{display:none}
 .quantity-notes{margin-top:12px}
 .quantity-notes summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;color:#1755a5;font-weight:600}
 .quantity-total{min-width:0;background:#eef3fa;border:1px solid #d8e1ee;border-radius:8px;padding:7px;text-align:right;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -198,6 +202,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 </nav><span class="count-build" id="invBuild" title="GitHub commit deployed">Version: checking…</span></header>
 <div id="countWorkspace" class="count-workspace">
 <div id="entryForm" class="entry-form">
+<div id="retryAction" hidden><strong id="pendingStatus" role="status"></strong><small id="pendingSummary"></small><button id="retryPending" type="button" hidden disabled>Review previous count</button></div>
 <section data-count-panel="2">
 <div class="row" id="countSetup"><div><label>Inventory session</label><strong id="sessionLabel">Loading…</strong><select id="session" hidden></select></div><div><div id="teamLabel" class="manual-choice-title">Counting team</div><div class="manual-choices count-button-pair" role="group" aria-labelledby="teamLabel"><button id="teamPickA" type="button" aria-pressed="false" disabled>Team A</button><button id="teamPickB" type="button" aria-pressed="false" disabled>Team B</button></div><select id="team" hidden><option value=""></option><option value="A">Team A (Blue)</option><option value="B">Team B (Green)</option></select></div></div>
 <label for="location">Location barcode / location ID</label><div id="locationScanField" class="scan-field"><input id="location" autocomplete="off" placeholder="Scan or type ID"><button id="scanLocation" type="button" aria-label="Scan location with camera" disabled>Scan</button><button id="openVoiceEntry" type="button" hidden disabled>Voice Entry</button></div>
@@ -239,7 +244,6 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <label for="notes">Notes</label><textarea id="notes" rows="2" enterkeyhint="done"></textarea>
 </details>
 </section>
-<p id="retryAction" hidden><button id="retryPending" type="button" disabled>Review &amp; Retry Submission</button></p>
 <p><small><span id="saveStatus" role="status">Loading inventory…</span></small></p>
 <p id="scanNextRow" hidden><button id="scanNext" type="button">Scan next label</button></p>
 <div class="entry-history">
@@ -303,7 +307,17 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <div id="voiceProductChoices" role="group" aria-label="Matching products" hidden></div>
 <p class="review-buttons"><button type="button" id="voiceReview">Review draft</button><button type="button" id="voiceCancel">Cancel</button></p>
 </dialog>
-<dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p class="review-buttons"><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewChange" type="button">Confirm &amp; Change Location</button><button id="reviewStay" type="button">Confirm &amp; Stay in Location</button></p></dialog><script>
+<dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div>
+<div id="pendingEdit" hidden>
+<label for="pendingLocation">Location ID</label><input id="pendingLocation" autocomplete="off">
+<div id="pendingProductFields"><label for="pendingProduct">Product barcode or item ID</label><input id="pendingProduct" autocomplete="off">
+<label for="pendingQty">Quantity on pallet</label><input id="pendingQty" type="number" inputmode="numeric" min="0" step="1">
+<label for="pendingPallets">Number of pallets</label><input id="pendingPallets" type="number" inputmode="numeric" min="1" max="100" step="1">
+<label for="pendingPartial">Partial quantity</label><input id="pendingPartial" type="number" inputmode="numeric" min="0" step="1">
+<label for="pendingBottles">Loose bottles</label><input id="pendingBottles" type="number" inputmode="numeric" min="0" step="1">
+<label for="pendingNotes">Notes</label><textarea id="pendingNotes" rows="2" maxlength="500"></textarea></div>
+<p id="pendingEditError" role="status"></p>
+</div><p class="review-buttons"><button id="reviewRetry" type="button" hidden>Retry save</button><button id="reviewEdit" type="button" autofocus>Go Back &amp; Edit</button><button id="reviewChange" type="button">Confirm &amp; Change Location</button><button id="reviewStay" type="button">Confirm &amp; Stay in Location</button></p></dialog><script>
 
 function countFitForViewport(layoutWidth,screenWidth,screenHeight,touch){
  // Do not magnify a normal phone viewport or a desktop/tablet. Only compensate
@@ -341,7 +355,8 @@ for(const [id,section] of [['navMap','map'],['backAdmin','admin'],['navDiscrepan
  });
 }
 let productIndex=new Map(),searchableProducts=[],resolvedProduct=null,selectedByName=null,scannedProduct=null,cameraProductIds=new Map(),productsReady=false;
-let readiness=null,pending=null,reviewDraft=null,busy=false,storageBlocked=false;
+let readiness=null,pending=null,reviewDraft=null,busy=false,storageBlocked=false,initializingNextDraft=false;
+const pendingStorageKey='inventoryActualPending1';
 const facets=[["brand","filterBrand","All brands"],["subtype","filterSubtype","All subtypes"],["flavor","filterFlavor","All flavors"],["size","filterSize","All sizes"]];
 let facetState='idle',facetIndex=new Map();
 const ids=['team','category','pallets','casesPerPallet','multiple','partialQty','bottles'];
@@ -386,7 +401,7 @@ function update(){
  renderQuantityControls();
 }
 function renderQuantityControls(){
- const fg=isFinishedGood(),multi=el('multiple').checked,locked=!!busy||!!pending||!!storageBlocked;
+ const fg=isFinishedGood(),multi=el('multiple').checked,locked=!!storageBlocked;
  const q=readQuantities(),main=el('quantityMainTotal'),loose=el('quantityBottlesTotal');
  el('multipleFields').hidden=!multi;
  el('looseFields').hidden=!fg;
@@ -408,7 +423,7 @@ function renderQuantityControls(){
 for(const id of ids)document.getElementById(id).addEventListener('input',update);
 document.getElementById('multiple').addEventListener('change',()=>{if(!el('multiple').checked){el('partialQty').value='';el('pallets').value='';}update();});
 document.getElementById('multipleToggle').addEventListener('click',()=>{
- if(el('multipleToggle').disabled||busy||pending)return;
+ if(el('multipleToggle').disabled)return;
  const field=el('multiple');field.checked=!field.checked;
  field.dispatchEvent(new Event('change',{bubbles:true}));
  if(field.checked)el('pallets').focus();
@@ -631,7 +646,7 @@ el('team').addEventListener('change',()=>{
  }
 });
 for(const team of ['A','B'])el('teamPick'+team).addEventListener('click',()=>{
- if(busy||pending||!readiness||el('team').disabled||el('team').value===team)return;
+ if(storageBlocked||!readiness||el('team').disabled||el('team').value===team)return;
  el('team').value=team;el('team').dispatchEvent(new Event('change',{bubbles:true}));
 });
 el('manualLocation').addEventListener('change',()=>{
@@ -641,7 +656,7 @@ el('manualLocation').addEventListener('change',()=>{
  options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse',true);
  warehouseChanged();
 });
-function showCountTab(n){if(!el('myEntriesView').hidden)return;if(String(n)==='3'&&!pending&&!canEnterQuantities())return;for(const b of document.querySelectorAll('[data-count-tab]'))b.setAttribute('aria-selected',String(b.dataset.countTab===String(n)));for(const p of document.querySelectorAll('[data-count-panel]'))p.hidden=p.dataset.countPanel!==String(n)||(p.id==='productPanel'&&locationCondition()!=='COUNT');}
+function showCountTab(n){if(!el('myEntriesView').hidden)return;if(String(n)==='3'&&!canEnterQuantities())return;for(const b of document.querySelectorAll('[data-count-tab]'))b.setAttribute('aria-selected',String(b.dataset.countTab===String(n)));for(const p of document.querySelectorAll('[data-count-panel]'))p.hidden=p.dataset.countPanel!==String(n)||(p.id==='productPanel'&&locationCondition()!=='COUNT');}
 for(const b of document.querySelectorAll('[data-count-tab]'))b.addEventListener('click',()=>{if(!el('myEntriesView').hidden)showEntryHistory(false);else showCountTab(b.dataset.countTab);});
 const manualChoiceValues=new Map(),manualChoiceButtons=new Map();
 function renderManualChoices(){
@@ -654,7 +669,7 @@ function renderManualChoices(){
     const button=document.createElement('button');
     button.type='button';button.textContent=manualChoiceLabel(id,value);
     button.addEventListener('click',()=>{
-     if(busy||pending||select.disabled||el('manualFields').hidden||select.value===value)return;
+     if(storageBlocked||select.disabled||el('manualFields').hidden||select.value===value)return;
      select.value=value;apply();
     });
     return button;
@@ -664,7 +679,7 @@ function renderManualChoices(){
   }
   for(let i=0;i<values.length;i++){
    const button=rendered.buttons[i];
-   button.disabled=!!pending||busy||select.disabled;
+   button.disabled=storageBlocked||select.disabled;
    button.setAttribute('aria-pressed',String(select.value===values[i]));
   }
   hint.hidden=values.length>0;
@@ -681,7 +696,7 @@ function options(id,values,placeholder,selectOnly=false){
  const s=el(id),unique=[...new Set(values)].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
  s.replaceChildren(new Option(placeholder,''));
  for(const v of unique)s.add(new Option(v,v));
- s.disabled=!!pending||!unique.length;
+ s.disabled=!unique.length;
  if(selectOnly&&unique.length===1&&!s.disabled)s.value=unique[0];
  if(['warehouse','bay','rack','column','locationSelect'].includes(id))manualChoiceValues.set(id,unique);
 }
@@ -884,21 +899,21 @@ function contextReady(){return !!(readiness&&el('session').value&&['A','B'].incl
 function canEnterQuantities(){return contextReady()&&locationCondition()==='COUNT'&&!!resolvedProduct;}
 function syncCountSteps(){
  const ready=contextReady(),allowed=canEnterQuantities(),count=locationCondition()==='COUNT',wasDisabled=el('filterPackaging').disabled;
- el('product').disabled=el('filterPackaging').disabled=el('filterFinishedGoods').disabled=!!pending||busy||!ready||!productsReady||!count;
+ el('product').disabled=el('filterPackaging').disabled=el('filterFinishedGoods').disabled=storageBlocked||!ready||!productsReady||!count;
  if(el('filterPackaging').disabled){for(const [,id] of facets)el(id).disabled=true;}
  else if(wasDisabled)refreshFacetOptions();
- for(const id of conditionIds)el(id).disabled=!!pending||busy||!ready;
- el('conditionAction').hidden=count||!!pending;
+ for(const id of conditionIds)el(id).disabled=storageBlocked||!ready;
+ el('conditionAction').hidden=count;
  el('retryAction').hidden=!pending;
  renderProductMatches();
- document.querySelector('[data-count-tab="3"]').disabled=!!pending||!allowed;
- showCountTab(!pending&&allowed&&el('quantitiesTab').getAttribute('aria-selected')==='true'?3:2);
+ document.querySelector('[data-count-tab="3"]').disabled=!allowed;
+ showCountTab(allowed&&el('quantitiesTab').getAttribute('aria-selected')==='true'?3:2);
 }
 function locationDescription(x){return x?'Warehouse: '+x.warehouse+' | Bay: '+x.bay+' | Location: '+x.locationId:'Scan or select location';}
 const countToggleFields=['locationEmpty','locationNoCount','filterPackaging','filterFinishedGoods'];
 for(const id of countToggleFields)el(id+'Pick').addEventListener('click',()=>{
  const field=el(id);
- if(busy||pending||field.disabled)return;
+ if(field.disabled)return;
  field.checked=!field.checked;field.dispatchEvent(new Event('change',{bubbles:true}));
 });
 function syncCountChoiceButtons(){
@@ -908,7 +923,7 @@ function syncCountChoiceButtons(){
  }
  for(const team of ['A','B']){
   const button=el('teamPick'+team),field=el('team');
-  button.disabled=!!busy||!!pending||!readiness||field.disabled;
+  button.disabled=storageBlocked||!readiness||field.disabled;
   button.setAttribute('aria-pressed',String(field.value===team));
  }
 }
@@ -917,15 +932,17 @@ function setSaveButtons(){
  const mode=locationCondition(),count=mode==='COUNT',condition=['EMPTY','NO_COUNT'].includes(mode);
  const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;
- el('scanLocation').disabled=!!pending||busy||el('location').disabled||!locations.length;
+ el('scanLocation').disabled=storageBlocked||el('location').disabled||!locations.length;
  el('openVoiceEntry').hidden=!voiceEntryEnabled;
  el('openVoiceEntry').disabled=!voiceDraftAllowed();
  el('scanProduct').disabled=el('product').disabled;
  el('submitCount').disabled=!countReady;
  el('conditionChange').disabled=!(ready&&condition&&readiness.empty);
- el('retryPending').disabled=busy||storageBlocked||!readiness||!pending;
+ const retry=el('retryPending');
+ retry.hidden=!pending||busy;
+ retry.disabled=busy||storageBlocked||!readiness||!pending;
+ if(pending)rememberNextDraft();
 }
-function lockInputs(locked){for(const e of document.querySelectorAll('#countView input,#countView select,#countView textarea')){if(locked){e.dataset.wasDisabled=String(e.disabled);e.disabled=true;}else if(e.dataset.wasDisabled!==undefined){e.disabled=e.dataset.wasDisabled==='true';delete e.dataset.wasDisabled;}}}
 function buildCameraIdIndex(products){
  const index=new Map();
  for(const p of products){const id=String(p.id??'').trim();if(id)index.set(id,index.has(id)?null:p);}
@@ -946,7 +963,7 @@ function configuredLiveScannerUrl(){
 const inventoryScanProtocol='bmd-inventory-live-scan-v1';
 const cameraHint='Fill the photo with one sharp, well-lit barcode or QR code.';
 function openCameraScan(target,purpose='count'){
- if(!['location','product'].includes(target)||busy||pending)return;
+ if(!['location','product'].includes(target)||storageBlocked||(purpose==='history'&&(busy||pending)))return;
  if(purpose==='history'){
   if(el('myEntriesView').hidden||!el('session').value||!productsReady)return;
  }else{
@@ -993,12 +1010,12 @@ function reserveLiveScan(target,flow){
  let popup;
  try{popup=window.open(url.href,'_blank');}catch(_){}
  if(!popup)return null;
- const current={popup,nonce,origin:url.origin,target,purpose:flow==='wait'?'count':cameraPurpose,ready:false,activated:flow!=='wait',saved:false,watch:null};
+ const current={popup,nonce,origin:url.origin,target,purpose:flow==='wait'?'count':cameraPurpose,ready:false,activated:flow!=='wait',resume:false,watch:null};
  current.watch=setInterval(()=>{
   if(liveScan!==current||!popup.closed)return;
   endLiveScan(false);
   if(el('cameraScanDialog').open)el('cameraScanStatus').textContent='Scanner closed. Use Photo scan or tap Scan again.';
-  if(current.saved)showScanNext(current.target);
+  if(current.resume)showScanNext(current.target);
  },450);
  liveScan=current;return current;
 }
@@ -1013,7 +1030,7 @@ function sendLiveScan(current,type,extra={}){
 }
 function activateNextScanner(current){
  if(!current||current!==liveScan||current.popup.closed)return false;
- current.saved=true;
+ current.resume=true;
  if(current.ready){current.activated=true;sendLiveScan(current,'start',{location:resolvedLocation?.locationId||''});}
  return true;
 }
@@ -1025,8 +1042,8 @@ function onInventoryScanMessage(event){
  const current=liveScan;
  if(!inventoryScanMessageMatches(event,current))return;
  const type=event.data.type;
- if(type==='ready'){current.ready=true;if(current.saved)activateNextScanner(current);return;}
- if(type==='cancel'){const next=current.saved?current.target:'';closeCameraScan();if(next)showScanNext(next);return;}
+ if(type==='ready'){current.ready=true;if(current.resume)activateNextScanner(current);return;}
+ if(type==='cancel'){const next=current.resume?current.target:'';closeCameraScan();if(next)showScanNext(next);return;}
  if(!current.activated||type!=='result'||typeof event.data.value!=='string'||event.data.value.length>512)return;
  try{
   const value=event.data.value.trim();
@@ -1036,7 +1053,7 @@ function onInventoryScanMessage(event){
   }
   const nextItem=current.target==='product'&&!!current.chainedLocation;
   const canStageItem=!!(readiness&&el('session').value&&productsReady&&current.chainedLocation===resolvedLocation?.locationId&&locationCondition()==='COUNT');
-  if(!value||busy||pending||storageBlocked||!el('myEntriesView').hidden||(nextItem?!canStageItem:el(current.target).disabled))
+  if(!value||storageBlocked||!el('myEntriesView').hidden||(nextItem?!canStageItem:el(current.target).disabled))
    throw Error('Counts is not ready for this scan.');
   const match=cameraScanMatch(current.target,value);
   cameraFlowEnabled=true;
@@ -1120,7 +1137,7 @@ function acceptCameraCode(target,text){
  const value=String(text??'').trim();
  if(!value||value.length>512)throw Error('That barcode is not a valid inventory code.');
  if(cameraPurpose==='history'){applyHistoryScan(target,value);closeCameraScan();return;}
- if(el(target).disabled||busy||pending||!el('myEntriesView').hidden)throw Error('The count form is no longer ready for this scan.');
+ if(el(target).disabled||storageBlocked||!el('myEntriesView').hidden)throw Error('The count form is no longer ready for this scan.');
  const match=cameraScanMatch(target,value);
  closeCameraScan();
  if(target==='location')applyCameraLocation(match);
@@ -1358,55 +1375,169 @@ function reviewText(request){
 function openReview(voiceAction){
  const dialog=el('reviewDialog');
  if(busy||storageBlocked||!readiness||dialog.open)return;
- const proposed=pending||collectSubmission(true);
+ if(pending)return;
+ const proposed=collectSubmission(true);
  if(!proposed)return;
  reviewDraft=proposed;
  dialog.dataset.team=proposed.request.team;
- dialog.dataset.voiceAction=!pending&&['stay','change'].includes(voiceAction)?voiceAction:'';
+ dialog.dataset.voiceAction=['stay','change'].includes(voiceAction)?voiceAction:'';
  const declaration=proposed.request.mode!=='COUNT';
- el('reviewAction').textContent=pending?'Retry the same submission and next step.':declaration?
+ el('reviewAction').textContent=declaration?
   'After saving the location status, move to the next location.':dialog.dataset.voiceAction==='stay'?
   'Voice command: stay in this location after saving. Confirm or go back to edit.':dialog.dataset.voiceAction==='change'?
   'Voice command: change location after saving. Confirm or go back to edit.':'Choose what to do after this count is saved.';
  el('preview').textContent=reviewText(proposed.request);
- el('reviewEdit').textContent=pending?'Go Back':'Go Back & Edit';
- el('reviewChange').hidden=!!pending&&!pending.change;
- el('reviewStay').hidden=declaration||(!!pending&&pending.change);
+ el('reviewTitle').textContent='Review before submitting';
+ el('pendingEdit').hidden=true;el('reviewRetry').hidden=true;
+ el('reviewEdit').textContent='Go Back & Edit';
+ el('reviewChange').hidden=false;el('reviewStay').hidden=declaration;
  dialog.showModal();
 }
 function dismissReview(){reviewDraft=null;el('reviewDialog').close();}
+function persistPending(value){
+ try{sessionStorage.setItem(pendingStorageKey,JSON.stringify(value));return true;}
+ catch(_){return false;}
+}
+function captureNextDraft(){
+ return {session:el('session').value,team:el('team').value,location:el('location').value,
+  product:el('product').value,productId:resolvedProduct?.id||'',
+  method:selectedByName===resolvedProduct&&resolvedProduct?'Manual':'Barcode',
+  quantities:quantityOrder.map(id=>el(id).value),multiple:el('multiple').checked,
+  notes:el('notes').value,mode:locationCondition()};
+}
+function rememberNextDraft(){
+ if(!pending||initializingNextDraft||storageBlocked)return;
+ const next=captureNextDraft();
+ if(JSON.stringify(next)===JSON.stringify(pending.next))return;
+ const updated={...pending,next};
+ if(persistPending(updated))pending=updated;
+ else el('saveStatus').textContent='The next count is only on this screen. Do not refresh until the previous count is resolved.';
+}
+function startNextDraft(saved,change,next){
+ initializingNextDraft=true;
+ try{
+  const isSameSession=el('session').value===saved.sessionId;
+  if(!isSameSession)return;
+  const d=next?.session===saved.sessionId?next:null;
+  el('team').value=d?d.team:saved.team;renderTeam();
+  el('location').value=d?d.location:change?'':saved.locationId;
+  selectedByName=null;scannedProduct=null;el('product').value='';resetQuantities();el('notes').value='';
+  clearLocationCondition();resolveLocation();showCountTab(2);
+  if(d){
+   const product=cameraProductIds.get(String(d.productId));
+   if(d.method==='Manual'&&product)selectedByName=product;
+   else if(product)scannedProduct={value:d.product,product};
+   el('product').value=d.product;update();
+   el('multiple').checked=d.multiple;
+   for(const [i,id] of quantityOrder.entries())el(id).value=d.quantities[i];
+   el('notes').value=d.notes;
+   if(d.mode==='EMPTY')el('locationEmpty').checked=true;
+   if(d.mode==='NO_COUNT')el('locationNoCount').checked=true;
+   if(canEnterQuantities())showCountTab(3);
+  }
+ }finally{initializingNextDraft=false;}
+}
+function pendingProductName(request){
+ if(request.mode!=='COUNT')return request.mode==='EMPTY'?'Empty':'No Count';
+ return cameraProductIds.get(String(request.productId))?.name||request.productId;
+}
+function showPendingStatus(message){
+ el('pendingStatus').textContent=message;
+ el('pendingSummary').textContent=pending?pending.request.locationId+' · '+(pending.label||pendingProductName(pending.request)):'';
+}
+function openPendingReview(){
+ if(!pending||busy||storageBlocked||!readiness)return;
+ const request=pending.request,editable=pending.editable===true,dialog=el('reviewDialog');
+ reviewDraft=null;
+ dialog.dataset.team=request.team;dialog.dataset.voiceAction='';
+ el('reviewTitle').textContent='Previous count';
+ el('reviewAction').textContent=editable?'This count was rejected before it was saved. Correct it below.':
+  'The previous save was not confirmed. Retry the same count; your next draft will stay as it is.';
+ const details=request.mode==='COUNT'?[
+  'Quantity on pallet: '+request.quantity,
+  'Number of pallets: '+request.pallets,
+  'Partial quantity: '+(request.partialQuantity||0),
+  'Notes: '+(request.notes||'None')
+ ]:[];
+ el('preview').textContent=[reviewText(request),'Team: '+request.team,...details,pending.error].filter(Boolean).join('\n');
+ el('pendingEdit').hidden=!editable;
+ el('pendingProductFields').hidden=request.mode!=='COUNT';
+ el('pendingEditError').textContent='';
+ if(editable){
+  for(const [id,value] of Object.entries({pendingLocation:request.locationId,pendingProduct:request.productId,pendingQty:request.quantity,
+   pendingPallets:request.pallets,pendingPartial:request.partialQuantity||0,pendingBottles:request.looseBottles||0,pendingNotes:request.notes||''}))el(id).value=String(value??'');
+ }
+ el('reviewEdit').textContent='Back to next count';
+ el('reviewChange').hidden=true;el('reviewStay').hidden=true;
+ el('reviewRetry').hidden=false;el('reviewRetry').textContent=editable?'Save corrected count':'Retry save';
+ dialog.showModal();
+}
+function pendingCorrection(){
+ const r=pending.request,location=cameraScanMatch('location',el('pendingLocation').value.trim());
+ if(r.mode!=='COUNT')return {...r,locationId:location.locationId,entryId:crypto.randomUUID()};
+ const code=el('pendingProduct').value.trim();
+ const product=cameraProductIds.get(code)||cameraScanMatch('product',code);
+ const number=(id,blank)=>{const raw=el(id).value.trim();return /^[0-9]+$/.test(raw)?Number(raw):raw||el(id).validity?.badInput?NaN:blank;};
+ const q=number('pendingQty',0),n=number('pendingPallets',1),p=number('pendingPartial',0),b=number('pendingBottles',0);
+ const notes=el('pendingNotes').value;
+ if(![q,n,p,b].every(Number.isSafeInteger)||n<1||n>100||(p>0&&q===0)||!Number.isSafeInteger(q*n+p+b)||q*n+p+b<=0)throw Error('Enter valid whole quantities and 1–100 pallets.');
+ if(b&&!matchesProductType(product,'finished good'))throw Error('Loose bottles require finished goods.');
+ if(notes.length>500)throw Error('Notes must be 500 characters or less.');
+ return {...r,entryId:crypto.randomUUID(),locationId:location.locationId,productId:product.id,
+  entryMethod:String(r.productId)===String(product.id)?r.entryMethod:'Manual',quantity:q,pallets:n,partialQuantity:p,looseBottles:b,notes};
+}
+function sendPendingCount(firstAttempt){
+ if(!pending||busy||storageBlocked)return;
+ const request=pending.request;
+ busy=true;showPendingStatus('Saving previous count…');setSaveButtons();
+ const failed=(message,rejected=false)=>{
+  busy=false;
+  const outcome={...pending,editable:rejected&&firstAttempt,error:message};
+  if(persistPending(outcome))pending=outcome;
+  showPendingStatus(pending.editable?'Previous count rejected':'Previous count not confirmed');
+  setSaveButtons();
+ };
+ google.script.run.withSuccessHandler(r=>{
+  if(r?.ok!==true){failed(r?.message||'Save was not acknowledged.',r?.rejectedBeforeWrite===true);return;}
+  busy=false;
+  try{sessionStorage.removeItem(pendingStorageKey);}
+  catch(_){failed('Saved, but the retry could not be cleared. Retry the same count to confirm it.');return;}
+  pending=null;showPendingStatus('');
+  el('saveStatus').textContent='Previous count saved'+(r.duplicate?' (confirmed retry)':'')+' · '+r.elapsedMs+' ms server';
+  setSaveButtons();
+ }).withFailureHandler(e=>failed(e?.message||'The server did not respond.')).apiInventoryEntrySubmit(request,true);
+}
 function confirmReview(change){
  const draft=reviewDraft;
- if(!draft||busy||storageBlocked||!readiness||
-    (pending&&pending.change!==change)||(draft.request.mode!=='COUNT'&&!change))return;
- dismissReview();
- if(!pending){
-  if(!globalThis.crypto||!crypto.randomUUID){el('saveStatus').textContent='Secure submission ID unavailable';return;}
-  pending={request:{...draft.request,entryId:crypto.randomUUID()},change,cameraResume:cameraFlowEnabled};
-  try{sessionStorage.setItem('inventoryActualPending1',JSON.stringify(pending));}
-  catch(e){pending=null;el('saveStatus').textContent='Cannot persist retry ID; save blocked';return;}
-  lockInputs(true);
+ if(!draft||busy||pending||storageBlocked||!readiness||(draft.request.mode!=='COUNT'&&!change))return;
+ if(!globalThis.crypto||!crypto.randomUUID){el('saveStatus').textContent='Secure submission ID unavailable';return;}
+ const next={request:{...draft.request,entryId:crypto.randomUUID()},change,label:pendingProductName(draft.request),editable:false};
+ if(!persistPending(next)){el('saveStatus').textContent='Cannot persist retry ID; save blocked';return;}
+ const resume=cameraFlowEnabled,target=change?'location':'product';
+ pending=next;dismissReview();hideScanNext();
+ startNextDraft(next.request,change);
+ // Reserve within the confirmation gesture; the camera can start before the write returns.
+ const popup=resume?reserveLiveScan(target,'wait'):null;
+ if(popup)activateNextScanner(popup);
+ else{
+  if(resume)showScanNext(target);
+  el(change?'location':'product').focus();
  }
- const nextTarget=pending.change?'location':'product';
- // Mobile browsers need the confirmation tap to reserve a tab. The scanner
- // does not request the camera or acquire frames until this save is verified.
- const nextCamera=pending.cameraResume?reserveLiveScan(nextTarget,'wait'):null;
- const failed=message=>{
-  busy=false;endLiveScan(true);el('saveStatus').textContent=message;setSaveButtons();
-  el('retryPending').focus();
- };
- busy=true;setSaveButtons();el('saveStatus').textContent='Saving…';
- google.script.run.withSuccessHandler(r=>{
-  busy=false;
-  if(!r||r.ok!==true){failed('Unconfirmed — retry same submission');return;}
-  const move=pending.change,saved=pending.request,resume=pending.cameraResume;pending=null;
-  try{sessionStorage.removeItem('inventoryActualPending1');}catch(e){failed('Saved; retry storage could not be cleared');return;}
-  lockInputs(false);el('location').disabled=!locations.length;el('product').disabled=!productsReady;el('session').value=saved.sessionId;el('team').value=saved.team;renderTeam();el('location').value=saved.locationId;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse');resolveLocation();
-  selectedByName=null;el('product').value='';resetQuantities();el('notes').value='';clearLocationCondition();update();
-  if(move){clearLocation();resolveLocation();showCountTab(2);el('location').focus();}else{showCountTab(2);el('product').focus();}
-  el('saveStatus').textContent='Saved'+(r.duplicate?' (confirmed retry)':'')+' — '+r.elapsedMs+' ms server';setSaveButtons();
-  if(resume&&!activateNextScanner(nextCamera))showScanNext(nextTarget);
- }).withFailureHandler(e=>failed('Not confirmed: '+(e.message||String(e))+' — retry same submission')).apiInventoryEntrySubmit(pending.request);
+ sendPendingCount(true);
+}
+function retryPreviousCount(){
+ if(!pending||busy||storageBlocked)return;
+ const editable=pending.editable===true;
+ if(editable){
+  let request;
+  try{request=pendingCorrection();}
+  catch(e){el('pendingEditError').textContent=e?.message||'Check the corrected count.';return;}
+  const corrected={...pending,request,editable:false,error:'',label:pendingProductName(request)};
+  if(!persistPending(corrected)){el('pendingEditError').textContent='Cannot save the corrected retry on this phone.';return;}
+  pending=corrected;
+ }
+ dismissReview();
+ sendPendingCount(editable);
 }
 for(const id of quantityOrder)el(id).addEventListener('keydown',e=>{
  if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
@@ -1424,7 +1555,9 @@ el('openVoiceEntry').addEventListener('click',()=>{
 el('voiceCommand').addEventListener('input',()=>{clearVoiceChoices();el('voiceStatus').textContent='';});
 el('voiceReview').addEventListener('click',()=>prepareVoiceDraft(el('voiceCommand').value));
 el('voiceCancel').addEventListener('click',()=>el('voiceDialog').close());
-for(const id of ['submitCount','conditionChange','retryPending'])el(id).addEventListener('click',openReview);
+for(const id of ['submitCount','conditionChange'])el(id).addEventListener('click',openReview);
+el('retryPending').addEventListener('click',openPendingReview);
+el('reviewRetry').addEventListener('click',retryPreviousCount);
 el('reviewEdit').addEventListener('click',dismissReview);
 el('reviewChange').addEventListener('click',()=>confirmReview(true));
 el('reviewStay').addEventListener('click',()=>confirmReview(false));
@@ -1434,7 +1567,7 @@ function onCountFormControlsChanged(e){if(e.target!==el('product'))setSaveButton
 document.addEventListener('input',onCountFormControlsChanged);
 document.addEventListener('change',onCountFormControlsChanged);
 const countsStartupAt=Date.now();
-google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;for(const id of ['navMap','backAdmin','navDiscrepancies','navReports','navTools'])el(id).hidden=r.role!=='administrator';locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;voiceEntryEnabled=r.voiceEntryEnabled===true;if(voiceEntryEnabled)el('locationScanField').classList.add('voice-location-field');el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse',el('manualLocation').checked);el('locationStatus').textContent=locations.length+' active locations';if(el('manualLocation').checked)warehouseChanged();else update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem('inventoryActualPending1')||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){lockInputs(true);el('saveStatus').textContent='Unconfirmed previous submission. Review and retry the same submission.';}setSaveButtons();if(r.timing)console.info('Inventory Counts startup',JSON.stringify({...r.timing,elapsedMs:Date.now()-countsStartupAt}));}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
+google.script.run.withSuccessHandler(r=>{if(!r||!Array.isArray(r.sessions)||!Array.isArray(r.locations)||!Array.isArray(r.products))return;for(const id of ['navMap','backAdmin','navDiscrepancies','navReports','navTools'])el(id).hidden=r.role!=='administrator';locations=r.locations;locationIndex=buildLocationIndex(locations);productIndex=new Map(r.products.filter(x=>x.barcode).map(x=>[x.barcode,x]));cameraProductIds=buildCameraIdIndex(r.products);searchableProducts=r.products.map(product=>({product,key:productSearchKey(product.name)})).filter(x=>x.key).sort((a,b)=>a.key.localeCompare(b.key)||String(a.product.id).localeCompare(String(b.product.id)));productsReady=true;el('navMyEntries').disabled=false;voiceEntryEnabled=r.voiceEntryEnabled===true;if(voiceEntryEnabled)el('locationScanField').classList.add('voice-location-field');el('location').disabled=false;el('product').disabled=false;options('warehouse',locations.map(x=>x.warehouse),'Choose warehouse',el('manualLocation').checked);el('locationStatus').textContent=locations.length+' active locations';if(el('manualLocation').checked)warehouseChanged();else update();options('session',r.sessions.map(x=>x.id),'Choose session');if(r.sessions.length===1){el('session').value=r.sessions[0].id;el('sessionLabel').textContent=r.sessions[0].name||r.sessions[0].id;}else el('sessionLabel').textContent=r.sessions.length?'Multiple open sessions — contact Admin':'No active session';readiness={pallet:true,material:true,empty:true};el('saveStatus').textContent='';try{pending=JSON.parse(sessionStorage.getItem(pendingStorageKey)||'null');}catch(e){storageBlocked=true;setSaveButtons();el('saveStatus').textContent='Retry storage unreadable; save blocked';return;}if(pending){startNextDraft(pending.request,pending.change,pending.next);showPendingStatus(pending.editable?'Previous count rejected':'Previous count not confirmed');}setSaveButtons();if(r.timing)console.info('Inventory Counts startup',JSON.stringify({...r.timing,elapsedMs:Date.now()-countsStartupAt}));}).withFailureHandler(e=>{el('saveStatus').textContent='Writer readiness failed: '+e.message;}).apiInventoryEntryBootstrap();
 update();setSaveButtons();
 </script>
 <?!= HtmlService.createHtmlOutputFromFile('InventoryBarcodeDecoder').getContent(); ?>

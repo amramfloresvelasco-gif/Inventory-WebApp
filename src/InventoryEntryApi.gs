@@ -10,26 +10,28 @@ function apiInventoryEntryBootstrap(){
  timing.serverMs=Date.now()-started;
  return {locations,products,sessions:b.sessions,role:user.role,voiceEntryEnabled,timing};
 }
-function apiInventoryEntrySubmit(request){
+function apiInventoryEntrySubmit(request,structuredRejection){
  invRequireCounts_();const started=Date.now();
- if(!request||!['A','B'].includes(request.team)||!['COUNT','EMPTY','NO_COUNT'].includes(request.mode))throw Error('Invalid count selection');
- if(!/^[a-zA-Z0-9_-]{12,80}$/.test(request.entryId||''))throw Error('Invalid submission ID');
+ // Only explicit validations before any writer may advertise a no-write rejection.
+ const reject=message=>{if(structuredRejection===true)return {ok:false,rejectedBeforeWrite:true,message};throw Error(message);};
+ if(!request||!['A','B'].includes(request.team)||!['COUNT','EMPTY','NO_COUNT'].includes(request.mode))return reject('Invalid count selection');
+ if(!/^[a-zA-Z0-9_-]{12,80}$/.test(request.entryId||''))return reject('Invalid submission ID');
  const entryMethod=request.entryMethod===undefined?'Barcode':request.entryMethod;
- if(!['Barcode','Manual'].includes(entryMethod))throw Error('Invalid entry method');
+ if(!['Barcode','Manual'].includes(entryMethod))return reject('Invalid entry method');
  const base={sessionId:String(request.sessionId||''),locationId:String(request.locationId||''),team:request.team,entryId:request.entryId,entryMethod,notes:String(request.notes||'')};
- if(base.notes.length>500)throw Error('Notes exceed 500 characters');
+ if(base.notes.length>500)return reject('Notes exceed 500 characters');
  let result;
  if(request.mode!=='COUNT')result=invRecordLocationCondition_(base,request.mode);
  else {
  const products=invReference_(invSession_(base.sessionId)).products.filter(x=>String(x.WSItemID)===request.productId);
- if(products.length!==1)throw Error('Invalid product');
+ if(products.length!==1)return reject('Invalid product');
  const p=products[0],q=request.quantity,n=request.pallets,b=request.looseBottles;
  const partial=request.partialQuantity===undefined?0:request.partialQuantity;
- if(![q,n,b,partial].every(Number.isSafeInteger)||q<0||n<1||n>100||partial<0||b<0||(partial>0&&q===0))throw Error('Invalid quantity');
+ if(![q,n,b,partial].every(Number.isSafeInteger)||q<0||n<1||n>100||partial<0||b<0||(partial>0&&q===0))return reject('Invalid quantity');
  const total=q*n+partial;
- if(!Number.isSafeInteger(total+b)||total+b<=0)throw Error('Invalid quantity');
+ if(!Number.isSafeInteger(total+b)||total+b<=0)return reject('Invalid quantity');
  if(String(p.ClassOfMaterial).trim().toLowerCase()==='finished good')result=invSavePalletFamilyPrivate_({...base,productId:request.productId,parentSubmissionId:base.entryId,pallets:q?n:0,casesPerPallet:q,partialCases:partial,looseBottles:b});
- else {if(b!==0)throw Error('Loose bottles require finished goods');result=invSaveCount_({...base,productId:request.productId,uom:String(p.DefaultUOM).trim(),quantity:total});}
+ else {if(b!==0)return reject('Loose bottles require finished goods');result=invSaveCount_({...base,productId:request.productId,uom:String(p.DefaultUOM).trim(),quantity:total});}
  }
  if(!result||result.ok!==true)throw Error('Submission not acknowledged');
  return {ok:true,duplicate:!!result.duplicate,elapsedMs:Date.now()-started};

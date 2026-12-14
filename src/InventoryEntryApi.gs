@@ -1,13 +1,14 @@
 
 /** Inventory Counts endpoints use active-account and rollout checks. */
 function apiInventoryEntryBootstrap(){
- const user=invRequireCounts_();
- const b=invCountBootstrap_(user), ids=new Set(), codes=new Set();
+ const started=Date.now(), user=invRequireCounts_(), timing={authMs:Date.now()-started};
+ const b=invCountBootstrap_(user,timing), ids=new Set(), codes=new Set();
  const locations=b.locations.map(x=>{const locationId=String(x.LocationID).trim(),warehouse=String(x.Warehouse).trim(),bay=String(x.Bay).trim();if(!locationId||!warehouse||!bay||ids.has(locationId))throw Error('Invalid location reference');ids.add(locationId);return {locationId,warehouse,bay,barcode:locationId};});
  const products=b.products.map(x=>{const barcode=String(x.barcode||'').trim();if(barcode){if(codes.has(barcode))throw Error('Duplicate product barcode: '+barcode);codes.add(barcode);}return {id:x.id,barcode,name:x.name,category:x.className,uom:x.uom,unitsPerCase:x.unitsPerCase};});
  // Script Properties are scoped to the project. Only a separate test project should opt in.
  const voiceEntryEnabled=PropertiesService.getScriptProperties().getProperty('INVENTORY_TEST_VOICE_ENTRY')==='true';
- return {locations,products,sessions:b.sessions,role:user.role,voiceEntryEnabled};
+ timing.serverMs=Date.now()-started;
+ return {locations,products,sessions:b.sessions,role:user.role,voiceEntryEnabled,timing};
 }
 function apiInventoryEntrySubmit(request){
  invRequireCounts_();const started=Date.now();

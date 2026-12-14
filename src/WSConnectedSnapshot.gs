@@ -259,7 +259,7 @@ function apiInventoryAdminImportConnectedSnapshot(input){
     console.warn(historyWarning+' '+e.message);
    }
   }
-  CacheService.getScriptCache().remove('inv_reference_v1');
+  CacheService.getScriptCache().remove('inv_reference_v2');
   return {sessionId,snapshotId:id,version,uploadedAt:new Date().toISOString(),balances:p.balances.length,products:p.productsForWrite.length,historyWarning};
  }finally{lock.releaseLock();}
 }

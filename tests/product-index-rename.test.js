@@ -19,7 +19,7 @@ const context=vm.createContext({
   assert.equal(c,2);return cell;
  }};},
  SpreadsheetApp:{flush(){assert(held);},newRichTextValue:()=>({setText:text=>({build:()=>text})})},
- CacheService:{getScriptCache:()=>({remove:key=>{assert.equal(key,'inv_reference_v1');cacheClears++;}})},
+ CacheService:{getScriptCache:()=>({remove:key=>{assert.equal(key,'inv_reference_v2');cacheClears++;}})},
  existing,incoming,
  invActiveCatalogSession_:input=>{assert.equal(input.sessionId,'SESSION1');return input.sessionId;},
  invRequireSessionCatalogReview_:(id,input,status)=>{assert.equal(id,'SESSION1');assert.equal(input.checkId,'CHECK1');assert.equal(status,'REVIEW');return {count:2,fingerprint:'fingerprint'};},

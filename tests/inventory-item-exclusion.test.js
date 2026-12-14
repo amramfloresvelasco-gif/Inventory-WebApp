@@ -14,7 +14,8 @@ const balances=[
  {SnapshotID:'BASE',WSItemID:80439,UOM:'Each',Quantity:1000},
  {SnapshotID:'LATEST',WSItemID:80439,UOM:'Each',Quantity:1200}
 ];
-let hit=JSON.stringify({products}); // Simulate an older cache entry from before the exclusion deployed.
+const fields=['WSItemID','ItemName','ClassOfMaterial','Barcode','UnitsPerCase','DefaultUOM','Source','SourceUpdatedAt','Active'];
+let hit=JSON.stringify(products.map(p=>fields.map(k=>p[k]))); // Simulate an older cache entry from before the exclusion deployed.
 const cx=vm.createContext({
  INV_RAW_UOMS:['Each','Pounds','Gallons'],
  CacheService:{getScriptCache:()=>({get:()=>hit,put:(_key,v)=>{hit=v;}})},
@@ -57,3 +58,34 @@ assert.equal(report.locationReadiness.green,1,'Historical excluded counts do not
 assert.deepEqual(Array.from(report.items,x=>[x.id,x.physical,x.originalWS,x.officialWS]),[[sameName.WSItemID,7,7,7]]);
 assert.equal(JSON.stringify([products,rows,balances]),before,'Catalog, snapshots and historical entries remain unchanged');
 console.log('PASS: exact Case Label ID excluded from new counts and comparisons, with source history preserved');
+
+// A full catalog now fits in one cache value; location changes must bypass that cache.
+const large=Array.from({length:740},(_,i)=>({
+ WSItemID:170000+i,ItemName:'Example craft beverage packaging or finished good '+i,
+ ClassOfMaterial:i%2?'Finished Good':'Packaging',Barcode:'000000'+i,UnitsPerCase:i%2?6:0,
+ DefaultUOM:i%2?'Case':'Each',Source:'WS',SourceUpdatedAt:'2026-12-14T14:00:00.000Z',Active:true
+}));
+const cache=new Map(),cacheLimit=100000;
+const zlib=require('node:zlib'),blob=data=>({getBytes:()=>Buffer.from(data),getDataAsString:()=>Buffer.from(data).toString('utf8')});
+let productReads=0,locationReads=0,locationsActive=true;
+Object.assign(cx,{
+ Utilities:{newBlob:blob,gzip:x=>blob(zlib.gzipSync(x.getBytes())),ungzip:x=>blob(zlib.gunzipSync(x.getBytes())),base64Encode:x=>Buffer.from(x).toString('base64'),base64Decode:x=>Buffer.from(x,'base64')},
+ CacheService:{getScriptCache:()=>({get:k=>cache.get(k),put:(k,v,ttl)=>{
+  assert.equal(ttl,300);if(Buffer.byteLength(v)>cacheLimit)throw Error('Cache limit');cache.set(k,v);
+ }})},
+ invRows_:name=>{assert.equal(name,'Locations');locationReads++;return [{...location,Active:locationsActive}];},
+ invSessionProductRows_:()=>{productReads++;return large;}
+});
+assert(Buffer.byteLength(JSON.stringify({products:large}))>cacheLimit);
+const productSession={...session,CatalogSnapshotID:'CAT-1'};
+const cold={},warm={};
+assert.equal(cx.invReference_(productSession,cold).products.length,740);
+locationsActive=false;
+const cachedResult=cx.invReference_(productSession,warm);
+assert.equal(cold.catalogCache,'miss');assert.equal(warm.catalogCache,'hit');
+assert.equal(cachedResult.locations.length,0,'No stale location cache');
+assert.equal(cachedResult.products[12].Barcode,large[12].Barcode,'Keep leading zeroes');
+assert.equal(locationReads,2);assert.equal(productReads,1);
+cx.invReference_({...productSession,CatalogSnapshotID:'CAT-2'});
+assert.equal(productReads,2,'Different catalog snapshot must not reuse cached products');
+console.log('PASS: production-sized compact catalog cache avoids rereads without caching locations');

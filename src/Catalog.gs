@@ -143,7 +143,7 @@ function apiInventoryAdminImportCatalog() {
     const rows=p.items.map(item=>[item.id,item.name,item.className,'',item.unitsPerCase,
       item.uom,item.source,new Date(),true]);
     if(rows.length)sheet.getRange(2,1,rows.length,9).setValues(rows);
-    CacheService.getScriptCache().remove('inv_reference_v1');
+    CacheService.getScriptCache().remove('inv_reference_v2');
     return {ok:true,imported:rows.length,by:admin.email};
   }finally{lock.releaseLock();}
 }

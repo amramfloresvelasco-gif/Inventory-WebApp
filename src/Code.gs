@@ -81,23 +81,41 @@ function invCatalogPointer_(session){
 }
 function invReferenceCacheKey_(session){
   const pointer=invCatalogPointer_(session);
-  return pointer?'inv_reference_v1:'+pointer:'inv_reference_v1';
+  return pointer?'inv_reference_v2:'+pointer:'inv_reference_v2';
 }
 function invSessionProductRows_(session,versions){
   return invCatalogPointer_(session)?invCatalogForSession_(session,versions):invRows_('ProductIndex');
 }
 // Case Label remains in the product catalog and source history but is not inventory-countable.
 function invInventoryItemExcluded_(id){return String(id??'').trim()==='80439';}
-function invReference_(session) {
-  const cache=CacheService.getScriptCache(), key=invReferenceCacheKey_(session);
+function invReference_(session, timing) {
+  const cache=CacheService.getScriptCache(), key=invReferenceCacheKey_(session), started=Date.now();
   // Location availability must be fresh, including when saving from a stale counter tab.
   const locations=invRows_('Locations').filter(r=>String(r.Active).toLowerCase()==='true');
-  const hit=cache.get(key);
-  if(hit)return {locations,products:JSON.parse(hit).products.filter(p=>!invInventoryItemExcluded_(p.WSItemID))};
-  const products=invSessionProductRows_(session).filter(r=>String(r.Active).toLowerCase()==='true'&&!invInventoryItemExcluded_(r.WSItemID));
-  const json=JSON.stringify({products});
-  if(json.length<90000) cache.put(key,json,300);
-  return {locations,products};
+  const catalogStarted=Date.now(), headers=INV_HEADERS.ProductIndex;
+  let products, cacheState='miss';
+  try{
+    const hit=cache.get(key);
+    if(hit){
+      const text=hit.startsWith('gz:')?Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(hit.slice(3)),'application/gzip')).getDataAsString('UTF-8'):hit;
+      const rows=JSON.parse(text);
+      if(Array.isArray(rows)&&rows.every(row=>Array.isArray(row)&&row.length===headers.length)){
+        products=rows.map(row=>Object.fromEntries(headers.map((key,i)=>[key,row[i]])));
+        cacheState='hit';
+      }
+    }
+  }catch(_){/* A cache read or bad payload must not block fresh data. */}
+  if(!products){
+    products=invSessionProductRows_(session).filter(r=>String(r.Active).toLowerCase()==='true'&&!invInventoryItemExcluded_(r.WSItemID));
+    // Store values once; repeating all nine field names per product exceeded the cache budget.
+    const packed=JSON.stringify(products.map(row=>headers.map(key=>row[key])));
+    try{
+      const value=packed.length>70000?'gz:'+Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(packed,'application/json')).getBytes()):packed;
+      cache.put(key,value,300);
+    }catch(_){cacheState='uncached';}
+  }
+  if(timing)Object.assign(timing,{locationsMs:catalogStarted-started,catalogMs:Date.now()-catalogStarted,catalogCache:cacheState});
+  return {locations,products:products.filter(p=>!invInventoryItemExcluded_(p.WSItemID))};
 }
 function apiInventoryBootstrap() {
   const user=invUser_();
@@ -106,9 +124,10 @@ function apiInventoryBootstrap() {
     locations:[],products:[],sessions:[]};
   return {...invCountBootstrap_(user),countAccess:true};
 }
-function invCountBootstrap_(u) {
-  const open=invRows_('InventorySessions').filter(r=>String(r.Status).toUpperCase()==='OPEN');
-  const ref=invReference_(open.length===1?open[0]:null);
+function invCountBootstrap_(u, timing) {
+  const started=Date.now(), open=invRows_('InventorySessions').filter(r=>String(r.Status).toUpperCase()==='OPEN');
+  if(timing)timing.sessionMs=Date.now()-started;
+  const ref=invReference_(open.length===1?open[0]:null,timing);
   const sessions=open.map(r=>({id:String(r.SessionID),name:String(r.Notes||r.SessionID),date:String(r.InventoryDate)}));
   return {user:{role:u.role},locations:ref.locations,
     products:ref.products.map(p=>({id:String(p.WSItemID),name:String(p.ItemName),

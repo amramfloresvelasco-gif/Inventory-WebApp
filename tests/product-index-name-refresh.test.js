@@ -13,14 +13,14 @@ const fg=[{'Master Id':'FG1','Master Name':'New Bottle'}];
 let allow=true,locked=false,formula='',cache=0,writes=0,sourceCalls=0;
 const notes=rows.map(()=>['existing note']);
 const context=vm.createContext({
- invWsSnapshotSession_:()=>({row:{}}),invVersionedCatalogTarget_:()=>null,invReferenceCacheKey_:()=> 'inv_reference_v1',
+ invWsSnapshotSession_:()=>({row:{}}),invVersionedCatalogTarget_:()=>null,invReferenceCacheKey_:()=> 'inv_reference_v2',
  INV_HEADERS:{ProductIndex:keys},INV_PRODUCT_PREVIEW_RAW_ID:'RAW',INV_PRODUCT_PREVIEW_FG_ID:'FG',
  invRequireAdmin_:()=>{if(!allow)throw Error('Administrator required');return {email:'admin@example.com'};},
  invActiveCatalogSession_:input=>{if(input?.sessionId!=='DEC')throw Error('Not the active session');return 'DEC';},
  invRows_:name=>{assert.equal(name,'ProductIndex');return rows.map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])));},
  invProductPreviewRows_:src=>{assert(locked);sourceCalls++;return src==='RAW'?raw:fg;},
  SpreadsheetApp:{flush:()=>assert(locked),newRichTextValue:()=>({setText:text=>({build:()=>text})})},
- CacheService:{getScriptCache:()=>({remove:key=>{assert.equal(key,'inv_reference_v1');cache++;}})},
+ CacheService:{getScriptCache:()=>({remove:key=>{assert.equal(key,'inv_reference_v2');cache++;}})},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(locked)return false;locked=true;return true;},releaseLock:()=>{assert(locked);locked=false;}})},
  invSheet_:name=>{assert.equal(name,'ProductIndex');return {getRange:(r,c,n,w)=>{
   const read=()=>rows.slice(r-2,r-2+n).map(x=>x.slice(c-1,c-1+w));

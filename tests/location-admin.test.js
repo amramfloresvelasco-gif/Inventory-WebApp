@@ -16,7 +16,7 @@ const fakeSheet=table=>({
 const sheet=fakeSheet(table);
 let groupTable=null;
 const groupDb={getSheetByName:name=>{assert.equal(name,'MapGroups');return groupTable?fakeSheet(groupTable):null;},insertSheet:name=>{assert(locked);assert.equal(name,'MapGroups');assert.equal(groupTable,null);groupTable=[];return fakeSheet(groupTable);}};
-const cached={products:[{id:'P1'}],locations:[{LocationID:'STALE'}]};
+const cached=[['P1','Test Item','Packaging','001',0,'Each','WS','',true]];
 const context=vm.createContext({
  CacheService:{getScriptCache:()=>({get:()=>JSON.stringify(cached)})},
  LockService:{getScriptLock:()=>({tryLock:()=>{if(!canLock)return false;assert(!locked);locked=true;return true;},releaseLock:()=>{assert(locked);locked=false;}})},

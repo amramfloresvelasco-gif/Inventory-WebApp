@@ -108,7 +108,7 @@ function apiInventoryAdminImportInitialProductIndex(input){
    if(sheet.getLastRow()!==1)throw Error('Import recovery requires administrator review: '+e.message);
    throw Error('Initial import rolled back: '+e.message);
   }
-  CacheService.getScriptCache().remove('inv_reference_v1');
+  CacheService.getScriptCache().remove('inv_reference_v2');
   const record=invRecordSessionCatalog_(id,admin,{status:'READY',count:stage.count,fingerprint:review.fingerprint});
   return {ok:true,sessionId:id,imported:stage.count,record:invPublicSessionCatalog_(record)};
  }finally{lock.releaseLock();}
@@ -160,7 +160,7 @@ function apiInventoryAdminRenameProductIndexItem(input){
    SpreadsheetApp.flush();
    if(cell.getValue()!==rename.after)throw Error('Name write not confirmed. Run Validate again and review the catalog.');
   }finally{
-   CacheService.getScriptCache().remove('inv_reference_v1');
+   CacheService.getScriptCache().remove('inv_reference_v2');
   }
   return {ok:true,sessionId,id:rename.id,name:rename.after,record:invPublicSessionCatalog_(record)};
  }finally{lock.releaseLock();}

@@ -23,6 +23,26 @@ function scannerFrameReader(z){
   try{return reader.decode(new z.BinaryBitmap(new z.HybridBinarizer(source)),hints).getText();}catch(_){return '';}
  };
 }
+// Keep the straight-on fast path while covering every orientation modulo 180°.
+const SCANNER_ANGLES=[0,90,0,45,-45,0,15,-15,0,75,-75,0,30,-30,0,60,-60];
+function scannerFramePlan(frame){
+ return {angle:SCANNER_ANGLES[(frame-1)%SCANNER_ANGLES.length],crop:frame%4!==0};
+}
+function scannerFrameImage(canvas,ctx,video,plan){
+ const w=video.videoWidth,h=video.videoHeight;
+ const sw=plan.crop?Math.round(w*.83):w,sh=plan.crop?Math.round(h*.60):h;
+ const rad=plan.angle*Math.PI/180,cos=Math.abs(Math.cos(rad)),sin=Math.abs(Math.sin(rad));
+ const rotatedW=cos*sw+sin*sh,rotatedH=sin*sw+cos*sh;
+ const ratio=Math.min(1,1000/Math.max(rotatedW,rotatedH));
+ const dw=Math.max(1,Math.round(sw*ratio)),dh=Math.max(1,Math.round(sh*ratio));
+ canvas.width=Math.max(1,Math.ceil(cos*dw+sin*dh-1e-8));
+ canvas.height=Math.max(1,Math.ceil(sin*dw+cos*dh-1e-8));
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.translate(canvas.width/2,canvas.height/2);
+ if(rad)ctx.rotate(rad);
+ ctx.drawImage(video,(w-sw)/2,(h-sh)/2,sw,sh,-dw/2,-dh/2,dw,dh);
+ return ctx.getImageData(0,0,canvas.width,canvas.height);
+}
 function scannerReplyMatches(event,opener,request){
  return event.source===opener&&event.origin===request.origin&&event.data?.protocol===SCAN_PROTOCOL&&event.data.nonce===request.nonce;
 }
@@ -112,24 +132,21 @@ function startInventoryScanner(){
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
    if(!ctx)throw Error('Canvas unavailable');
    const read=scannerFrameReader(globalThis.ZXing);
+   let confirmation=null;
    function loop(){
     if(!running||current!==generation)return;
     if(!waiting&&video.videoWidth&&video.videoHeight){
-     const w=video.videoWidth,h=video.videoHeight;
-     const crop=(++frameNo%4)!==0, sw=crop?Math.round(w*.83):w,sh=crop?Math.round(h*.60):h;
-     const ratio=Math.min(1,1000/Math.max(sw,sh));
-     const dw=Math.max(1,Math.round(sw*ratio)),dh=Math.max(1,Math.round(sh*ratio));
-     const rotate=frameNo%8===0;
-     canvas.width=rotate?dh:dw;canvas.height=rotate?dw:dh;
-     if(rotate){ctx.translate(dh,0);ctx.rotate(Math.PI/2);}
-     ctx.drawImage(video,(w-sw)/2,(h-sh)/2,sw,sh,0,0,dw,dh);
-     const value=read(ctx.getImageData(0,0,canvas.width,canvas.height),!crop).trim();
+     // Repeat a successful angle on the next frame so a rotated label can
+     // pass the two-frame check without waiting for another full sweep.
+     const plan=confirmation||scannerFramePlan(++frameNo);
+     confirmation=null;
+     const value=read(scannerFrameImage(canvas,ctx,video,plan),!plan.crop).trim();
      if(value&&value.length<=512&&value!==rejected){
       const now=Date.now();stable=value===last&&now-lastAt<900?stable+1:1;last=value;lastAt=now;
       if(stable>=2){
        waiting=true;status.textContent='Barcode found. Checking with Counts…';ping('result',audio?.state==='running'?{value,audioReady:true}:{value});
        ackTimer=setTimeout(()=>failed('Counts did not respond. Return to Counts and try again or use Photo scan.'),4500);
-      }
+      }else confirmation=plan;
      }
     }
     timer=setTimeout(loop,110);

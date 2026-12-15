@@ -6,7 +6,7 @@ assert.match(scannerPage,/<div class="preview" id="preview" hidden>[\s\S]*?<p id
 assert.match(scannerCss,/\.location-banner\{[^}]*position:absolute[^}]*background:#60e595/);
 const getScanner=new Function('document','window','location','history','navigator','globalThis','setTimeout','clearTimeout',
  scannerSource.replace("if(typeof document!=='undefined')startInventoryScanner();","")+
- '\nreturn {parseScannerRequest,scannerReplyMatches,startInventoryScanner};');
+ '\nreturn {parseScannerRequest,scannerReplyMatches,startInventoryScanner,scannerFramePlan};');
 const nonce='test-nonce-0000000000012345', origin='https://n-abc123-script.googleusercontent.com';
 const hash=(host=origin,token=nonce)=>'#'+new URLSearchParams({origin:host,nonce:token,target:'product'});
 const documentState={},windowEvents={},sent=[],queue=[];
@@ -15,16 +15,25 @@ const opener={postMessage(data,targetOrigin){sent.push({data,targetOrigin});},fo
 let closed=false,stopped=false,permissions=[];
 const window={opener,close(){closed=true;},addEventListener(name,fn){windowEvents[name]=fn;}};
 const image={height:1,width:1,data:new Uint8ClampedArray([0,0,0,255])};
-const document={getElementById:el,createElement:()=>({getContext:()=>({drawImage(){},getImageData:()=>image,translate(){},rotate(){}})})};
+const document={getElementById:el,createElement:()=>({getContext:()=>({drawImage(){},fillRect(){angle=0;},getImageData:()=>image,translate(){},rotate(rad){angle=rad;}})})};
 Object.assign(el('camera'),{videoWidth:300,videoHeight:150,play:async()=>{}});
 const track={stop(){stopped=true;}};
-let label='TEST-001';
-const z={MultiFormatReader:class{decode(){return {getText:()=>label};}},DecodeHintType:{TRY_HARDER:0,POSSIBLE_FORMATS:1},BarcodeFormat:{CODE_128:1},
+let label='TEST-001',angle=0,sideways=false;
+const z={MultiFormatReader:class{decode(){if(sideways&&angle!==Math.PI/2)throw Error('Not aligned');return {getText:()=>label};}},DecodeHintType:{TRY_HARDER:0,POSSIBLE_FORMATS:1},BarcodeFormat:{CODE_128:1},
  RGBLuminanceSource:class{},BinaryBitmap:class{},HybridBinarizer:class{}};
-const {parseScannerRequest,scannerReplyMatches,startInventoryScanner}=getScanner(document,window,{hash:hash(),pathname:'/scanner/'},{replaceState(){}},
+const {parseScannerRequest,scannerReplyMatches,startInventoryScanner,scannerFramePlan}=getScanner(document,window,{hash:hash(),pathname:'/scanner/'},{replaceState(){}},
  {mediaDevices:{getUserMedia:async option=>{permissions.push(option);return {getTracks:()=>[track]};}}},{ZXing:z},
  (fn,delay)=>{const id={fn,delay,cancelled:false};queue.push(id);return id;},id=>{if(id)id.cancelled=true;});
 assert.deepEqual(parseScannerRequest(hash()),{origin,nonce,target:'product'});
+assert.deepEqual(scannerFramePlan(1),{angle:0,crop:true},'First scan still uses the upright fast path');
+assert.equal(scannerFramePlan(2).angle,90,'Second scan checks sideways labels');
+const sweep=Array.from({length:68},(_,i)=>scannerFramePlan(i+1));
+for(let angle=0;angle<180;angle+=15){
+ for(const crop of [true,false]){
+  assert.ok(sweep.some(plan=>(plan.angle+180)%180===angle&&plan.crop===crop),
+   'Both crop sizes must cover angle '+angle);
+ }
+}
 for(const bad of ['https://evil.example','https://script.googleusercontent.com.evil.example','https://script.google.com/path','http://script.google.com','https://script.google.com:444']){
  assert.equal(parseScannerRequest(hash(bad)),null);
 }
@@ -33,12 +42,17 @@ const ack={source:opener,origin,data:{protocol:'bmd-inventory-live-scan-v1',nonc
 assert.equal(scannerReplyMatches({...ack,source:{}},opener,{origin,nonce}),false);
 assert.equal(scannerReplyMatches({...ack,data:{...ack.data,nonce:'wrong'}},opener,{origin,nonce}),false);
 async function test(){
+ sideways=true;
  startInventoryScanner();
  for(let i=0;i<5;i++)await Promise.resolve();
  assert.equal(permissions[0].audio,false);
  assert.equal(permissions[0].video.facingMode.ideal,'environment');
  assert.equal(sent.length,0,'One decoded frame must not return a result');
  queue.find(q=>q.delay===110).fn();
+ assert.equal(sent.length,0,'The first sideways decode is not enough');
+ queue.filter(q=>q.delay===110).at(-1).fn();
+ assert.equal(angle,Math.PI/2,'Confirm on the same angle in the next frame');
+ sideways=false;
  assert.deepEqual(sent,[{targetOrigin:origin,data:{protocol:'bmd-inventory-live-scan-v1',nonce,type:'result',value:'TEST-001'}}]);
  assert.equal(stopped,false);
  windowEvents.message({...ack,origin:'https://evil.example'});

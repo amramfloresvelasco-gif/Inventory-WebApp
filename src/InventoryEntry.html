@@ -56,23 +56,25 @@ main{width:100%;max-width:76rem;margin:0;padding:clamp(10px,2.1vw,24px)}
 .count-workspace,.entry-form,.row>div,.scan-field input{min-width:0}
 .row{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}
 #locationStatus,#productStatus,#myEntriesSession,#saveStatus,#sessionLabel{overflow-wrap:anywhere}
-.entry-cell-label{display:none}.entry-card-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.entries-table tr[data-team="A"]{--entry-accent:#2563eb;--entry-tint:#eaf2ff}.entries-table tr[data-team="B"]{--entry-accent:#6a9410;--entry-tint:#eff8df}
+.entries-table tr[data-team]{background:var(--entry-tint)}
+.entries-table tr[data-team]>td:first-child{border-inline-start:4px solid var(--entry-accent)}
+.entry-qty-label{display:none}.entry-card-actions{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 #cameraScanDialog,#reviewDialog,.entry-dialog{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));overscroll-behavior:contain}
 @container (max-width:850px){
  #myEntriesView .entries-scroll{overflow:visible}
  .entries-table,.entries-table tbody{display:block;width:100%;min-width:0}
  .entries-table thead{position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
  .entries-table tbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:10px}
- .entries-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;min-width:0;background:#fff;border:1px solid #d6dfeb;border-radius:9px;padding:12px;align-content:start}
+ .entries-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);gap:5px 10px;min-width:0;background:var(--entry-tint,#fff);border:1px solid #d6dfeb;border-inline-start:4px solid var(--entry-accent,#d6dfeb);border-radius:9px;padding:9px 10px;align-content:start}
  .entries-table tbody tr.entry-archived{background:#f1f3f6}
- .entries-table td{border:0;padding:0;min-width:0;overflow-wrap:anywhere}
+ .entries-table td,.entries-table tr[data-team]>td:first-child{border:0;padding:0;min-width:0;overflow-wrap:anywhere}
  .entries-table td[data-field="item"]{grid-column:1/-1;grid-row:1;font-weight:700;font-size:1rem}
- .entries-table td[data-field="item"] .entry-cell-label{display:none}
- .entries-table td[data-field="notes"],.entries-table td[data-field="actions"]{grid-column:1/-1}
+ .entries-table td[data-field="qty"]{text-align:end}
+ .entries-table td[data-field="actions"]{grid-column:1/-1;border-top:1px solid #aebacc55;padding-top:5px}
  .entries-table td[data-empty="true"]{display:none}
- .entry-cell-label{display:block;color:#51617a;font-size:.82rem;margin-bottom:2px}
- .entry-card-actions .entry-action{margin:0;min-height:44px}
- .entries-table td[data-field="actions"]{border-top:1px solid #e6ecf4;padding-top:7px}
+ .entry-qty-label{display:inline;font-weight:600}
+ .entry-card-actions .entry-action{margin:0;min-height:44px;padding:5px 7px;font-size:.84rem;white-space:normal}
 }
 @media (max-width:760px),(max-height:500px) and (pointer:coarse){
  body{font-size:16px;line-height:1.4}
@@ -273,8 +275,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
   <p id="myEntriesStatus" role="status"></p>
   <div class="entries-scroll" role="region" aria-label="My inventory entries" tabindex="0">
    <table class="entries-table" role="table" aria-label="My inventory entries"><thead role="rowgroup"><tr role="row">
-    <th scope="col" role="columnheader">Location</th><th scope="col" role="columnheader">Item</th><th scope="col" role="columnheader">Class of material</th><th scope="col" role="columnheader">Line type</th>
-    <th scope="col" role="columnheader">Cases</th><th scope="col" role="columnheader">Loose bottles</th><th scope="col" role="columnheader">Other quantity</th><th scope="col" role="columnheader">Notes</th><th scope="col" role="columnheader">Timestamp</th><th scope="col" role="columnheader">Actions</th>
+    <th scope="col" role="columnheader">Item</th><th scope="col" role="columnheader">Location</th><th scope="col" role="columnheader">Qty</th><th scope="col" role="columnheader">Actions</th>
    </tr></thead><tbody id="myEntriesRows" role="rowgroup"></tbody></table>
   </div>
   <p><button id="myEntriesMore" type="button" hidden>Load more</button></p>
@@ -452,8 +453,13 @@ function showEntryHistory(expand){
   showCountTab(2);
  }
 }
-const entryFields=[['location','Location'],['item','Item'],['class','Class of material'],['kind','Line type'],
- ['cases','Cases'],['bottles','Loose bottles'],['other','Other quantity'],['notes','Notes'],['stamp','Timestamp']];
+function entryQtyText(entry){
+ const parts=[];
+ if(entry.cases!=null)parts.push(entry.cases+(entry.cases===1?' case':' cases'));
+ if(entry.bottles!=null)parts.push(entry.bottles+(entry.bottles===1?' loose bottle':' loose bottles'));
+ if(entry.other!=null)parts.push([entry.other,entry.otherUnit].filter(v=>v!==''&&v!=null).join(' '));
+ return parts.join(' + ');
+}
 let historyScannedProduct='',historyLocationExact=false,entriesAppliedFilters={};
 const historyFacets=[['brand','historyBrand','All brands'],['subtype','historySubtype','All subtypes'],
  ['flavor','historyFlavor','All flavors'],['size','historySize','All sizes']];
@@ -496,18 +502,21 @@ function loadMyEntries(offset){
   if(!result||!Array.isArray(result.rows)){status.textContent='Could not read your entries. Try Refresh.';return;}
   for(const entry of result.rows){
    const tr=document.createElement('tr');tr.setAttribute('role','row');
-   const values=[entry.location,entry.item,entry.materialClass,entry.kind||'',entry.cases??'—',entry.bottles??'—',
-    entry.other==null?'—':entry.other+' '+entry.otherUnit,entry.notes,
-    Number.isFinite(entry.stamp)&&entry.stamp>0?new Date(entry.stamp).toLocaleString():'—'];
-   values.forEach((value,i)=>{
-    const td=document.createElement('td'),[field,label]=entryFields[i];
-    td.setAttribute('role','cell');td.dataset.field=field;td.dataset.empty=String((value==null||value===''||value==='—')&&!(field==='item'&&entry.needsReview));
-    td.textContent=String(value??'');
-    const cardLabel=document.createElement('span');cardLabel.className='entry-cell-label';cardLabel.setAttribute('aria-hidden','true');cardLabel.textContent=label;
-    td.prepend(cardLabel);
-    if(i===1&&entry.needsReview){const flag=document.createElement('span');flag.className='entries-review';flag.textContent='Needs administrator review';td.append(flag);}
+   if(entry.team==='A'||entry.team==='B'){
+    tr.dataset.team=entry.team;
+    tr.setAttribute('aria-label',entry.team==='A'?'Count 1, Team A':'Count 2, Team B');
+   }
+   const qty=entryQtyText(entry);
+   for(const [field,value] of [['item',entry.item],['location',entry.location],['qty',qty]]){
+    const td=document.createElement('td');
+    td.setAttribute('role','cell');td.dataset.field=field;td.dataset.empty=String(!value);
+    td.textContent=value||'';
+    if(field==='qty'&&qty){
+     const label=document.createElement('span');label.className='entry-qty-label';label.setAttribute('aria-hidden','true');label.textContent='Qty: ';td.prepend(label);
+    }
+    if(field==='item'&&entry.needsReview){const flag=document.createElement('span');flag.className='entries-review';flag.textContent='Needs administrator review';td.append(flag);}
     tr.append(td);
-   });
+   }
    if(entry.status==='VOIDED')tr.className='entry-archived';
    const actionCell=document.createElement('td');actionCell.setAttribute('role','cell');actionCell.dataset.field='actions';
    const actions=document.createElement('div');actions.className='entry-card-actions';actionCell.append(actions);
@@ -628,6 +637,7 @@ function openEntryLineHistory(entry){
   if(!current())return;
   status.textContent=entry.location+' · '+(r.item||entry.item);
   add(date(r.createdAt)+' · '+r.by+' · Original: '+r.originalQuantity+' '+r.unit);
+  if(entry.notes)add('Notes: '+entry.notes);
   for(const h of r.history)add(date(h.at)+' · '+h.by+' · '+(h.status==='VOIDED'?'Voided':h.oldQuantity+' → '+h.newQuantity+' '+r.unit)+' · '+h.reason);
  }).withFailureHandler(e=>{if(current())status.textContent=e?.message||'Could not load history.';})
   .apiInventoryEntryLineHistory({sessionId:el('session').value,entryId:entry.entryId});

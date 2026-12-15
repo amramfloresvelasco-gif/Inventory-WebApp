@@ -135,18 +135,24 @@ const entryRpc={
  apiInventoryEntryFinishedGoodFilters(){facetLoads++;onSuccess([{id:'P-3',brand:'Pickers',subtype:'Vodka 750 mL',flavor:'Blood Orange',size:'750 mL'},{id:'P-9',brand:'Other Brand',subtype:'Rye',flavor:'',size:'100 mL'}]);},
  apiInventoryEntrySubmit(request){writes++;sentRequest=request;},
  apiInventoryEntryCorrectLine(input){assert.strictEqual(input.action,'EDIT_QTY');assert.strictEqual(input.target,'ENTRY-TEST-01');assert.strictEqual(input.revision,1);assert.strictEqual(input.quantity,95);assert.strictEqual(input.reason,'Recounted');onSuccess({ok:true});},
- apiInventoryEntryMyEntries(input){lastHistoryQuery=input;myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',stamp:Date.UTC(2026,11,3,21),materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
+ apiInventoryEntryMyEntries(input){lastHistoryQuery=input;myEntryReads++;assert.strictEqual(input.sessionId,'SESSION');onSuccess({rows:[{location:'LRA-C1-L1',item:'Test Product',team:'A',stamp:Date.UTC(2026,11,3,21),materialClass:'Finished Good',cases:100,bottles:null,notes:'My count',entryId:'ENTRY-TEST-01',quantity:100,otherUnit:'Case',kind:'Full pallet',revision:1,canEdit:true,canVoid:true,parentId:'MULTIPLE-PALLETS',batchSize:12}],nextOffset:null});}
 };
 const openedScanners=[];
 let blockPopup=false;
 const scannerWindow={scrollTo(){},location:{origin:'https://n-test-script.googleusercontent.com'},
  open(url){if(blockPopup)return null;const item={url:new URL(url),closed:false,posts:[],postMessage(msg){this.posts.push(msg);},close(){this.closed=true;}};openedScanners.push(item);return item;}};
-const makeEntryUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage,countFitForViewport};');
+const makeEntryUi=new Function('document','Option','google','sessionStorage','globalThis','crypto','window','setInterval','clearInterval',entryScript[1]+'\nreturn {acceptCameraCode,cameraScanMatch,inventoryScanMessageMatches,onInventoryScanMessage,countFitForViewport,entryQtyText};');
 let nextFixtureId=0;
 const loadEntryUi=()=>makeEntryUi(
  countEntryDocument,function(){},{script:{run:entryRpc}},{getItem:()=>restorePending,setItem(key,value){persistedDrafts++;savedPending=value;},removeItem(){savedPending=null;}},
  {crypto:{randomUUID:()=> 'test-request-'+(++nextFixtureId)}},{randomUUID:()=> 'test-request-'+(++nextFixtureId)},scannerWindow,()=>1,()=>{});
 const cameraUi=loadEntryUi();
+assert.equal(cameraUi.entryQtyText({other:2500,otherUnit:'Each'}),'2500 Each');
+assert.equal(cameraUi.entryQtyText({bottles:1}),'1 loose bottle');
+assert.equal(cameraUi.entryQtyText({cases:1,bottles:2}),'1 case + 2 loose bottles');
+assert.equal(cameraUi.entryQtyText({other:0,otherUnit:'Each'}),'0 Each');
+assert.equal(cameraUi.entryQtyText({}),'','Declarations do not show a fabricated quantity');
+
 assert.match(entryHtml,/id="openVoiceEntry"[^>]* hidden disabled/);
 assert.equal(entryEl('openVoiceEntry').hidden,true,'Production voice entry is hidden');
 assert(entryHtml.indexOf('id="product"')<entryHtml.indexOf('id="filterPackaging"'));
@@ -424,15 +430,14 @@ const draftLocation=entryEl('location').value;
 entryEl('navMyEntries').events.click();
 assert.strictEqual(myEntryReads,1);
 assert.strictEqual(entryEl('myEntriesView').hidden,false);
-assert.deepStrictEqual(entryEl('myEntriesRows').firstElementChild.children.slice(0,8).map(td=>td.textContent),
- ['LRA-C1-L1','Test Product','Finished Good','Full pallet','100','—','—','My count']);
 assert.strictEqual(focusedEntry,'navMyEntriesTop');
 const activeRow=entryEl('myEntriesRows').firstElementChild;
-assert.strictEqual(activeRow.children[0].children[0].textContent,'Location');
-assert.strictEqual(activeRow.children[4].children[0].textContent,'Cases');
-assert.strictEqual(activeRow.children[8].children[0].textContent,'Timestamp');
-assert.strictEqual(activeRow.children[8].textContent,new Date(Date.UTC(2026,11,3,21)).toLocaleString());
-const actions=activeRow.children[9].firstElementChild;
+assert.strictEqual(activeRow.dataset.team,'A');
+assert.deepStrictEqual(activeRow.children.map(td=>td.dataset.field),['item','location','qty','actions']);
+assert.deepStrictEqual(activeRow.children.slice(0,3).map(td=>td.textContent),['Test Product','LRA-C1-L1','100 cases']);
+assert.strictEqual(activeRow.children[1].children.length,0,'Do not repeat Location on the card');
+assert.strictEqual(activeRow.children[2].children[0].textContent,'Qty: ');
+const actions=activeRow.children[3].firstElementChild;
 assert.deepStrictEqual(actions.children.map(b=>b.textContent),['Edit qty','Delete line','View history']);
 actions.children[0].events.click();
 assert.strictEqual(entryEl('entryCorrection').open,true);

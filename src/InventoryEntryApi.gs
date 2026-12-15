@@ -292,7 +292,7 @@ function invEntryLines_(raw,audits,journal,products,sessionId,email,includeVoide
   const kind=decl?'Location status':({'full-pallet':'Full pallet','partial-pallet':'Partial pallet','loose-bottles':'Loose bottles'})[child?.kind]||'Count';
   const qty=needsReview?null:line.quantity,unit=String(r.UOM||'');
   result.push({entryId,parentId,revision:line.revision,status:line.status,kind,childIndex:child?.index??0,
-   stamp:invEntryStamp_(r.EnteredAt),...(allOwners?{team:String(r.Team||''),user:String(r.EnteredBy||'')}:{}),
+   stamp:invEntryStamp_(r.EnteredAt),team:String(r.Team||'').trim().toUpperCase(),...(allOwners?{user:String(r.EnteredBy||'')}:{}),
    location:String(r.LocationID), item:batch?.item||String(r.WSItemID||r.EntryMethod),
    materialClass:batch?.materialClass||'',cases:unit==='Case'?qty:null,bottles:unit==='Bottle'?qty:null,
    other:!decl&&!['Case','Bottle'].includes(unit)?qty:null,otherUnit:unit,quantity:qty,

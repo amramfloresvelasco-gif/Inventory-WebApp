@@ -41,6 +41,11 @@ const {correct,list,history,effective,getState,intent}=vm.runInContext('({correc
 }
 const req=(target,rev,quantity,op)=>({sessionId:'S1',target,revision:rev,quantity,action:'EDIT_QTY',operationId:'OPERATION-TEST'+op,reason:'Recounted'});
 assert.equal(list({sessionId:'S1',email:'b@example.com'}).rows.length,1);
+assert.equal(list({sessionId:'S1'}).rows[0].team,'A');
+rows[0].Team='B';
+assert.equal(list({sessionId:'S1'}).rows[0].team,'B');
+assert.equal(list({sessionId:'S1'}).rows[0].user,undefined,'My Entries does not expose a user field');
+rows[0].Team='A';
 assert.throws(()=>correct(req('other-owner',0,5,1)),/not found/);
 assert.throws(()=>correct(req('other-session',0,5,1)),/not found/);
 assert.throws(()=>correct({...req('original',0,5,1),reason:''}),/reason/i);

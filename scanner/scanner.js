@@ -65,10 +65,15 @@ function startInventoryScanner(){
    }
   }catch(_){}
  }
- function cueAccepted(skipSound){
+ function flashGuide(state,duration){
   const indicator=el('preview').classList;
-  clearTimeout(flashTimer);indicator?.add('scan-accepted');
-  flashTimer=setTimeout(()=>indicator?.remove('scan-accepted'),320);
+  clearTimeout(flashTimer);
+  indicator?.remove('scan-accepted','scan-rejected');
+  indicator?.add(state);
+  flashTimer=setTimeout(()=>indicator?.remove(state),duration);
+ }
+ function cueAccepted(skipSound){
+  flashGuide('scan-accepted',320);
   let playing=false,pulsing=false;
   try{if(canVibrate)pulsing=navigator.vibrate(70)===true;}catch(_){}
   try{
@@ -116,6 +121,7 @@ function startInventoryScanner(){
   if(event.data.type==='rejected'){
    clearTimeout(ackTimer);waiting=false;rejected=last;last='';stable=0;
    status.textContent='That code is not recognized in Counts. Point at a different label.';
+   flashGuide('scan-rejected',900);
   }
  });
  async function begin(){

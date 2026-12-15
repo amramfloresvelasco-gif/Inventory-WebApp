@@ -4,13 +4,15 @@ const scannerSource=fs.readFileSync('scanner/scanner.js','utf8');
 const scannerPage=fs.readFileSync('scanner/index.html','utf8'),scannerCss=fs.readFileSync('scanner/scanner.css','utf8');
 assert.match(scannerPage,/<div class="preview" id="preview" hidden>[\s\S]*?<p id="locationBanner" class="location-banner" role="status" aria-atomic="true" hidden><\/p>\s*<\/div>/);
 assert.match(scannerCss,/\.location-banner\{[^}]*position:absolute[^}]*background:#60e595/);
+assert.match(scannerCss,/\.preview\.scan-rejected \.guide\{border-color:#ff646c/);
 const getScanner=new Function('document','window','location','history','navigator','globalThis','setTimeout','clearTimeout',
  scannerSource.replace("if(typeof document!=='undefined')startInventoryScanner();","")+
  '\nreturn {parseScannerRequest,scannerReplyMatches,startInventoryScanner,scannerFramePlan};');
 const nonce='test-nonce-0000000000012345', origin='https://n-abc123-script.googleusercontent.com';
 const hash=(host=origin,token=nonce)=>'#'+new URLSearchParams({origin:host,nonce:token,target:'product'});
 const documentState={},windowEvents={},sent=[],queue=[];
-const el=id=>documentState[id]??={textContent:'',hidden:false,events:{},addEventListener(event,fn){this.events[event]=fn;}};
+const classes=new Set(),classList={add(value){classes.add(value);},remove(...values){values.forEach(value=>classes.delete(value));}};
+const el=id=>documentState[id]??={textContent:'',hidden:false,classList,events:{},addEventListener(event,fn){this.events[event]=fn;}};
 const opener={postMessage(data,targetOrigin){sent.push({data,targetOrigin});},focus(){}};
 let closed=false,stopped=false,permissions=[];
 const window={opener,close(){closed=true;},addEventListener(name,fn){windowEvents[name]=fn;}};
@@ -85,16 +87,29 @@ async function test(){
  assert.equal(sent.at(-1).data.audioReady,true);
  assert.equal(heard,0,'Decoded but unaccepted scans are silent');
  assert.deepEqual(vibrations,[]);
- windowEvents.message({...ack,data:{...ack.data,type:'next-product',location:'TEST-001'}});
+ windowEvents.message({...ack,origin:'https://evil.example',data:{...ack.data,type:'rejected'}});
+ assert.equal(classes.has('scan-rejected'),false,'Untrusted messages cannot flash the frame');
+ windowEvents.message({...ack,data:{...ack.data,type:'rejected'}});
+ assert.equal(classes.has('scan-rejected'),true,'An unknown location flashes red');
+ assert.equal(stopped,false,'Rejecting a location keeps the camera running');
+ label='VALID-LOCATION';
+ for(let i=0;i<2;i++)queue.filter(q=>q.delay===110&&!q.cancelled).at(-1).fn();
+ windowEvents.message({...ack,data:{...ack.data,type:'next-product',location:'VALID-LOCATION'}});
+ assert.equal(classes.has('scan-rejected'),false,'Success replaces the red frame');
+ assert.equal(classes.has('scan-accepted'),true);
  assert.equal(heard,1);
  assert.deepEqual(vibrations,[70]);
  assert.equal(stopped,false,'Location acceptance leaves the camera running');
- assert.equal(el('locationBanner').textContent,'Location set: TEST-001');
+ assert.equal(el('locationBanner').textContent,'Location set: VALID-LOCATION');
  assert.equal(el('locationBanner').hidden,false,'Accepted location stays visible for first product');
  label='TEST-PRODUCT';
  for(let step=0;step<2;step++){const task=queue.filter(q=>q.delay===110&&!q.cancelled).at(-1);task.fn();}
  assert.equal(sent.at(-1).data.value,'TEST-PRODUCT');
  label='RETRY-PRODUCT';windowEvents.message({...ack,data:{...ack.data,type:'rejected'}});
+ assert.equal(classes.has('scan-rejected'),true,'An unknown product flashes red');
+ assert.equal(stopped,false,'Rejecting a product keeps the camera running');
+ queue.filter(q=>q.delay===900&&!q.cancelled).at(-1).fn();
+ assert.equal(classes.has('scan-rejected'),false,'The frame returns to normal');
  assert.equal(heard,1,'Rejected item never beeps');
  assert.deepEqual(vibrations,[70]);
  for(let step=0;step<2;step++){const task=queue.filter(q=>q.delay===110&&!q.cancelled).at(-1);task.fn();}

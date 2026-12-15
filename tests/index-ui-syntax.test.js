@@ -1172,7 +1172,7 @@ require('./location-admin.test.js');
  let confirmDeactivation=false,readFailure=null,deadline=null;
  const node=id=>{
   if(!nodes.has(id))nodes.set(id,{id,value:id==='managedLocationFilter'?'active':'',children:[],
-   append(x){this.children.push(x);},replaceChildren(...children){this.children=children;},add(option){this.children.push(option);},addEventListener(event,fn){this[event]=fn;},
+   append(x){this.children.push(x);},appendChild(x){this.children.push(x);return x;},replaceChildren(...children){this.children=children;},add(option){this.children.push(option);},addEventListener(event,fn){this[event]=fn;},
    showModal(){this.open=true;},close(){this.open=false;},focus(){},setAttribute(k,v){this[k]=v;}});
   return nodes.get(id);
  };
@@ -1204,7 +1204,8 @@ require('./location-admin.test.js');
   }
  };
  const start=script[1].indexOf('let managedGroups='),end=script[1].indexOf('const inventoryModules=',start);
- const ui=new Function('el','document','invRun','data','confirm','setTimeout','clearTimeout','Option',script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
+ const sharedMap=script[1].slice(script[1].indexOf('function mapNameOrder('),script[1].indexOf('function renderLocationMap()'));
+ const ui=new Function('el','document','invRun','data','confirm','setTimeout','clearTimeout','Option',sharedMap+script[1].slice(start,end)+'\nreturn {loadManagedLocations};')(
   node,{createElement:()=>node('element-'+nodes.size)},()=>runner,{user:{role:'administrator'},locations:[{LocationID:'L-BOOT',Warehouse:'Main',Bay:'01'}]},()=>confirmDeactivation,fn=>{deadline=fn;return 1;},()=>{deadline=null;},function Option(label,value){this.label=label;this.value=value;});
  readFailure='throw';ui.loadManagedLocations();
  const displayed=()=>node('managedLocationRows').children;
@@ -1246,6 +1247,30 @@ require('./location-admin.test.js');
  assert.equal(displayed()[0].children[0].textContent,'L-1');
  actions()[1].click();assert.equal(requests.at(-1).mode,'reactivate');
  assert.match(displayed()[0].children[0].textContent,/No locations/);
+
+ // Admin map uses the same spatial renderer as Reconciliation, with editor tiles.
+ const loc=(id,warehouse,bay,active=true)=>({...initial,id,warehouse,bay,active});
+ rows=[loc('LRA-C1-L1','Lynnville','Bay 1'),loc('PRA-C2-L1','Pulaski','Bay 1'),
+  loc('PRB-C1-L1','Pulaski','Bay 1'),loc('PRA-C1-L4','Pulaski','Bay 1',false),
+  loc('LANE PA','Pulaski','Bay 1'),loc('PRA-C1-L1','Pulaski','Bay 1'),loc('PRC-C1-L1','Pulaski','Bay 2')];
+ node('managedLocationFilter').value='all';
+ ui.loadManagedLocations();
+ const tree=node('managedLocationMap');
+ const labels=n=>[n.textContent,...n.children.flatMap(labels)].filter(Boolean);
+ const tiles=n=>[...(n.className?.startsWith('map-cell ')?[n]:[]),...n.children.flatMap(tiles)];
+ assert.deepEqual(tree.children.map(x=>x.children[0].textContent),['Pulaski','Lynnville']);
+ assert.deepEqual(labels(tree.children[0]).filter(t=>/^Bay|^Rack|^Lanes/.test(t)),['Bay 1','Rack A (PRA)','Rack B (PRB)','Lanes','Bay 2','Rack C (PRC)']);
+ assert.deepEqual(tiles(tree).map(x=>x.textContent),['PRA-C1-L4','PRA-C1-L1','PRA-C2-L1','PRB-C1-L1','LANE PA','PRC-C1-L1','LRA-C1-L1']);
+ const inactive=tiles(tree)[0];
+ assert.match(inactive.className,/inactive/);
+ const previousRequests=requests.length;
+ inactive.click();assert(node('managedLocationDialog').open);assert.equal(node('managedLocationId').value,'PRA-C1-L4');
+ assert.equal(requests.length,previousRequests,'Clicking a map tile only opens the editor');
+ node('cancelManagedLocation').click();
+ node('managedLocationFilter').value='active';node('managedLocationFilter').change();
+ assert(!tiles(tree).some(x=>x.textContent==='PRA-C1-L4'));
+ node('managedLocationSearch').value='prb';node('managedLocationSearch').input();
+ assert.deepEqual(tiles(tree).map(x=>x.textContent),['PRB-C1-L1']);
  console.log('PASS: Map add/edit, warehouse/bay setup, scoped dropdowns, fixed ID, and status changes');
 }
 

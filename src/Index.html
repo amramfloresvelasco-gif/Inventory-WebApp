@@ -59,7 +59,7 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .location-map-filter label{margin:0 0 4px}
 .location-map-filter select{padding:8px 10px;min-height:38px}
 #locationMap[hidden],#mapSummary[hidden],#openLocationMap[hidden],#locationReconciliation[hidden]{display:none}
-#locationMap{display:block;min-width:0;margin:12px 0}
+#locationMap,#managedLocationMap{display:block;min-width:0;margin:12px 0}
 .map-warehouse+.map-warehouse{margin-top:22px}
 .map-warehouse>h4{margin:0 0 9px;padding:8px 10px;background:#e5edf8;border-radius:7px;color:#173c70}
 .map-bay{margin:0 0 14px;min-width:0}
@@ -72,10 +72,12 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 .map-rack-table td{min-width:90px}
 .map-rack-table th[scope="row"]{position:sticky;left:0;z-index:1;text-align:left;background:#fff;padding:0 5px;white-space:nowrap}
 .map-rack-table th[scope="col"]{padding:3px;white-space:nowrap}
-#locationMap .map-cell{display:block;min-height:44px;width:100%;padding:5px 7px;text-align:center;white-space:nowrap}
+:is(#locationMap,#managedLocationMap) .map-cell{display:block;min-height:44px;width:100%;padding:5px 7px;text-align:center;white-space:nowrap}
 .map-rack-gap{display:block;min-height:44px;background:#f7f9fc;border-radius:6px;border:1px dashed #e1e7ef}
 .map-loose-locations{margin:0}
-#locationMap .map-loose-locations .map-cell{white-space:normal;overflow-wrap:anywhere}
+:is(#locationMap,#managedLocationMap) .map-loose-locations .map-cell{white-space:normal;overflow-wrap:anywhere}
+#managedLocationMap .map-cell.inactive{border-style:dashed;background:#fff;color:#52657e}
+#managedLocationMap .map-cell:disabled{cursor:default}
 #openLocationMap{width:auto;margin:0 0 8px}
 .location-reconciliation{margin-top:18px}
 .location-reconciliation h4{margin:0 0 8px}
@@ -217,9 +219,12 @@ td.erp-status-unexplained{background:#f4cccc;color:#a00000}
 <label for="managedLocationFilter">Status<select id="managedLocationFilter"><option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All locations</option></select></label>
 <button id="addManagedLocation" type="button" disabled>Add Location</button><button id="addMapWarehouse" type="button" disabled>Add Warehouse</button><button id="addMapBay" type="button" disabled>Add Bay</button></div>
 <p id="managedLocationStatus" role="status"></p><button id="retryManagedLocations" class="inventory-link" type="button" hidden>Retry loading locations</button>
+<p class="muted">Select a location on the map to edit it.</p>
+<div id="managedLocationMap" role="region" aria-label="Location map"></div>
+<details><summary>Location list and status actions</summary>
 <div class="product-change-scroll" tabindex="0" role="region" aria-label="Inventory locations">
 <table class="product-change-table"><thead><tr><th scope="col">Location ID</th><th scope="col">Warehouse</th><th scope="col">Bay</th><th scope="col">Location type</th><th scope="col">Sort order</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-<tbody id="managedLocationRows"></tbody></table></div>
+<tbody id="managedLocationRows"></tbody></table></div></details>
 <dialog id="managedLocationDialog" aria-labelledby="managedLocationTitle">
 <form id="managedLocationForm"><h3 id="managedLocationTitle">Add Location</h3>
 <p class="muted">The location ID is also its barcode and cannot be changed after saving.</p>
@@ -642,7 +647,7 @@ function mapLocationTile(parent,x){
   el('locationZoneTitle').focus();
  });
 }
-function renderMapRack(parent,rack,positions,visible){
+function renderMapRack(parent,rack,positions,visible,renderTile){
  const section=mapNode(parent,'section','map-rack');
  const letter=/^[A-Z]+R([A-Z])$/.exec(rack)?.[1];
  const title=letter?'Rack '+letter+' ('+rack+')':'Rack '+rack;
@@ -669,12 +674,12 @@ function renderMapRack(parent,rack,positions,visible){
   mapNode(line,'th','','Level '+level).setAttribute('scope','row');
   for(const column of columns){
    const cell=mapNode(line,'td'),matches=indexed.get(column+':'+level)||[];
-   for(const x of matches)mapLocationTile(cell,x);
+   for(const x of matches)renderTile(cell,x);
    if(!matches.length)mapNode(cell,'span','map-rack-gap').setAttribute('aria-hidden','true');
   }
  }
 }
-function renderMapGroups(grid,reference,locations){
+function renderMapGroups(grid,reference,locations,renderTile=mapLocationTile){
  const visible=new Set(locations),groups=mapLocationGroups(reference);
  for(const [warehouse,bays] of [...groups].sort(([a],[b])=>mapWarehouseOrder(a,b))){
   const warehousePanel=mapNode(grid,'section','map-warehouse');
@@ -685,12 +690,12 @@ function renderMapGroups(grid,reference,locations){
    if(!rackEntries.length&&!visibleLanes.length&&!visibleOther.length)continue;
    const bayPanel=mapNode(warehousePanel,'section','map-bay');
    mapNode(bayPanel,'h5','',bay||'Unassigned bay');
-   for(const [rack,positions] of rackEntries)renderMapRack(bayPanel,rack,positions,visible);
+   for(const [rack,positions] of rackEntries)renderMapRack(bayPanel,rack,positions,visible,renderTile);
    for(const [label,rows] of [['Lanes',visibleLanes],['Other locations',visibleOther]]){
     if(!rows.length)continue;
     const group=mapNode(bayPanel,'section','map-rack');mapNode(group,'h6','',label);
     const tiles=mapNode(group,'div','map-grid map-loose-locations');
-    for(const x of rows.sort((a,b)=>mapNameOrder(a.locationId,b.locationId)))mapLocationTile(tiles,x);
+    for(const x of rows.sort((a,b)=>mapNameOrder(a.locationId,b.locationId)))renderTile(tiles,x);
    }
   }
  }
@@ -1834,9 +1839,26 @@ function renderManagedLocations(){
  const query=el('managedLocationSearch').value.trim().toLowerCase();
  const compare=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
  const rank=x=>x.sortOrder!==''&&Number.isFinite(Number(x.sortOrder))?Number(x.sortOrder):Infinity;
- const rows=managedLocations.filter(r=>(!filter||filter==='all'||r.active===(filter==='active'))&&
-  [r.id,r.warehouse,r.bay,r.type].some(v=>v.toLowerCase().includes(query)))
-  .sort((a,b)=>compare(a.warehouse,b.warehouse)||compare(a.bay,b.bay)||rank(a)-rank(b)||compare(a.id,b.id));
+ const matches=r=>(!filter||filter==='all'||r.active===(filter==='active'))&&
+  [r.id,r.warehouse,r.bay,r.type].some(v=>v.toLowerCase().includes(query));
+ const rows=managedLocations.filter(matches)
+  .sort((a,b)=>mapWarehouseOrder(a.warehouse,b.warehouse)||compare(a.bay,b.bay)||rank(a)-rank(b)||compare(a.id,b.id));
+ const grid=el('managedLocationMap');
+ grid.replaceChildren();
+ if(rows.length){
+  const reference=managedLocations.map(row=>({warehouse:row.warehouse,bay:row.bay,locationId:row.id,row}));
+  const visible=reference.filter(x=>matches(x.row));
+  const warehouses=new Set(visible.map(x=>x.warehouse));
+  renderMapGroups(grid,reference.filter(x=>warehouses.has(x.warehouse)),visible,(parent,x)=>{
+   const {row}=x, status=row.active?'Active':'Inactive';
+   const cell=mapNode(parent,'button','map-cell neutral'+(row.active?'':' inactive'),row.id);
+   cell.type='button';
+   cell.disabled=managedLocationBusy||!managedLocationsReady||!row.id.trim();
+   cell.title=[x.warehouse,x.bay,x.locationId].join(' / ')+' · '+status;
+   cell.setAttribute('aria-label','Edit '+row.id+' · '+status);
+   cell.addEventListener('click',()=>openManagedLocation(row));
+  });
+ }else mapNode(grid,'p','muted','No locations match these filters.');
  target.replaceChildren();
  if(!rows.length){
   const row=document.createElement('tr'),cell=document.createElement('td');

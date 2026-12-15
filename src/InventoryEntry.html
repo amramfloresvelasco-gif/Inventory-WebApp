@@ -308,7 +308,7 @@ html[data-count-fit] .review-buttons button{min-height:44px}
 <div id="voiceProductChoices" role="group" aria-label="Matching products" hidden></div>
 <p class="review-buttons"><button type="button" id="voiceReview">Review draft</button><button type="button" id="voiceCancel">Cancel</button></p>
 </dialog>
-<dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div>
+<dialog id="reviewDialog" aria-labelledby="reviewTitle"><h2 id="reviewTitle">Review before submitting</h2><p id="reviewAction"></p><div id="preview"></div><p id="reviewSaveStatus" role="status" hidden></p>
 <div id="pendingEdit" hidden>
 <label for="pendingLocation">Location ID</label><input id="pendingLocation" autocomplete="off">
 <div id="pendingProductFields"><label for="pendingProduct">Product barcode or item ID</label><input id="pendingProduct" autocomplete="off">
@@ -940,7 +940,7 @@ function syncCountChoiceButtons(){
 function setSaveButtons(){
  syncCountSteps();renderManualChoices();syncCountChoiceButtons();renderQuantityControls();
  const mode=locationCondition(),count=mode==='COUNT',condition=['EMPTY','NO_COUNT'].includes(mode);
- const ready=!busy&&!storageBlocked&&contextReady()&&!pending;
+ const ready=!storageBlocked&&contextReady();
  const countReady=ready&&count&&resolvedProduct&&(isFinishedGood()?readiness.pallet:readiness.material)&&readQuantities().valid;
  el('scanLocation').disabled=storageBlocked||el('location').disabled||!locations.length;
  el('openVoiceEntry').hidden=!voiceEntryEnabled;
@@ -948,6 +948,7 @@ function setSaveButtons(){
  el('scanProduct').disabled=el('product').disabled;
  el('submitCount').disabled=!countReady;
  el('conditionChange').disabled=!(ready&&condition&&readiness.empty);
+ syncReviewSaveButtons();
  const retry=el('retryPending');
  retry.hidden=!pending||busy;
  retry.disabled=busy||storageBlocked||!readiness||!pending;
@@ -1382,10 +1383,16 @@ function reviewText(request){
  if(fg||request.looseBottles)lines.push('Loose bottles: '+(request.looseBottles||0));
  return lines.join('\n');
 }
+function syncReviewSaveButtons(){
+ const blocked=!!(busy||pending||storageBlocked||!readiness),status=el('reviewSaveStatus');
+ for(const id of ['reviewChange','reviewStay'])el(id).disabled=blocked;
+ status.hidden=!reviewDraft||!blocked;
+ status.textContent=status.hidden?'':busy?'Saving the previous count…':
+  pending?'Previous count not saved or confirmed. Go back and choose Review previous count.':'Saving is unavailable.';
+}
 function openReview(voiceAction){
  const dialog=el('reviewDialog');
- if(busy||storageBlocked||!readiness||dialog.open)return;
- if(pending)return;
+ if(storageBlocked||!readiness||dialog.open)return;
  const proposed=collectSubmission(true);
  if(!proposed)return;
  reviewDraft=proposed;
@@ -1401,7 +1408,7 @@ function openReview(voiceAction){
  el('pendingEdit').hidden=true;el('reviewRetry').hidden=true;
  el('reviewEdit').textContent='Go Back & Edit';
  el('reviewChange').hidden=false;el('reviewStay').hidden=declaration;
- dialog.showModal();
+ syncReviewSaveButtons();dialog.showModal();
 }
 function dismissReview(){reviewDraft=null;el('reviewDialog').close();}
 function persistPending(value){
@@ -1480,7 +1487,7 @@ function openPendingReview(){
  el('reviewEdit').textContent='Back to next count';
  el('reviewChange').hidden=true;el('reviewStay').hidden=true;
  el('reviewRetry').hidden=false;el('reviewRetry').textContent=editable?'Save corrected count':'Retry save';
- dialog.showModal();
+ syncReviewSaveButtons();dialog.showModal();
 }
 function pendingCorrection(){
  const r=pending.request,location=cameraScanMatch('location',el('pendingLocation').value.trim());

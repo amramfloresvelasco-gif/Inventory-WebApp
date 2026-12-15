@@ -1010,7 +1010,7 @@ require('./location-entries.test.js');
  const doc={};
  const node=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',children:[],append(x){this.children.push(x);},
    appendChild(x){this.children.push(x);},replaceChildren(){this.children=[];},addEventListener(event,fn){this[event]=fn;},
-   showModal(){this.open=true;},close(){this.open=false;},focus(){this.focused=true;},setAttribute(k,v){this[k]=v;}});
+   showModal(){this.open=true;},close(){this.open=false;},focus(){this.focused=true;},querySelector(){return tiles(this)[0];},setAttribute(k,v){this[k]=v;}});
   return nodes.get(id);};
  const data={locations:[
   {warehouse:'Pulaski',bay:'Bay 1',locationId:'PRA',color:'red',differences:['P1|Each']},
@@ -1039,15 +1039,38 @@ require('./location-entries.test.js');
   apiInventoryAdminVoidCountLine(input){requests.push(['void',input]);this.success({ok:true});}
  };
  const start=script[1].indexOf('let locationMapData='),end=script[1].indexOf('function adminMessage',start);
- doc.createElement=()=>node('generated-'+nodes.size);
- const ui=new Function('el','document','activeSession','invRun','crypto',script[1].slice(start,end)+'\nreturn {refreshLocationMap};')(
+ const tiles=n=>n.children.flatMap(c=>c.tag==='button'?[c]:tiles(c));
+ doc.createElement=tag=>Object.assign(node('generated-'+nodes.size),{tag});
+ const ui=new Function('el','document','activeSession','invRun','crypto',script[1].slice(start,end)+'\nreturn {refreshLocationMap,renderMapGroups};')(
   node,doc,()=>({id:'S'}),()=>run,{randomUUID:()=>'fixture-uuid-number'});
 
+ const rackFixture=[
+  ['LRA-C1-L1','Lynnville','Bay 2','green'],['PRA-C10-L2','Pulaski','Bay 1','neutral'],
+  ['PRB-C1-L1','Pulaski','Bay 1','green'],['PRA-C1-L1','Pulaski','Bay 1','yellow'],
+  ['PRA-C2-L4','Pulaski','Bay 1','red'],['PRA-C1-L4','Pulaski','Bay 1','green'],
+  ['LANE PA','Pulaski','Bay 1','neutral'],['PRA-C1-L1-ANNEX','Pulaski','Bay 10','neutral']
+ ].map(([locationId,warehouse,bay,color])=>({locationId,warehouse,bay,color}));
+ const grid=node('fixtureMap');
+ ui.renderMapGroups(grid,rackFixture,rackFixture);
+ assert.deepEqual(grid.children.map(w=>w.children[0].textContent),['Pulaski','Lynnville']);
+ assert.deepEqual(grid.children[0].children.slice(1).map(b=>b.children[0].textContent),['Bay 1','Bay 10']);
+ const bay=grid.children[0].children[1];
+ assert.deepEqual(bay.children.slice(1).map(r=>r.children[0].textContent),['Rack A (PRA)','Rack B (PRB)','Lanes']);
+ const rack=bay.children[1].children[1].children[0];
+ assert.deepEqual(rack.children[0].children[0].children.slice(1).map(x=>x.textContent),['Column 1','Column 2','Column 10']);
+ assert.deepEqual(rack.children[1].children.map(r=>r.children[0].textContent),['Level 4','Level 2','Level 1']);
+ assert.deepEqual(tiles(rack).map(t=>t.textContent),['PRA-C1-L4','PRA-C2-L4','PRA-C10-L2','PRA-C1-L1']);
+ assert.equal(rack.children[1].children[2].children[2].children[0].className,'map-rack-gap');
+ assert.deepEqual(tiles(bay.children[2]).map(t=>t.textContent),['PRB-C1-L1']);
+ grid.replaceChildren();
+ ui.renderMapGroups(grid,rackFixture.filter(x=>x.warehouse==='Pulaski'),rackFixture.filter(x=>x.color==='red'));
+ assert.deepEqual(tiles(grid).map(t=>t.textContent),['PRA-C2-L4'],'Status filters keep the rack grid and hide non-matches');
+ assert.equal(grid.children[0].children.length,2,'A bay with no matching location is hidden');
  ui.refreshLocationMap();
- assert.equal(node('locationMap').children.length,3);
- assert.deepEqual(node('locationMap').children.map(c=>c.textContent),['PRA','LRA','LRB'],'Map tiles display only the location ID');
- assert.deepEqual(node('locationMap').children.map(c=>c.className),['map-cell red','map-cell yellow','map-cell green']);
- assert.equal(node('locationMap').children[0]['aria-label'],'PRA, Pulaski, Bay 1, red');
+ assert.equal(tiles(node('locationMap')).length,3);
+ assert.deepEqual(tiles(node('locationMap')).map(c=>c.textContent),['PRA','LRA','LRB'],'Map tiles display only the location ID');
+ assert.deepEqual(tiles(node('locationMap')).map(c=>c.className),['map-cell red','map-cell yellow','map-cell green']);
+ assert.equal(tiles(node('locationMap'))[0]['aria-label'],'PRA, Pulaski, Bay 1, red');
  assert.equal(node('mapEntriesRows').children[0].children[0].textContent,new Date(savedAt).toLocaleString());
  assert.equal(node('mapEntriesRows').children[0].children[1].textContent,'a@example.com');
  assert.equal(node('mapEntriesRows').children[0].children[2].textContent,'Count 1');
@@ -1055,19 +1078,19 @@ require('./location-entries.test.js');
  assert.equal(requests.at(-1)[1].after,'P1');
  assert.equal(node('mapEntriesRows').children.length,2);
  node('mapWarehouse').value='Lynnville';node('mapWarehouse').change();
- assert.equal(node('locationMap').children.length,2);
+ assert.equal(tiles(node('locationMap')).length,2);
  assert.deepEqual(node('mapBay').children.map(x=>x.value),['','Bay 1','Bay 2']);
  node('mapBay').value='Bay 2';node('mapBay').change();
- assert.equal(node('locationMap').children.length,1);
+ assert.equal(tiles(node('locationMap')).length,1);
  assert.deepEqual(requests.at(-1)[1],{sessionId:'S',warehouse:'Lynnville',bay:'Bay 2',status:'',locationId:'',after:''});
  const cells=node('mapEntriesRows').children[0].children;
  assert.equal(cells[1].textContent,'b@example.com');assert.equal(cells[2].textContent,'Count 2');assert.equal(cells[3].textContent,'LRB');
  node('mapWarehouse').value='Pulaski';node('mapWarehouse').change();
  assert.equal(node('mapBay').value,'','Changing warehouse clears a bay outside the new warehouse');
  node('mapStatus').value='red';node('mapStatus').change();
- assert.equal(node('locationMap').children.length,1);
+ assert.equal(tiles(node('locationMap')).length,1);
  assert.equal(requests.at(-1)[1].status,'red');
- node('locationMap').children[0].click();
+ tiles(node('locationMap'))[0].click();
  assert(node('locationMap').hidden);
  assert(!node('locationReconciliation').hidden);
  assert.equal(requests.at(-1)[1].locationId,'PRA');
@@ -1111,7 +1134,7 @@ require('./location-entries.test.js');
  assert(!node('locationMap').hidden);assert(node('locationReconciliation').hidden);
  assert.equal(node('mapStatus').value,'red');assert.equal(node('mapWarehouse').value,'Pulaski');
  assert.equal(requests.at(-1)[1].locationId,'');
- node('locationMap').children[0].click();
+ tiles(node('locationMap'))[0].click();
  assert(node('locationZoneRows').children[0].children[1].children[1].hidden,'New drill-down starts collapsed again');
  const beforeManual=requests.length;
  ui.refreshLocationMap();

@@ -1415,3 +1415,38 @@ require('./location-admin.test.js');
  assert.equal(excluded[6].children.length,0,'Excluded items cannot be reviewed as discrepancies');
  console.log('PASS: ERP filter, bidirectional sort, independent differences and all review statuses and notes');
 }
+
+// Light is opt-in's safe default; switching never reloads the page or writes inventory.
+{
+ const entry=fs.readFileSync('src/InventoryEntry.html','utf8');
+ const source=page=>page.match(/<script data-inventory-theme>([\s\S]*?)<\/script>/)?.[1];
+ assert(source(html));assert.equal(source(html),source(entry),'Both Inventory views share the same preference handling');
+ const saved=new Map();
+ function run(page,storage){
+  const documentElement={dataset:{}};
+  const attrs={},callbacks={},clicks={};
+  const window={localStorage:storage,addEventListener:(key,fn)=>callbacks[key]=fn};
+  const document={documentElement,getElementById:id=>{
+   assert.equal(id,'inventoryThemeToggle');
+   return {setAttribute:(name,value)=>attrs[name]=value,addEventListener:(key,fn)=>clicks[key]=fn};
+  }};
+  new Function('window','document',source(page))(window,document);
+  callbacks.DOMContentLoaded();
+  return {get theme(){return documentElement.dataset.inventoryTheme;},attrs,callbacks,clicks};
+ }
+ const storage={getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)};
+ const counts=run(entry,storage);
+ assert.equal(counts.theme,'light');assert.equal(counts.attrs['aria-pressed'],'false');
+ counts.clicks.click();assert.equal(counts.theme,'dark');assert.equal(counts.attrs['aria-pressed'],'true');
+ const admin=run(html,storage);
+ assert.equal(admin.theme,'dark','The chosen theme survives navigating to the admin shell');
+ admin.clicks.click();assert.equal(run(entry,storage).theme,'light');
+ counts.callbacks.storage({key:'bmd.inventory.theme',newValue:'light'});assert.equal(counts.theme,'light');
+ const blocked=run(entry,{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}});
+ blocked.clicks.click();assert.equal(blocked.theme,'dark','Storage restrictions must not break the current page');
+ for(const page of [html,entry]){
+  assert.equal((page.match(/id="inventoryThemeToggle"/g)||[]).length,1);
+  assert.match(page,/html\[data-inventory-theme="dark"\]\{color-scheme:dark;--inv-canvas:#0a0a0a;--inv-surface:#171717;/);
+ }
+ console.log('PASS: optional dark theme, light default, navigation persistence and blocked storage fallback');
+}

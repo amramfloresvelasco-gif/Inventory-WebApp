@@ -99,6 +99,8 @@ main{width:100%;min-width:0;padding:clamp(8px,2vw,24px);padding-bottom:64px}
 :is(#locationMap,#managedLocationMap) .map-loose-locations .map-cell{white-space:normal;overflow-wrap:anywhere}
 #managedLocationMap .map-cell.inactive{border-style:dashed;background:var(--inv-surface,#fff);color:var(--inv-muted,#52657e)}
 #managedLocationMap .map-cell:disabled{cursor:default}
+.map-lane-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:8px;align-items:start}
+.map-lane-group .map-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,92px),1fr));gap:5px;margin-top:6px}
 #openLocationMap{width:auto;margin:0 0 8px}
 .location-reconciliation{margin-top:18px}
 .location-reconciliation h4{margin:0 0 8px}
@@ -714,6 +716,21 @@ function renderMapRack(parent,rack,positions,visible,renderTile){
   }
  }
 }
+function pulaskiLaneGroup(warehouse,id){
+ if(String(warehouse).trim().toLowerCase()!=='pulaski')return 0;
+ const name=String(id).trim().toUpperCase();
+ const temporary=/^TEMPORARY\s+LOCATION\s+([123])$/.exec(name);
+ if(temporary)return Number(temporary[1]);
+ const lane=/^LANE\s+P([A-X])$/.exec(name);
+ if(!lane)return 0;
+ return lane[1]<='D'?1:lane[1]<='P'?2:3;
+}
+function renderMapLooseGroup(parent,label,rows,renderTile,laneGroup=false){
+ const group=mapNode(parent,'section','map-rack'+(laneGroup?' map-lane-group':''));
+ mapNode(group,'h6','',label);
+ const tiles=mapNode(group,'div','map-grid map-loose-locations');
+ for(const x of rows.sort((a,b)=>mapNameOrder(a.locationId,b.locationId)))renderTile(tiles,x);
+}
 function renderMapGroups(grid,reference,locations,renderTile=mapLocationTile){
  const visible=new Set(locations),groups=mapLocationGroups(reference);
  for(const [warehouse,bays] of [...groups].sort(([a],[b])=>mapWarehouseOrder(a,b))){
@@ -726,12 +743,21 @@ function renderMapGroups(grid,reference,locations,renderTile=mapLocationTile){
    const bayPanel=mapNode(warehousePanel,'section','map-bay');
    mapNode(bayPanel,'h5','',bay||'Unassigned bay');
    for(const [rack,positions] of rackEntries)renderMapRack(bayPanel,rack,positions,visible,renderTile);
-   for(const [label,rows] of [['Lanes',visibleLanes],['Other locations',visibleOther]]){
-    if(!rows.length)continue;
-    const group=mapNode(bayPanel,'section','map-rack');mapNode(group,'h6','',label);
-    const tiles=mapNode(group,'div','map-grid map-loose-locations');
-    for(const x of rows.sort((a,b)=>mapNameOrder(a.locationId,b.locationId)))renderTile(tiles,x);
+   const zones=[[],[],[]],standardLanes=[],standardOther=[];
+   for(const [rows,standard] of [[visibleLanes,standardLanes],[visibleOther,standardOther]]){
+    for(const x of rows){
+     const group=pulaskiLaneGroup(warehouse,x.locationId);
+     (group?zones[group-1]:standard).push(x);
+    }
    }
+   if(zones.some(rows=>rows.length)){
+    const laneGroups=mapNode(bayPanel,'div','map-lane-groups');
+    zones.forEach((rows,i)=>{
+     if(rows.length)renderMapLooseGroup(laneGroups,'Lane group '+(i+1),rows,renderTile,true);
+    });
+   }
+   if(standardLanes.length)renderMapLooseGroup(bayPanel,'Lanes',standardLanes,renderTile);
+   if(standardOther.length)renderMapLooseGroup(bayPanel,'Other locations',standardOther,renderTile);
   }
  }
 }

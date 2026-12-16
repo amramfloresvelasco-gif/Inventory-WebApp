@@ -1077,7 +1077,8 @@ require('./location-entries.test.js');
  assert.deepEqual(grid.children.map(w=>w.children[0].textContent),['Pulaski','Lynnville']);
  assert.deepEqual(grid.children[0].children.slice(1).map(b=>b.children[0].textContent),['Bay 1','Bay 10']);
  const bay=grid.children[0].children[1];
- assert.deepEqual(bay.children.slice(1).map(r=>r.children[0].textContent),['Rack A (PRA)','Rack B (PRB)','Lanes']);
+ assert.deepEqual(bay.children.slice(1).map(r=>r.children[0].textContent),['Rack A (PRA)','Rack B (PRB)',undefined]);
+ assert.equal(bay.children[3].children[0].children[0].textContent,'Lane group 1');
  const rack=bay.children[1].children[1].children[0];
  assert.deepEqual(rack.children[0].children[0].children.slice(1).map(x=>x.textContent),['Column 1','Column 2','Column 10']);
  assert.deepEqual(rack.children[1].children.map(r=>r.children[0].textContent),['Level 4','Level 2','Level 1']);
@@ -1088,6 +1089,26 @@ require('./location-entries.test.js');
  ui.renderMapGroups(grid,rackFixture.filter(x=>x.warehouse==='Pulaski'),rackFixture.filter(x=>x.color==='red'));
  assert.deepEqual(tiles(grid).map(t=>t.textContent),['PRA-C2-L4'],'Status filters keep the rack grid and hide non-matches');
  assert.equal(grid.children[0].children.length,2,'A bay with no matching location is hidden');
+
+ const laneIds=Array.from('ABCDEFGHIJKLMNOPQRSTUVWX',c=>'LANE P'+c);
+ const make=(locationId,warehouse='Pulaski')=>({locationId,warehouse,bay:'Bay 1',color:'neutral'});
+ const laneFixture=[...laneIds.map(id=>make(id)),...Array.from('123',n=>make('Temporary Location '+n)),
+  make('Temporary Location'),make('LANE PY'),make('LANE PA','Lynnville')];
+ const lanesGrid=node('laneFixtureMap');
+ ui.renderMapGroups(lanesGrid,laneFixture,laneFixture);
+ const walk=(n,cls)=>[...(n.className===cls?[n]:[]),...n.children.flatMap(x=>walk(x,cls))];
+ const laneZones=walk(lanesGrid,'map-lane-groups');
+ assert.equal(laneZones.length,1,'Only Pulaski gets the three custom lane groups');
+ const expected=[
+  [...laneIds.slice(0,4),'Temporary Location 1'],
+  [...laneIds.slice(4,16),'Temporary Location 2'],
+  [...laneIds.slice(16),'Temporary Location 3']
+ ];
+ assert.deepEqual(laneZones[0].children.map(n=>tiles(n).map(t=>t.textContent)),expected);
+ assert.equal(tiles(lanesGrid).length,laneFixture.length,'Every location still renders exactly once');
+ lanesGrid.replaceChildren();
+ ui.renderMapGroups(lanesGrid,laneFixture,laneFixture.filter(x=>x.locationId==='Temporary Location 3'));
+ assert.deepEqual(walk(lanesGrid,'map-lane-groups')[0].children.map(n=>n.children[0].textContent),['Lane group 3']);
  ui.refreshLocationMap();
  assert.equal(tiles(node('locationMap')).length,3);
  assert.deepEqual(tiles(node('locationMap')).map(c=>c.textContent),['PRA','LRA','LRB'],'Map tiles display only the location ID');
@@ -1259,7 +1280,7 @@ require('./location-admin.test.js');
  const labels=n=>[n.textContent,...n.children.flatMap(labels)].filter(Boolean);
  const tiles=n=>[...(n.className?.startsWith('map-cell ')?[n]:[]),...n.children.flatMap(tiles)];
  assert.deepEqual(tree.children.map(x=>x.children[0].textContent),['Pulaski','Lynnville']);
- assert.deepEqual(labels(tree.children[0]).filter(t=>/^Bay|^Rack|^Lanes/.test(t)),['Bay 1','Rack A (PRA)','Rack B (PRB)','Lanes','Bay 2','Rack C (PRC)']);
+ assert.deepEqual(labels(tree.children[0]).filter(t=>/^Bay|^Rack|^Lane group/.test(t)),['Bay 1','Rack A (PRA)','Rack B (PRB)','Lane group 1','Bay 2','Rack C (PRC)']);
  assert.deepEqual(tiles(tree).map(x=>x.textContent),['PRA-C1-L4','PRA-C1-L1','PRA-C2-L1','PRB-C1-L1','LANE PA','PRC-C1-L1','LRA-C1-L1']);
  const inactive=tiles(tree)[0];
  assert.match(inactive.className,/inactive/);

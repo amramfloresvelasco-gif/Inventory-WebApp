@@ -305,13 +305,22 @@ html[data-inventory-theme="dark"] button:is(#markEmpty,#loadEntries){background:
 </div><p id="setupGlobalStatus" role="status"></p>
 <section id="physicalImportPanel" hidden aria-labelledby="physicalImportHeading">
 <h4 id="physicalImportHeading">Import Physical Counts</h4>
-<p class="muted">Import both teams together into an empty active session. Use the template or the original Inventory Log CSV. This does not change WS snapshots.</p>
+<fieldset><legend>Import action</legend>
+<label><input type="radio" name="physicalImportMode" id="physicalAddMode" checked> Add Counts to Current Session</label>
+<label><input type="radio" name="physicalImportMode" id="physicalReplayMode"> Replay Both Teams into an Empty Session</label>
+</fieldset>
+<p id="physicalImportHint" class="muted">Add item counts from the template or original Inventory Log CSV. Existing counts and WS snapshots stay unchanged. Zero item quantities are skipped.</p>
 <label for="physicalImportFile">Physical counts CSV</label><input id="physicalImportFile" type="file" accept=".csv,text/csv">
 <div class="ws-action-row">
 <button id="physicalImportTemplate" type="button">Download CSV Template</button>
 <button id="physicalImportPreview" type="button" disabled>Preview Physical Counts</button>
 <button id="physicalImportSave" type="button" hidden disabled>Import Physical Counts</button>
-</div><p id="physicalImportStatus" role="status"></p><ul id="physicalImportIssues" hidden></ul>
+</div><p id="physicalImportStatus" role="status"></p>
+<fieldset id="physicalImportMapping" hidden><legend>Map old locations to active locations</legend>
+<p class="muted">Check the physical location for each label, then preview again.</p>
+<div id="physicalImportMappingRows"></div></fieldset>
+<details id="physicalImportBreakdown" hidden><summary>Reviewed rows by location and count team</summary><ul id="physicalImportBreakdownRows"></ul></details>
+<ul id="physicalImportIssues" hidden></ul>
 </section>
 <h4>Old Sessions</h4><div id="recentSessions" aria-live="polite">Loading recent sessions…</div></section><section class="panel inventory-view" id="view-users" aria-labelledby="tab-users" hidden>
 <div class="users-header"><h3>Manage Users</h3><button id="addInventoryUser" type="button" disabled>Add User</button></div>
@@ -1092,14 +1101,21 @@ el('saveUser').addEventListener('click',()=>{
   userMessage(error);loadAdmin();
  }).apiInventoryAdminUpsertUser({mode,email,role,status,revision:userEditing?.revision||''});
 });
-const physicalImport={id:null,generation:0,busy:false,review:'',csv:''};
+const physicalImport={id:null,generation:0,busy:false,review:'',csv:'',mapping:new Map(),preview:null};
+function physicalImportIsAppend(){return !el('physicalReplayMode').checked;}
 function physicalImportButtons(){
- const file=el('physicalImportFile');
+ const file=el('physicalImportFile'),append=physicalImportIsAppend();
  const allowed=!!physicalImport.id&&!physicalImport.busy;
- file.disabled=!allowed;
+ file.disabled=el('physicalAddMode').disabled=el('physicalReplayMode').disabled=!allowed;
  el('physicalImportPreview').disabled=!allowed||!file.files?.length;
  el('physicalImportSave').hidden=!physicalImport.review;
  el('physicalImportSave').disabled=!allowed||!physicalImport.review;
+ el('physicalImportSave').textContent=append?'Add Reviewed Counts':'Import Physical Counts';
+ el('physicalImportPreview').textContent=append?'Preview Counts to Add':'Preview Physical Counts';
+ el('physicalImportHint').textContent=append?
+  'Add item counts from the template or original Inventory Log CSV. Existing counts and WS snapshots stay unchanged. Zero item quantities are skipped.':
+  'Replay both teams into an empty active session. Use the template or original Inventory Log CSV. This does not change WS snapshots.';
+ el('physicalImportMappingRows').querySelectorAll('select').forEach(select=>{select.disabled=!allowed;});
 }
 function physicalImportMessage(message,issues=[]){
  el('physicalImportStatus').textContent=message;
@@ -1111,35 +1127,74 @@ function physicalImportMessage(message,issues=[]){
   ul.append(li);
  }
 }
+function physicalImportMapping(result){
+ const container=el('physicalImportMappingRows');
+ container.replaceChildren();
+ el('physicalImportMapping').hidden=!result?.mappingRows?.length;
+ for(const map of result?.mappingRows||[]){
+  const label=document.createElement('label'),select=document.createElement('select');
+  label.textContent=map.source+' ('+map.rows+' positive lines) ';
+  const blank=document.createElement('option');
+  blank.value='';blank.textContent='Choose active location';select.append(blank);
+  for(const target of result.targets){
+   const option=document.createElement('option');
+   option.value=target;option.textContent=target;select.append(option);
+  }
+  select.value=physicalImport.mapping.get(map.source.toUpperCase())||'';
+  select.addEventListener('change',()=>{
+   const k=map.source.toUpperCase();
+   if(select.value)physicalImport.mapping.set(k,select.value);else physicalImport.mapping.delete(k);
+   physicalImport.review='';physicalImport.preview=null;
+   physicalImportBreakdown(null);physicalImportMessage('Location mapping changed. Preview again.');physicalImportButtons();
+  });
+  label.append(select);container.append(label);
+ }
+}
+function physicalImportBreakdown(result){
+ const rows=result?.byLocation||[],ul=el('physicalImportBreakdownRows');
+ el('physicalImportBreakdown').hidden=!rows.length;ul.replaceChildren();
+ const short=t=>t.lines.toLocaleString()+' lines'+(Object.keys(t.units).length?' ('+
+  Object.entries(t.units).map(([unit,n])=>n.toLocaleString()+' '+unit).join(', ')+')':'');
+ for(const d of rows.slice(0,50)){
+  const li=document.createElement('li');
+  li.textContent=d.location+' · Count 1: '+short(d.team1)+' · Count 2: '+short(d.team2);ul.append(li);
+ }
+ if(rows.length>50){const li=document.createElement('li');li.textContent=(rows.length-50)+' additional locations are included in the totals.';ul.append(li);}
+}
+function resetPhysicalCountImport(clearFile){
+ physicalImport.generation++;physicalImport.busy=false;physicalImport.review='';physicalImport.csv='';
+ physicalImport.preview=null;physicalImport.mapping.clear();
+ if(clearFile)el('physicalImportFile').value='';
+ physicalImportMapping(null);physicalImportBreakdown(null);physicalImportMessage('');physicalImportButtons();
+}
 function syncPhysicalCountImport(session,known){
  const id=known?session?.id||'':'';
  el('physicalImportPanel').hidden=!id;
  if(id===physicalImport.id)return;
- Object.assign(physicalImport,{id,generation:physicalImport.generation+1,busy:false,review:'',csv:''});
- el('physicalImportFile').value='';
- physicalImportMessage('');
- physicalImportButtons();
+ physicalImport.id=id;resetPhysicalCountImport(true);
 }
 function physicalImportSummary(summary){
  return summary.rows.toLocaleString()+' rows across '+summary.locations.toLocaleString()+' locations (Count 1: '+
   summary.team1.toLocaleString()+', Count 2: '+summary.team2.toLocaleString()+').';
 }
 async function physicalImportRun(save){
- const {id,generation,busy,review}=physicalImport;
+ const {id,generation,busy,review}=physicalImport,append=physicalImportIsAppend();
  if(!id||id!==activeSession()?.id||busy||data?.user?.role!=='administrator'||save&&!review)return;
- if(save&&!window.confirm('Import these physical counts into '+(activeSession()?.name||id)+'? WS snapshots won’t change.'))return;
- const current=()=>generation===physicalImport.generation&&id===activeSession()?.id;
+ const session=activeSession()?.name||id;
+ if(save&&!window.confirm(append?
+  'Add '+physicalImport.preview.summary.rows.toLocaleString()+' reviewed count lines to '+session+'? Existing counts and WS snapshots won’t change.':
+  'Import these physical counts into '+session+'? WS snapshots won’t change.'))return;
+ const current=()=>generation===physicalImport.generation&&id===activeSession()?.id&&append===physicalImportIsAppend();
  physicalImport.busy=true;physicalImportButtons();
  physicalImportMessage(save?'Saving the reviewed physical counts…':'Validating the CSV. No counts will be saved yet…');
  const failure=error=>{
   if(!current())return;
-  physicalImport.busy=false;physicalImport.review='';
-  physicalImportMessage(error?.message||String(error));
-  physicalImportButtons();
+  physicalImport.busy=false;physicalImport.review='';physicalImport.preview=null;
+  physicalImportBreakdown(null);physicalImportMessage(error?.message||String(error));physicalImportButtons();
  };
  try{
   if(!save){
-   physicalImport.review='';physicalImport.csv='';
+   physicalImport.review='';physicalImport.csv='';physicalImport.preview=null;physicalImportBreakdown(null);
    const file=el('physicalImportFile').files?.[0];
    if(!file||file.size>1000000)throw Error('Select a CSV file no larger than 1 MB.');
    const csv=await file.text();if(!current())return;
@@ -1148,26 +1203,31 @@ async function physicalImportRun(save){
   const run=invRun().withSuccessHandler(r=>{
    if(!current())return;
    physicalImport.busy=false;
+   const zeros=append&&r.skippedZeros?' Skipped '+r.skippedZeros.toLocaleString()+' zero-quantity lines.':'';
    if(save||r.alreadyImported){
-    physicalImport.review='';
-    physicalImportMessage((r.duplicate||r.alreadyImported?'These counts were already imported. ':'Imported ')+
-     physicalImportSummary(r.summary||r)+' Open Reconciliation to compare the counts.');
+    physicalImport.review='';physicalImport.preview=null;physicalImportMapping(null);
+    physicalImportMessage((r.duplicate||r.alreadyImported?'These counts were already imported. ':append?'Added ':'Imported ')+
+     physicalImportSummary(r.summary||r)+zeros+' Open Reconciliation to compare the counts.');
    }else{
-    physicalImport.review=r.ready?r.review:'';
-    physicalImportMessage(r.ready?'Ready to import. '+physicalImportSummary(r.summary):
-     r.issueCount+' issue(s). No counts were imported.',r.issues||[]);
+    physicalImport.preview=r.ready?r:null;physicalImport.review=r.ready?r.review:'';
+    physicalImportMapping(append?r:null);physicalImportBreakdown(append&&r.ready?r:null);
+    if(r.unresolved)physicalImportMessage('Choose an active location for each old label, then preview again. No counts were added.'+zeros,r.issues||[]);
+    else physicalImportMessage(r.ready?(append?'Ready to add to '+session+'. ':'Ready to import. ')+physicalImportSummary(r.summary)+zeros:
+     r.issueCount+' issue(s). No counts were imported.'+zeros,r.issues||[]);
    }
    physicalImportButtons();
   }).withFailureHandler(failure);
   const body={sessionId:id,csv:physicalImport.csv};
-  if(save)run.apiInventoryAdminImportPhysicalCounts({...body,review,confirm:'IMPORT_PHYSICAL_COUNTS'});
+  if(append){
+   body.mappings=[...physicalImport.mapping];
+   if(save)run.apiInventoryAdminAppendPhysicalCounts({...body,review,confirm:'APPEND_PHYSICAL_COUNTS'});
+   else run.apiInventoryAdminPreviewAppendPhysicalCounts(body);
+  }else if(save)run.apiInventoryAdminImportPhysicalCounts({...body,review,confirm:'IMPORT_PHYSICAL_COUNTS'});
   else run.apiInventoryAdminPreviewPhysicalCounts(body);
  }catch(error){failure(error);}
 }
-el('physicalImportFile').addEventListener('change',()=>{
- physicalImport.review='';physicalImport.csv='';
- physicalImportMessage('');physicalImportButtons();
-});
+for(const id of ['physicalAddMode','physicalReplayMode'])el(id).addEventListener('change',()=>resetPhysicalCountImport(false));
+el('physicalImportFile').addEventListener('change',()=>resetPhysicalCountImport(false));
 el('physicalImportPreview').addEventListener('click',()=>physicalImportRun(false));
 el('physicalImportSave').addEventListener('click',()=>physicalImportRun(true));
 el('physicalImportTemplate').addEventListener('click',()=>{

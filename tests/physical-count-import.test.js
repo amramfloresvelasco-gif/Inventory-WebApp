@@ -74,3 +74,5 @@ const content=fs.readFileSync('src/Index.html','utf8');
 assert.match(content,/Import Physical Counts/);
 assert.match(content,/apiInventoryAdminPreviewPhysicalCounts/);
 console.log('Physical counts preview, legacy replay, guards, idempotent batch and validations passed.');
+// Also run the distinct active-session append regression on every existing release gate.
+require('./physical-count-append.test.js');

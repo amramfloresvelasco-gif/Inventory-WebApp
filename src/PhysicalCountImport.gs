@@ -7,7 +7,7 @@ function invCountCsvTeam_(v){
  if(['B','2','COUNTB','COUNT2','2NDCOUNT','TEAMB'].includes(t))return 'B';
  return '';
 }
-function invCountCsvPlan_(grid,locations,products){
+function invCountCsvPlan_(grid,locations,products,append){
  const normalize=v=>String(v??'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
  const value=v=>String(v??'').trim(),safe=v=>v.length<=150&&!/^[=+\-@]/.test(v);
  const cleanHeader=(grid[0]||[]).map(normalize);
@@ -24,7 +24,8 @@ function invCountCsvPlan_(grid,locations,products){
  const teamCol=index(['TEAM','COUNT','COUNTTEAM']),locCol=index(['LOCATION','LOCATIONID']),
   itemCol=index(['ITEMID','WSITEMID','PRODUCTID']),qtyCol=index(['QUANTITY','QTY']),
   uomCol=index(['UOM','UNITOFMEASUREMENT']),notesCol=index(['NOTES'],false);
- const scriptCol=legacy?index(['SCRIPTFINISHED']):-1,sourceCol=legacy?index(['APPINTERNALID']):-1;
+ const scriptCol=legacy?index(['SCRIPTFINISHED']):-1,sourceCol=legacy?index(['APPINTERNALID']):-1,
+  extraCol=legacy&&append?index(['EXTRABOTTLEQTY']):-1;
  const byCode=(rows,k,norm)=>{
   const m=new Map();
   for(const r of rows.filter(r=>String(r.Active).toLowerCase()==='true')){
@@ -35,6 +36,8 @@ function invCountCsvPlan_(grid,locations,products){
  };
  const locs=byCode(locations,'LocationID',v=>v.toUpperCase()),items=byCode(products,'WSItemID',v=>v);
  const seenSource=new Set(),conditions=new Map(),issues=[],rows=[];
+ const unresolved=new Map(),mapped=new Map(),destinations=new Map(),looseExpected=new Map(),looseFound=new Set();
+ let skippedZeros=0;
  const distinct={A:new Set(),B:new Set()},teamRows={A:0,B:0};
  const headerWidth=cleanHeader.length,decls={'EMPTY':'EMPTY','NOCOUNT':'NO_COUNT'};
  let nonblank=0;
@@ -54,13 +57,33 @@ function invCountCsvPlan_(grid,locations,products){
    if(!source||seenSource.has(source)){error('Legacy App_Internal_ID is missing or duplicated.');continue;}
    seenSource.add(source);
   }
-  const team=invCountCsvTeam_(line[teamCol]),location=value(line[locCol]),locationRow=locs.get(location.toUpperCase());
+  const team=invCountCsvTeam_(line[teamCol]),location=value(line[locCol]),locationKey=location.toUpperCase();
+  const replacement=append?.mappings.get(locationKey);
+  const locationRow=locs.get(replacement||locationKey);
   const loc=value(locationRow?.LocationID),id=value(line[itemCol]),item=items.get(id);
   const qtyText=value(line[qtyCol]),u=value(line[uomCol]),kind=decls[normalize(u)],notes=value(line[notesCol]);
   const q=/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(qtyText)?Number(qtyText.replace(/,/g,'')):NaN;
   if(!team){error('Count Team must be A / Count 1 or B / Count 2.');continue;}
-  if(!loc||!safe(loc)){error('Unknown, inactive or duplicated Location: '+location.slice(0,100));continue;}
   if(!Number.isSafeInteger(q)||q<0){error('Quantity must be a nonnegative whole number.');continue;}
+  if(append){
+   if(kind){error('Bulk add is for item counts only. Handle Empty and No Count in Counts.');continue;}
+   if(legacy){
+    const bottleKey=JSON.stringify([locationKey,team,id]);
+    if(q>0&&['BOTTLE','BOTTLES','BTL'].includes(normalize(u)))looseFound.add(bottleKey);
+    if(Number(value(line[extraCol]))>0&&!looseExpected.has(bottleKey))looseExpected.set(bottleKey,i+1);
+   }
+   if(q===0){skippedZeros++;continue;}
+   if(!location||!safe(location)){error('Location is missing or invalid.');continue;}
+   if(!locs.get(locationKey)){
+    const match=mapped.get(locationKey)||{source:location,rows:0,destination:replacement||''};
+    match.rows++;mapped.set(locationKey,match);
+    if(!loc||!safe(loc)){unresolved.set(locationKey,match);continue;}
+   }else if(replacement){error('Do not remap an already active location: '+location.slice(0,100));continue;}
+   const priorSource=destinations.get(loc);
+   if(priorSource&&priorSource!==locationKey){error('Two different CSV locations point to '+loc+'. Keep them separate.');continue;}
+   destinations.set(loc,locationKey);
+  }
+  if(!loc||!safe(loc)){error('Unknown, inactive or duplicated Location: '+location.slice(0,100));continue;}
   if(notes.length>480||/^[=+\-@]/.test(notes)){error('Notes are too long or begin with a formula character.');continue;}
   let unit='',method='CSV Import',pack=0;
   if(kind){
@@ -89,12 +112,17 @@ function invCountCsvPlan_(grid,locations,products){
    error('This team/location already has a declaration or counted items in the same CSV.');continue;
   }
   conditions.set(key,kind||'ITEM');teamRows[team]++;distinct[team].add(loc);
-  rows.push({team,loc,id:kind?'':id,unit,qty:q,method,notes,pack});
+  rows.push({team,loc,id:kind?'':id,unit,qty:q,method,notes,pack,...(append?{csvRow:i+1}:{})});
  }
  if(!nonblank)issues.push({row:0,message:'No physical count records found.'});
  // One complete replay file, with the actual submissions from each count team.
- for(const team of ['A','B'])if(!teamRows[team])issues.push({row:0,message:'No validated Count '+(team==='A'?'1':'2')+' rows found.'});
+ if(append){
+  for(const k of append.mappings.keys())if(!mapped.has(k))issues.push({row:0,message:'Location mapping is no longer needed or not in this file: '+k});
+  for(const [k,row] of looseExpected)if(!looseFound.has(k))issues.push({row,message:'Legacy extra bottles have no positive Bottle row for this item, team, and location. Check the source export.'});
+  if(!rows.length&&!unresolved.size&&nonblank)issues.push({row:0,message:'No validated positive item counts to add.'});
+ }else for(const team of ['A','B'])if(!teamRows[team])issues.push({row:0,message:'No validated Count '+(team==='A'?'1':'2')+' rows found.'});
  return {rows,issues,source:legacy?'Legacy Inventory Log':'Physical count template',
+  ...(append?{skippedZeros,mappingRows:[...mapped.values()],unresolved:unresolved.size}:{}),
   summary:{rows:rows.length,team1:teamRows.A,team2:teamRows.B,locations:new Set([...distinct.A,...distinct.B]).size}};
 }
 function invPhysicalCountImportPlan_(input){

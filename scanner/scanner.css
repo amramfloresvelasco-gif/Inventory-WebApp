@@ -20,3 +20,5 @@ video{max-height:min(62vh,62dvh)}
 }
 
 .preview.scan-accepted .guide{border-color:#61e597;box-shadow:0 0 0 3px #61e597}
+
+.preview.scan-rejected .guide{border-color:#ff646c;box-shadow:0 0 0 3px #ff646c}
